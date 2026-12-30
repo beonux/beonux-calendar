@@ -48,8 +48,9 @@ Figure 1. The way of an event. The window gives it to the rules, keeps the whole
 | :--- | :--- | :--- |
 | Tests of the rules | Every day of 9,999 years, rhythms, files of other programs | [core/tests](../core/tests) |
 | Tests of the window | What a person does, in a wide and in a narrow window | [app/tests](../app/tests) |
+| Lean | Events that overlap never share a column, a week holds its days, and every day finds its month again | [proofs](../proofs/CalendarProofs) |
 | Fuzzing | Random files, which are written and read again, and random rhythms, compared with counting day by day | [fuzz](../fuzz) |
 | Benchmarks | A limit of time for each step | [core/benches](../core/benches) |
 | cargo-deny | Licences and advisories of the packages | [deny.toml](../deny.toml) |
 
-There are no proofs yet.
+A Lean proof is about the rule as written in Lean, by hand from the code. Tests show that the Rust code does the same.

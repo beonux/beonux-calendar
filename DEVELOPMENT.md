@@ -8,6 +8,7 @@
 | `make window` | Uses the app as a person would, on a screen that nobody sees | Linux, GTK 4.16 or later, xvfb |
 | `make bench` | Fails when a limit of time is passed | Rust |
 | `make coverage` | Names each region of `core` that no test reaches | the llvm-tools of Rust |
+| `make lean` | Checks the proofs | the Lean toolchain in `proofs/lean-toolchain` |
 | `make fuzz` | Sends random files and rhythms | cargo-fuzz, nightly Rust |
 | `make install DESTDIR=...` | Builds the app and puts it into a system tree | as `make window` |
 

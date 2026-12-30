@@ -241,7 +241,7 @@ assert_eq!(class.between(monday, monday.plus(6)).len(), 7);
 
 [DEVELOPMENT.md](DEVELOPMENT.md) lists each command and what it needs.
 
-`make check` runs the lint and the tests of the rules on any system. `make window` uses the app as a person would, on a screen that nobody sees; it needs Linux, GTK 4.16 or later and xvfb. `make coverage` names each piece of the rules that no test reaches. `make fuzz` sends random files and rhythms; what it found once is tried again with every `make check`. There are no proofs yet.
+`make check` runs the lint and the tests of the rules on any system. `make window` uses the app as a person would, on a screen that nobody sees; it needs Linux, GTK 4.16 or later and xvfb. `make coverage` names each piece of the rules that no test reaches. `make fuzz` sends random files and rhythms; what it found once is tried again with every `make check`. `make lean` checks [proofs](proofs/CalendarProofs) about a model of the columns, the weeks and the months, written by hand from the code.
 
 ---
 
