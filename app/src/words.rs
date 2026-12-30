@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What the app says, in the language of the person, and how it writes days and times.
+
+use std::sync::LazyLock;
+
+use beonux_calendar_core::{Day, Moment, When, first_weekday};
+use beonux_texts::Language;
+use gtk::gio;
+use gtk::prelude::*;
+
+const FRENCH: &str = include_str!("../languages/fr.txt");
+
+static LANGUAGE: LazyLock<Language> = LazyLock::new(|| Language::chosen(FRENCH));
+
+/// The months, January first.
+pub const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+/// The days of a week, Monday first.
+pub const WEEKDAYS: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
+
+/// A text of the app in the language of the person.
+pub fn say(text: &str) -> String {
+    LANGUAGE.say(text)
+}
+
+/// The region that writes the times and begins the weeks.
+fn region() -> String {
+    let chosen = ["LC_ALL", "LC_TIME", "LANG"].map(|name| std::env::var(name).unwrap_or_default());
+    chosen.into_iter().find(|locale| !locale.is_empty()).unwrap_or_default()
+}
+
+/// The first day of the person's week.
+pub fn week_begins() -> u32 {
+    first_weekday(&region())
+}
+
+/// Whether the desktop counts twice to twelve.
+fn is_twelve() -> bool {
+    const ID: &str = "org.gnome.desktop.interface";
+    let schema = gio::SettingsSchemaSource::default().and_then(|source| source.lookup(ID, true));
+    schema
+        .is_some_and(|schema| schema.has_key("clock-format") && gio::Settings::new(ID).string("clock-format") == "12h")
+}
+
+/// `December 2026`.
+pub fn month(day: Day) -> String {
+    let date = day.date();
+    format!("{} {}", say(MONTHS[date.month as usize - 1]), date.year)
+}
+
+/// The day of the week, such as `Wednesday`.
+pub fn weekday(day: Day) -> String {
+    say(WEEKDAYS[day.weekday() as usize])
+}
+
+/// `30 December`, or `December 30` where people write it like this.
+pub fn date(day: Day) -> String {
+    let parts = day.date();
+    let month = say(MONTHS[parts.month as usize - 1]);
+    if LANGUAGE.is_other() {
+        let first = if parts.day == 1 { "er" } else { "" };
+        return format!("{}{first} {month}", parts.day);
+    }
+    if region().starts_with("en_US") {
+        format!("{month} {}", parts.day)
+    } else {
+        format!("{} {month}", parts.day)
+    }
+}
+
+/// `Wednesday 30 December`, with the year when it is not this one.
+pub fn long_date(day: Day, today: Day) -> String {
+    let year = day.date().year;
+    let year = if year == today.date().year {
+        String::new()
+    } else {
+        format!(" {year}")
+    };
+    format!("{} {}{year}", weekday(day), date(day))
+}
+
+/// `09:05`, or `9:05 am`.
+pub fn clock(minute: u16) -> String {
+    clock_as(minute, is_twelve())
+}
+
+fn clock_as(minute: u16, twelve: bool) -> String {
+    let (hour, minute) = (minute / 60, minute % 60);
+    if twelve {
+        let half = if hour < 12 { "am" } else { "pm" };
+        format!("{}:{minute:02} {half}", (hour + 11) % 12 + 1)
+    } else {
+        format!("{hour:02}:{minute:02}")
+    }
+}
+
+/// When an event is on one day: `09:00 – 10:30`, `All day`, or `Until 10:30`.
+pub fn time(when: When, on: Day) -> String {
+    let When::Times(from, to) = when else {
+        return say("All day");
+    };
+    let (first, last) = when.touches();
+    match (first == on, last == on) {
+        (true, true) if from == to => clock(from.minute),
+        (true, true) => format!("{} – {}", clock(from.minute), clock(to.minute)),
+        (true, false) => say(&format!("From {}", clock(from.minute))),
+        (false, true) => say(&format!("Until {}", clock(to.minute))),
+        (false, false) => say("All day"),
+    }
+}
+
+/// The minute that a person typed: `9`, `930`, `9:30`, `21h15`, `9.30 pm`.
+pub fn minute(typed: &str) -> Option<u16> {
+    let typed = typed.trim().to_lowercase();
+    let digits: String = typed.chars().filter(char::is_ascii_digit).collect();
+    let rest = typed.trim_start_matches(|sign: char| sign.is_ascii_digit() || ":.h ".contains(sign));
+    let half = match rest {
+        "" => None,
+        "am" | "a" | "a.m." => Some(0),
+        "pm" | "p" | "p.m." => Some(12),
+        _ => return None,
+    };
+    let (hour, minute) = match digits.len() {
+        1 | 2 => (digits.parse::<u16>().ok()?, 0),
+        3 | 4 => {
+            let (hour, minute) = digits.split_at(digits.len() - 2);
+            (hour.parse().ok()?, minute.parse().ok()?)
+        }
+        _ => return None,
+    };
+    let hour = match half {
+        Some(half) if (1..=12).contains(&hour) => hour % 12 + half,
+        Some(_) => return None,
+        None => hour,
+    };
+    (hour < 24 && minute < 60).then_some(hour * 60 + minute)
+}
+
+/// This moment, on the wall of the person.
+pub fn now() -> Moment {
+    let now = gtk::glib::DateTime::now_local().expect("a computer has a clock");
+    let day = Day::new(now.year(), now.month() as u32, now.day_of_month() as u32).expect("a day of our years");
+    Moment::new(day, (now.hour() * 60 + now.minute()) as u16).expect("a minute of a day")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every text that the app says, as it stands in the code.
+    fn texts() -> Vec<String> {
+        let code = [
+            include_str!("day.rs"),
+            include_str!("edit.rs"),
+            include_str!("lib.rs"),
+            include_str!("month.rs"),
+            include_str!("store.rs"),
+            include_str!("week.rs"),
+            include_str!("when.rs"),
+            include_str!("window.rs"),
+        ];
+        let said = |code: &str| -> Vec<String> {
+            let pieces = code.split("say(\"").skip(1);
+            pieces
+                .map(|piece| piece.split('"').next().unwrap().to_owned())
+                .collect()
+        };
+        code.into_iter().flat_map(said).collect()
+    }
+
+    #[test]
+    fn every_text_has_a_french_one() {
+        let line = |text: &str| {
+            let known = FRENCH.lines().any(|line| line.starts_with(&format!("{text} = ")));
+            assert!(known, "no French for {text}");
+        };
+        let texts = texts();
+        assert!(texts.len() > 30, "{texts:?}");
+        texts.iter().for_each(|text| line(text));
+        let named = MONTHS.iter().chain(&WEEKDAYS).chain(&crate::edit::REPEATS);
+        named.for_each(|name| line(name));
+        ["All day", "Until {}", "From {}"].into_iter().for_each(line);
+        let french = Language::new("fr", FRENCH);
+        assert_eq!(french.say("Until 10:30"), "Jusqu’à 10:30");
+        let entry = include_str!("../../share/org.beonux.Calendar.desktop");
+        assert!(entry.contains(&format!("\nName[fr]={}\n", french.say("Calendar"))));
+    }
+
+    #[test]
+    fn a_time_is_understood_as_people_type_it() {
+        for (typed, wanted) in [
+            ("9", 540),
+            ("09", 540),
+            ("930", 570),
+            ("9:30", 570),
+            (" 21h15 ", 1_275),
+            ("21.15", 1_275),
+            ("0", 0),
+            ("2359", 1_439),
+            ("9 pm", 1_260),
+            ("9:30 AM", 570),
+            ("12 am", 0),
+            ("12pm", 720),
+            ("1 p.m.", 780),
+        ] {
+            assert_eq!(minute(typed), Some(wanted), "{typed}");
+        }
+        for typed in ["", "noon", "24", "9:60", "13 pm", "0 am", "12345", "9 x", "-"] {
+            assert_eq!(minute(typed), None, "{typed}");
+        }
+        for minute_of_day in 0..1_440 {
+            for twelve in [false, true] {
+                assert_eq!(minute(&clock_as(minute_of_day, twelve)), Some(minute_of_day));
+            }
+        }
+    }
+
+    #[test]
+    fn an_event_says_when_it_is_on_each_of_its_days() {
+        let day = Day::new(2026, 12, 30).unwrap();
+        let at = |plus, minute| Moment::new(day.plus(plus), minute).unwrap();
+        let long = When::times(at(0, 1_200), at(2, 90));
+        let said = [0, 1, 2].map(|plus| time(long, day.plus(plus)));
+        assert_eq!(said, ["From 20:00", "All day", "Until 01:30"]);
+        assert_eq!(time(When::times(at(0, 540), at(0, 600)), day), "09:00 – 10:00");
+        assert_eq!(time(When::times(at(0, 540), at(0, 540)), day), "09:00");
+        assert_eq!(time(When::days(day, day), day), "All day");
+        assert_eq!(long_date(day, day), "Wednesday 30 December");
+        assert_eq!(long_date(day.plus(2), day), "Friday 1 January 2027");
+        assert_eq!(month(day), "December 2026");
+    }
+}

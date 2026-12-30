@@ -1,0 +1,278 @@
+//! Calendar files, of this calendar and of others.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+use beonux_calendar_core::{Calendar, Day, End, Event, Every, Fault, Moment, Repeat, When, Zone, read, write};
+
+fn day(year: i32, month: u32, day: u32) -> Day {
+    Day::new(year, month, day).unwrap()
+}
+
+fn at(day: Day, hour: u16, minute: u16) -> Moment {
+    Moment::new(day, hour * 60 + minute).unwrap()
+}
+
+/// A clock in a place that is one hour ahead of the world. It knows Tokyo, and no other place.
+fn clock(zone: Zone<'_>, moment: Moment) -> Option<Moment> {
+    match zone {
+        Zone::World => Some(moment.plus(60)),
+        Zone::Place("Asia/Tokyo") => Some(moment.plus(-8 * 60)),
+        Zone::Place(_) => None,
+    }
+}
+
+fn inside(lines: &str) -> Calendar {
+    let text = format!("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:x\n{lines}\nEND:VEVENT\nEND:VCALENDAR\n");
+    read(&text, &clock).unwrap()
+}
+
+fn one(lines: &str) -> Event {
+    inside(lines).events.remove(0)
+}
+
+#[test]
+fn what_is_written_is_read_again() {
+    let first = day(2026, 5, 25);
+    let (days, times) = (
+        When::days(first, first.plus(2)),
+        When::times(at(first, 9, 5), at(first.plus(1), 0, 30)),
+    );
+    let last = End::With(day(2027, 1, 1));
+    let mut calendar = Calendar::default();
+    for (number, (when, every, step, end)) in [
+        (days, None, 1, End::Never),
+        (times, Some(Every::Day), 3, End::After(9)),
+        (times, Some(Every::Week(0b100_0001)), 1, last),
+        (days, Some(Every::Month), 1, last),
+        (days, Some(Every::Place), 2, End::Never),
+        (times, Some(Every::LastPlace), 1, End::Never),
+        (times, Some(Every::Year), 1, End::Never),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut event = Event::new(
+            &format!("{number};,\\"),
+            "Élodie, 5; \\ 7:30\nnext 🎂 ".repeat(9).as_str(),
+            when,
+        );
+        event.place = "Rue de l’Église; 3".into();
+        event.notes = "https://example.org/?a=b:c".into();
+        event.repeat = every.map(|every| Repeat { every, step, end });
+        event.skipped = vec![first.plus(7), first.plus(70)];
+        event.other = vec![
+            "BEGIN:VALARM".into(),
+            "UID:alarm".into(),
+            "TRIGGER:-PT15M".into(),
+            "END:VALARM".into(),
+            "X-THING;A=\"b:c\":d".into(),
+        ];
+        calendar.put(event);
+    }
+    let text = write(&calendar, at(first, 1, 2));
+    assert!(
+        text.lines().all(|line| line.len() <= 75),
+        "no line is longer than the format allows"
+    );
+    assert!(text.contains("DTSTAMP:20260525T010200Z\r\n"));
+    assert_eq!(read(&text, &clock).unwrap(), calendar);
+}
+
+#[test]
+fn a_file_of_another_calendar_comes_in_the_time_of_the_wall() {
+    let on = day(2026, 7, 14);
+    for (lines, when) in [
+        (
+            "DTSTART:20260714T080000Z\nDTEND:20260714T093000Z",
+            When::times(at(on, 9, 0), at(on, 10, 30)),
+        ),
+        (
+            "DTSTART;TZID=Asia/Tokyo:20260714T080000\nDURATION:PT1H30M",
+            When::times(at(on, 0, 0), at(on, 1, 30)),
+        ),
+        (
+            "DTSTART;TZID=\"Mars/Base\":20260714T080000",
+            When::times(at(on, 8, 0), at(on, 8, 0)),
+        ),
+        (
+            "DTSTART:20260714T0800\nDTEND;VALUE=DATE:20260715",
+            When::times(at(on, 8, 0), at(on, 8, 0)),
+        ),
+        ("DTSTART;VALUE=DATE:20260714", When::days(on, on)),
+        (
+            "DTSTART;VALUE=DATE:20260714\nDTEND;VALUE=DATE:20260717",
+            When::days(on, on.plus(2)),
+        ),
+        ("DTSTART;VALUE=DATE:20260714\nDURATION:+P1W", When::days(on, on.plus(6))),
+        (
+            "DTSTART:20260714T080000\nDURATION:P1DT0H0M59S",
+            When::times(at(on, 8, 0), at(on.plus(1), 8, 0)),
+        ),
+        (
+            "DTSTART:20260714T080000\nDURATION:soon",
+            When::times(at(on, 8, 0), at(on, 8, 0)),
+        ),
+        (
+            "DTSTART:20260714T080000\nDURATION:P3X",
+            When::times(at(on, 8, 0), at(on, 8, 0)),
+        ),
+        (
+            "DTSTART:20260714T080000\nDURATION:P99999999999999999999W",
+            When::times(at(on, 8, 0), at(on, 8, 0)),
+        ),
+        (
+            "DTSTART:20260714T080000\nDURATION:P999999999999999999W",
+            When::times(at(on, 8, 0), at(on, 8, 0)),
+        ),
+        (
+            "DTSTART:20260714T080000\nDURATION:P914000000000000WT9000000000000000000M",
+            When::times(at(on, 8, 0), at(on, 8, 0)),
+        ),
+    ] {
+        assert_eq!(one(lines).when, when, "{lines}");
+    }
+}
+
+#[test]
+fn an_event_without_a_day_is_none() {
+    for start in [
+        "",
+        "DTSTART:soon",
+        "DTSTART:20260230",
+        "DTSTART:20260714X",
+        "DTSTART:2026ab14",
+        "DTSTART:202607cd",
+        "DTSTART:20260714T08xx",
+        "DTSTART:20260714T0860",
+        "DTSTART:20260714T2500",
+        "DTSTART:20260714T08",
+        "DTSTART:2026071é",
+        "DTSTART:2026é714",
+        "DTSTART:+0260714",
+        "DTSTART:20260714Té800",
+    ] {
+        assert_eq!(inside(start).events, [], "{start}");
+    }
+}
+
+#[test]
+fn a_rule_is_understood_or_kept_as_it_is() {
+    // 14 July 2026 is the second Tuesday, and 28 July the last one.
+    let every = |start: &str, rule: &str| one(&format!("DTSTART:{start}T080000\nRRULE:{rule}"));
+    let tuesday = 0b10;
+    for (start, rule, repeat) in [
+        ("20260714", "FREQ=DAILY", Repeat::new(Every::Day)),
+        ("20260714", "freq=weekly;wkst=su;", Repeat::new(Every::Week(tuesday))),
+        (
+            "20260714",
+            "FREQ=WEEKLY;WKST=SU;BYDAY=TU,SU",
+            Repeat::new(Every::Week(0b100_0010)),
+        ),
+        ("20260714", "FREQ=MONTHLY;BYMONTHDAY=14", Repeat::new(Every::Month)),
+        ("20260714", "FREQ=MONTHLY;BYDAY=2TU", Repeat::new(Every::Place)),
+        ("20260728", "FREQ=MONTHLY;BYDAY=-1TU", Repeat::new(Every::LastPlace)),
+        (
+            "20260714",
+            "FREQ=YEARLY;BYMONTH=7;BYMONTHDAY=14",
+            Repeat::new(Every::Year),
+        ),
+        (
+            "20260714",
+            "FREQ=DAILY;INTERVAL=2;COUNT=5",
+            Repeat {
+                every: Every::Day,
+                step: 2,
+                end: End::After(5),
+            },
+        ),
+        // The last moment of the world is after midnight here.
+        (
+            "20260714",
+            "FREQ=DAILY;UNTIL=20260720T233000Z",
+            Repeat {
+                every: Every::Day,
+                step: 1,
+                end: End::With(day(2026, 7, 21)),
+            },
+        ),
+    ] {
+        let event = every(start, rule);
+        assert_eq!((event.repeat, event.other.len()), (Some(repeat), 0), "{rule}");
+    }
+    for rule in [
+        "",
+        "DAILY",
+        "FREQ=HOURLY",
+        "FREQ=DAILY;BYDAY=MO",
+        "FREQ=WEEKLY;BYDAY=MO",
+        "FREQ=WEEKLY;BYDAY=XX,TU",
+        "FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=TU,SU",
+        "FREQ=MONTHLY;BYDAY=3TU",
+        "FREQ=MONTHLY;BYDAY=-1TU",
+        "FREQ=MONTHLY;BYDAY=TU",
+        "FREQ=MONTHLY;BYDAY=2WE",
+        "FREQ=MONTHLY;BYMONTHDAY=1,14",
+        "FREQ=MONTHLY;BYMONTH=7",
+        "FREQ=YEARLY;BYMONTH=8",
+        "FREQ=YEARLY;BYDAY=2TU",
+        "FREQ=MONTHLY;BYSETPOS=1",
+        "FREQ=DAILY;INTERVAL=0",
+        "FREQ=DAILY;INTERVAL=x",
+        "FREQ=DAILY;COUNT=0",
+        "FREQ=DAILY;COUNT=1001",
+        "FREQ=DAILY;COUNT=2;UNTIL=20270101",
+        "FREQ=DAILY;UNTIL=never",
+        "FREQ=DAILY;INTERVAL=1001",
+    ] {
+        let event = every("20260714", rule);
+        assert_eq!(event.repeat, None, "{rule}");
+        assert_eq!(event.other, [format!("RRULE:{rule}")]);
+    }
+}
+
+#[test]
+fn a_time_that_was_moved_stands_beside_the_others() {
+    let text = "\u{feff}BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260721T080000\r\nDTSTART:20260722T080000\r\nSUMMARY:Later\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\n\
+        BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20260714T080000\r\nRRULE:FREQ=WEEKLY\r\nEXDATE:20260728T080000,20260804T080000\r\nSUMMARY:Cho\r\n ir\r\nEND:VEVENT\r\nEND:VCALENDAR";
+    let calendar = read(text, &clock).unwrap();
+    let seen: Vec<_> = calendar
+        .between(day(2026, 7, 14), day(2026, 8, 11))
+        .iter()
+        .map(|shown| (shown.when.touches().0.date().day, shown.event.title.as_str()))
+        .collect();
+    assert_eq!(seen, [(14, "Choir"), (22, "Later"), (11, "Choir")]);
+    let again = read(&write(&calendar, at(day(2026, 1, 1), 0, 0)), &clock).unwrap();
+    assert_eq!(again, calendar);
+}
+
+#[test]
+fn what_is_no_calendar_is_refused() {
+    for text in ["", "hello", "BEGIN:VCARD\nEND:VCARD", ":", "é"] {
+        assert_eq!(read(text, &clock), Err(Fault::Strange), "{text}");
+    }
+    assert_eq!(read(&" ".repeat((32 << 20) + 1), &clock), Err(Fault::TooLarge));
+    let event = "BEGIN:VEVENT\nDTSTART:20260101\nEND:VEVENT\n";
+    let many = |count| read(&format!("BEGIN:VCALENDAR\n{}", event.repeat(count)), &clock);
+    let full = many(50_000).unwrap();
+    assert_eq!(full.events.len(), 50_000);
+    assert_ne!(full.events[0].id, full.events[1].id, "each one gets a name");
+    assert_eq!(many(50_001), Err(Fault::TooLarge));
+    assert_eq!(Fault::Strange.to_string(), "not a calendar file");
+    assert_eq!(Fault::TooLarge.to_string(), "too large for a calendar file");
+}
+
+#[test]
+fn a_file_that_ends_too_early_gives_what_it_has() {
+    let event = read(
+        "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:A\\nb\\\\c\\,\nDTSTART:20260101\nBEGIN:VALARM\nEND",
+        &clock,
+    )
+    .unwrap();
+    assert_eq!(event.events[0].title, "A\nb\\c,");
+    assert_eq!(event.events[0].other, ["BEGIN:VALARM"]);
+    let mut bell = Event::new("a\u{7}", "b", When::days(day(2026, 1, 1), day(2026, 1, 1)));
+    bell.other.clear();
+    let text = write(&Calendar { events: vec![bell] }, at(day(2026, 1, 1), 0, 0));
+    assert!(text.contains("UID:a\r\n"), "a sign that nobody types is left out");
+}

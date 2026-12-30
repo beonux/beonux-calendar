@@ -1,0 +1,28 @@
+[package]
+name = "beonux-calendar"
+description = "A calendar that stays on the computer"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.92"
+license = "GPL-3.0-or-later"
+repository.workspace = true
+publish = false
+
+[dependencies]
+beonux-calendar-core = { path = "../core" }
+beonux-look = { git = "https://github.com/beonux/beonux-common", rev = "c536606" }
+beonux-texts = { git = "https://github.com/beonux/beonux-common", rev = "c536606" }
+# The same crate that gtk4 uses, asked for a function that says when a time zone is not known.
+glib = { version = "=0.22.11", features = ["v2_68"] }
+gtk = { package = "gtk4", version = "=0.11.5", features = ["v4_14"] }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "beonux-calendar"
+test = false
+
+[[test]]
+name = "window"
+harness = false
