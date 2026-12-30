@@ -10,8 +10,8 @@ publish = false
 
 [dependencies]
 beonux-calendar-core = { path = "../core" }
-beonux-look = { git = "https://github.com/beonux/beonux-common", rev = "7886417ac6b974d15913a30d31dfcf4951b56a4a" }
-beonux-texts = { git = "https://github.com/beonux/beonux-common", rev = "7886417ac6b974d15913a30d31dfcf4951b56a4a" }
+beonux-look = { git = "https://github.com/beonux/beonux-common", rev = "b2aaa3e45702b0ebc551ed60681978ae33b028d5" }
+beonux-texts = { git = "https://github.com/beonux/beonux-common", rev = "b2aaa3e45702b0ebc551ed60681978ae33b028d5" }
 # The same crate that gtk4 uses, asked for a function that says when a time zone is not known.
 glib = { version = "=0.22.11", features = ["v2_68"] }
 gtk = { package = "gtk4", version = "=0.11.5", features = ["v4_14"] }
