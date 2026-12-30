@@ -47,21 +47,30 @@ impl Store {
         &self.file
     }
 
-    /// Read the file again. The answer says whether something is different now.
+    /// Read the file again. The answer says whether something is different now. While it cannot be read, what was seen
+    /// last stays.
     pub fn look(&self) -> bool {
-        let new = match fs::read(&self.file) {
-            Ok(bytes) => read(&String::from_utf8_lossy(&bytes), &here),
-            Err(_) => Ok(Calendar::default()),
+        let Ok(new) = self.fetch() else {
+            return false;
         };
-        let new = new.unwrap_or_else(|_| {
+        let changed = *self.calendar.borrow() != new;
+        self.calendar.replace(new);
+        changed
+    }
+
+    /// What is in the file now. Only a file that is not there is an empty calendar: one that is there and cannot be
+    /// read has events, and nobody may write over it.
+    fn fetch(&self) -> io::Result<Calendar> {
+        let bytes = match fs::read(&self.file) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Calendar::default()),
+            bytes => bytes?,
+        };
+        Ok(read(&String::from_utf8_lossy(&bytes), &here).unwrap_or_else(|_| {
             // Nothing is written over it. Should the move fail, writing fails as well, and says so.
             let aside = self.file.with_file_name("calendar-damaged.ics");
             self.damaged.set(fs::rename(&self.file, aside).is_ok());
             Calendar::default()
-        });
-        let changed = *self.calendar.borrow() != new;
-        self.calendar.replace(new);
-        changed
+        }))
     }
 
     /// Whether the file was damaged when it was read. It says so once.
@@ -78,10 +87,10 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// When the file cannot be written. Then nothing has changed.
+    /// When the file is there and cannot be read, or when it cannot be written. Then nothing has changed.
     pub fn change(&self, work: impl FnOnce(&mut Calendar)) -> io::Result<()> {
         // Another program may have written since, and its change stays.
-        self.look();
+        self.calendar.replace(self.fetch()?);
         let mut new = self.calendar.borrow().clone();
         work(&mut new);
         self.keep(&new)?;
@@ -164,6 +173,32 @@ mod tests {
     fn event(id: &str) -> Event {
         let day = Day::new(2026, 12, 30).unwrap();
         Event::new(id, id, When::days(day, day))
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_never_written_over() {
+        let folder = folder("closed");
+        let file = folder.join("calendar.ics");
+        Store::at(file.clone())
+            .change(|calendar| calendar.put(event("a")))
+            .unwrap();
+        let can_read = |mode| fs::set_permissions(&file, fs::Permissions::from_mode(mode)).unwrap();
+        let store = Store::at(file.clone());
+        can_read(0o000);
+        // Such as a file that somebody else has put back from a copy. Root can read it all the same.
+        if fs::read(&file).is_err() {
+            assert!(
+                !store.look() && store.with(|calendar| calendar.events.len()) == 1,
+                "it still shows them"
+            );
+            store.change(|calendar| calendar.put(event("b"))).unwrap_err();
+            Store::at(file.clone())
+                .change(|calendar| calendar.put(event("c")))
+                .unwrap_err();
+        }
+        can_read(0o600);
+        assert_eq!(Store::at(file).with(|calendar| calendar.events[0].title.clone()), "a");
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
