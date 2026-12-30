@@ -44,8 +44,10 @@ structure Good (count : Nat) (free : Nat → Int) (group : List Placed) : Prop w
   apart : group.Pairwise fun later earlier => later.lane = earlier.lane → earlier.stop ≤ later.start
 
 /-- It holds for a group without events. -/
-theorem good_at_first (free : Nat → Int) : Good 0 free [] :=
-  ⟨fun _ h => by cases h, fun _ h => by cases h, List.Pairwise.nil⟩
+theorem good_at_first (free : Nat → Int) : Good 0 free [] where
+  lane := by intro a h; cases h
+  free := by intro a h; cases h
+  apart := List.Pairwise.nil
 
 /-- One more turn of the loop keeps it: two events in one lane never overlap. -/
 theorem good_after_each {count : Nat} {free : Nat → Int} {group : List Placed} {start stop : Int}
@@ -64,7 +66,7 @@ theorem good_after_each {count : Nat} {free : Nat → Int} {group : List Placed}
   refine ⟨?_, ?_, List.Pairwise.cons over good.apart⟩
   · intro a h
     cases h with
-    | head => simp only; omega
+    | head => omega
     | tail _ h => have := good.lane a h; omega
   · intro a h
     cases h with

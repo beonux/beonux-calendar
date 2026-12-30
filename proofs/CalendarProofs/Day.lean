@@ -31,7 +31,7 @@ def before (month : Nat) : Nat := (153 * month + 2) / 5
 def monthOf (left : Nat) : Nat := (5 * left + 2) / 153
 
 /-- `Day::new`, then `Day::date`: every day finds its month again. -/
-theorem the_month_comes_back (month day : Nat) (h : month < 12) (inside : before month + day < before (month + 1)) :
+theorem the_month_comes_back (month day : Nat) (inside : before month + day < before (month + 1)) :
     monthOf (before month + day) = month := by
   unfold before at inside
   unfold before monthOf
