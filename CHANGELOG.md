@@ -2,6 +2,7 @@
 
 ## [0.0.1] - Unreleased
 
+- When a change cannot be saved, Calendar says that the other events are safe. It named a full disk, which was only one cause.
 - A calendar that is there and cannot be read is never written over, and a repeat that a person chooses takes the place of a
   rule from another program.
 - Buttons, fields, choices and switches are the ones that all apps of Beonux share, as `docs/CONTROLS.md` of beonux-common says.

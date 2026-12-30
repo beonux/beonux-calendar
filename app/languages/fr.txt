@@ -66,7 +66,7 @@ Your calendar file could not be read. It is kept as calendar-damaged.ics, and a 
 Saved. = Enregistré.
 Deleted. = Supprimé.
 Undo = Revenir en arrière
-It could not be saved. Check that your disk has room, and try again. = L’enregistrement a échoué. Vérifiez qu’il reste de la place sur votre disque, puis réessayez.
+Your change could not be saved. Your other events are safe. Try again. = Votre modification n’a pas pu être enregistrée. Vos autres événements sont intacts. Réessayez.
 Taken back. = C’est annulé.
 This file has {} events. = Événements dans ce fichier : {}.
 Add Them = Les ajouter

@@ -357,7 +357,7 @@ impl Window {
                 self.month.focus(day);
             }
             Err(_) => self.note.say(
-                &say("It could not be saved. Check that your disk has room, and try again."),
+                &say("Your change could not be saved. Your other events are safe. Try again."),
                 None,
             ),
         }
@@ -369,7 +369,7 @@ impl Window {
             let text = if done {
                 say("Taken back.")
             } else {
-                say("It could not be saved. Check that your disk has room, and try again.")
+                say("Your change could not be saved. Your other events are safe. Try again.")
             };
             self.note.say(&text, None);
             self.choose(self.chosen.get());
@@ -461,7 +461,7 @@ impl Window {
         let said = if done.is_ok() {
             say("The copy is saved.")
         } else {
-            say("It could not be saved. Check that your disk has room, and try again.")
+            say("Your change could not be saved. Your other events are safe. Try again.")
         };
         self.note.say(&said, None);
     }
