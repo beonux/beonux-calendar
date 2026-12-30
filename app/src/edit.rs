@@ -134,7 +134,7 @@ impl Editor {
         );
         fields.append(&self.repeat);
         self.repeat.update_property(&[Property::Label(&say("Repeat"))]);
-        self.ends_row.append(&row(&say("Has a last day"), &self.ends));
+        self.ends_row.append(&row(&say("Ends on a date"), &self.ends));
         self.ends_row.append(&self.last.button);
         fields.append(&self.ends_row);
         fields.append(&self.place);
