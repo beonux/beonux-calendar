@@ -1,4 +1,4 @@
-.PHONY: app install check window test bench fuzz coverage
+.PHONY: app install check window test bench fuzz coverage lean
 
 DESTDIR ?=
 PREFIX ?= /usr
@@ -41,3 +41,7 @@ fuzz:
 	@for target in files repeats; do \
 		cargo +nightly fuzz run -a $$target -- -max_total_time=20 -max_len=1500 -timeout=5 || exit 1; \
 	done
+
+lean:
+	@! grep -rnwE "sorry|admit|axiom|native_decide" proofs --include="*.lean" --exclude-dir=.lake
+	@PATH="$$HOME/.elan/bin:$$PATH" bash -c "cd proofs && lake build"
