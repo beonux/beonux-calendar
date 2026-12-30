@@ -66,13 +66,13 @@ theorem good_after_each {count : Nat} {free : Nat → Int} {group : List Placed}
   refine ⟨?_, ?_, List.Pairwise.cons over good.apart⟩
   · intro a h
     cases h with
-    | head => omega
+    | head => exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_max_right _ _)
     | tail _ h => have := good.lane a h; omega
   · intro a h
     cases h with
     | head => simp
     | tail _ h =>
-      simp only
+      show a.stop ≤ if a.lane = pick free start count then stop else free a.lane
       split
       · rename_i same
         have := over a h same.symm
