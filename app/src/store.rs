@@ -80,6 +80,8 @@ impl Store {
     ///
     /// When the file cannot be written. Then nothing has changed.
     pub fn change(&self, work: impl FnOnce(&mut Calendar)) -> io::Result<()> {
+        // Another program may have written since, and its change stays.
+        self.look();
         let mut new = self.calendar.borrow().clone();
         work(&mut new);
         self.keep(&new)?;
@@ -180,6 +182,9 @@ mod tests {
         assert!(!store.can_undo() && !store.look());
         assert!(other.look(), "another window sees it");
         assert_eq!(other.with(|calendar| calendar.events.len()), 1);
+        other.change(|calendar| calendar.put(event("c"))).unwrap();
+        store.change(|calendar| calendar.put(event("d"))).unwrap();
+        assert_eq!(store.with(|calendar| calendar.events.len()), 3, "both changes are kept");
         fs::remove_dir_all(folder).unwrap();
     }
 

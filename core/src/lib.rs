@@ -2,6 +2,15 @@
 //!
 //! The times of a calendar are those of the clock on the wall: an event at 9:00 stays at 9:00, wherever the person
 //! travels. A file of another calendar names its time zones, and whoever reads it turns them into that time.
+//!
+//! ```
+//! use beonux_calendar_core::{Day, Event, Every, Repeat, When};
+//!
+//! let monday = Day::new(2026, 12, 28).unwrap();
+//! let mut class = Event::new("1", "Class", When::days(monday, monday));
+//! class.repeat = Some(Repeat::new(Every::Day));
+//! assert_eq!(class.between(monday, monday.plus(6)).len(), 7);
+//! ```
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
