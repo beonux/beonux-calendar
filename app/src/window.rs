@@ -101,7 +101,7 @@ impl Window {
         page.add_named(&month.all, Some("month"));
         page.add_named(&week.all, Some("week"));
         let (list, editor) = (List::new(open), Editor::new());
-        let side = gtk::Stack::builder().vhomogeneous(false).css_classes(["side"]).build();
+        let side = gtk::Stack::builder().vhomogeneous(false).css_classes(["panel"]).build();
         side.add_named(&list.all, Some("day"));
         side.add_named(&editor.all, Some("event"));
         let search = gtk::SearchEntry::builder()

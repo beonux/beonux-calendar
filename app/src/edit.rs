@@ -5,6 +5,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use beonux_calendar_core::{Day, End, Event, Every, Moment, Repeat, When};
+use beonux_look::choice::Choice;
+use beonux_look::{field, row};
 use gtk::accessible::Property;
 use gtk::prelude::*;
 
@@ -22,7 +24,7 @@ pub const REPEATS: [&str; 8] = [
     "Every year",
     "As it is now",
 ];
-const AS_NOW: u32 = 7;
+const AS_NOW: usize = 7;
 
 /// The fields of one event.
 pub struct Editor {
@@ -32,7 +34,8 @@ pub struct Editor {
     whole: gtk::Switch,
     from: (Rc<DayField>, Rc<TimeField>),
     to: (Rc<DayField>, Rc<TimeField>),
-    repeat: gtk::DropDown,
+    repeat: RefCell<Choice>,
+    repeat_room: gtk::Box,
     ends: gtk::Switch,
     last: Rc<DayField>,
     ends_row: gtk::Box,
@@ -51,44 +54,26 @@ impl Editor {
     /// Empty fields.
     pub fn new() -> Rc<Self> {
         let entry = |name: &str| {
-            let entry = gtk::Entry::builder()
-                .placeholder_text(name)
-                .css_classes(["field"])
-                .hexpand(true)
-                .build();
-            entry.update_property(&[Property::Label(name)]);
+            let entry = field::field(name, name);
+            entry.set_hexpand(true);
             entry
         };
-        let names = REPEATS.map(say);
-        let choices: Vec<&str> = names.iter().map(String::as_str).collect();
         let moment = |day: &str, time: &str| (DayField::new(day), TimeField::new(time));
         let this = Rc::new(Self {
             all: gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
-                .spacing(8)
+                .spacing(5)
                 .css_classes(["editor"])
                 .build(),
             title: entry(&say("What is it?")),
-            whole: gtk::Switch::builder()
-                .valign(gtk::Align::Center)
-                .halign(gtk::Align::End)
-                .build(),
+            whole: gtk::Switch::new(),
             from: moment(&say("First day"), &say("Beginning")),
             to: moment(&say("Last day"), &say("End")),
-            repeat: gtk::DropDown::builder()
-                .model(&gtk::StringList::new(&choices))
-                .css_classes(["field"])
-                .hexpand(true)
-                .build(),
-            ends: gtk::Switch::builder()
-                .valign(gtk::Align::Center)
-                .halign(gtk::Align::End)
-                .build(),
+            repeat: RefCell::new(rhythms(0, |_| ())),
+            repeat_room: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            ends: gtk::Switch::new(),
             last: DayField::new(&say("Last time on")),
-            ends_row: gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(8)
-                .build(),
+            ends_row: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
             place: entry(&say("Place")),
             notes: gtk::TextView::builder()
                 .wrap_mode(gtk::WrapMode::WordChar)
@@ -98,11 +83,8 @@ impl Editor {
             long: Cell::new(60),
             was: RefCell::default(),
             alone: gtk::Box::builder().spacing(8).homogeneous(true).build(),
-            many: gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(5)
-                .build(),
-            delete: action(&say("Delete Event"), "win.delete-all", "plain"),
+            many: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
+            delete: action(&say("Delete Event"), "win.delete-all", "danger"),
         });
         this.build();
         this.listen();
@@ -111,9 +93,9 @@ impl Editor {
 
     /// The fields from top to bottom.
     fn build(&self) {
-        let fields = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let fields = gtk::Box::new(gtk::Orientation::Vertical, 0);
         fields.append(&self.title);
-        fields.append(&row(&say("All day"), &self.whole));
+        fields.append(&switch(&say("All day"), &self.whole));
         for (name, (day, time)) in [(say("From"), &self.from), (say("Until"), &self.to)] {
             fields.append(
                 &gtk::Label::builder()
@@ -132,9 +114,8 @@ impl Editor {
                 .css_classes(["quiet"])
                 .build(),
         );
-        fields.append(&self.repeat);
-        self.repeat.update_property(&[Property::Label(&say("Repeat"))]);
-        self.ends_row.append(&row(&say("Ends on a date"), &self.ends));
+        fields.append(&self.repeat_room);
+        self.ends_row.append(&switch(&say("Ends on a date"), &self.ends));
         self.ends_row.append(&self.last.button);
         fields.append(&self.ends_row);
         fields.append(&self.place);
@@ -156,12 +137,14 @@ impl Editor {
         self.all.append(&room);
         self.alone.append(&action(&say("Cancel"), "win.cancel", "plain"));
         self.alone.append(&action(&say("Done"), "win.save-all", "main"));
-        self.many.append(&action(&say("Change All"), "win.save-all", "main"));
-        self.many
-            .append(&action(&say("Change Only This One"), "win.save-one", "plain"));
-        self.many
-            .append(&action(&say("Delete Only This One"), "win.delete-one", "plain"));
-        self.many.append(&action(&say("Cancel"), "win.cancel", "plain"));
+        for (name, does, class) in [
+            ("Delete Only This One", "win.delete-one", "danger"),
+            ("Cancel", "win.cancel", "plain"),
+            ("Change Only This One", "win.save-one", "plain"),
+            ("Change All", "win.save-all", "main"),
+        ] {
+            self.many.append(&action(&say(name), does, class));
+        }
         self.all.append(&self.alone);
         self.all.append(&self.many);
     }
@@ -177,8 +160,6 @@ impl Editor {
         self.to.1.listen(with(Self::stops));
         let shows = with(Self::shows);
         self.whole.connect_active_notify(move |_| shows());
-        let shows = with(Self::shows);
-        self.repeat.connect_selected_notify(move |_| shows());
         let shows = with(Self::shows);
         self.ends.connect_active_notify(move |_| shows());
         self.title.connect_activate(|title| {
@@ -210,12 +191,25 @@ impl Editor {
         (at(&self.from), at(&self.to))
     }
 
+    /// Show how the event comes back. Only an event with a rhythm of its own has the last line.
+    fn offer(self: &Rc<Self>, chosen: usize) {
+        let weak = Rc::downgrade(self);
+        let choice = rhythms(chosen, move |_| weak.upgrade().iter().for_each(|this| this.shows()));
+        self.repeat_room
+            .first_child()
+            .iter()
+            .for_each(|old| self.repeat_room.remove(old));
+        choice.widen();
+        self.repeat_room.append(&choice.button);
+        self.repeat.replace(choice);
+    }
+
     /// Only the fields that mean something are seen.
     fn shows(&self) {
         let whole = self.whole.is_active();
         self.from.1.all.set_visible(!whole);
         self.to.1.all.set_visible(!whole);
-        let chosen = self.repeat.selected();
+        let chosen = self.repeat.borrow().chosen();
         self.ends_row.set_visible(chosen != 0 && chosen != AS_NOW);
         self.last.button.set_visible(self.ends.is_active());
         let many = self
@@ -228,7 +222,7 @@ impl Editor {
     }
 
     /// Fields for a new event, one hour long.
-    pub fn begin(&self, at: Moment) {
+    pub fn begin(self: &Rc<Self>, at: Moment) {
         self.was.replace(None);
         self.fill(
             &Event::new("", "", When::times(at, at.plus(60))),
@@ -238,7 +232,7 @@ impl Editor {
     }
 
     /// Fields for the time of this event that begins on a day.
-    pub fn open(&self, event: &Event, at: Day) {
+    pub fn open(self: &Rc<Self>, event: &Event, at: Day) {
         let first = event.when.touches().0;
         self.was.replace(Some((event.clone(), at)));
         self.fill(event, event.when.plus(at.number() - first.number()));
@@ -251,7 +245,7 @@ impl Editor {
         self.delete.set_visible(true);
     }
 
-    fn fill(&self, event: &Event, when: When) {
+    fn fill(self: &Rc<Self>, event: &Event, when: When) {
         self.title.set_text(&event.title);
         self.place.set_text(&event.place);
         self.notes.buffer().set_text(&event.notes);
@@ -270,7 +264,7 @@ impl Editor {
         }
         self.long.set(to.minutes() - from.minutes());
         let (choice, last) = choice(event);
-        self.repeat.set_selected(choice);
+        self.offer(choice);
         self.ends.set_active(last.is_some());
         self.last
             .set(last.unwrap_or_else(|| from.day.plus_months(12).unwrap_or(from.day)));
@@ -313,7 +307,7 @@ impl Editor {
             .trim_end()
             .to_owned();
         let (known, last) = choice(&event);
-        let chosen = self.repeat.selected();
+        let chosen = self.repeat.borrow().chosen();
         let ends = self.ends.is_active().then(|| self.last.get().max(when.touches().0));
         let alone = self.was.borrow().is_some() && !all;
         if !alone && (chosen, ends) != (known, last) && chosen != AS_NOW {
@@ -326,7 +320,7 @@ impl Editor {
 }
 
 /// The line of the list for how an event comes back, and its last day.
-fn choice(event: &Event) -> (u32, Option<Day>) {
+fn choice(event: &Event) -> (usize, Option<Day>) {
     let Some(repeat) = event.repeat else { return (0, None) };
     let first = event.when.touches().0;
     let last = match repeat.end {
@@ -338,7 +332,7 @@ fn choice(event: &Event) -> (u32, Option<Day>) {
 }
 
 /// How an event comes back that begins on this day, by its line in the list.
-fn repeat(choice: u32, first: Day, last: Option<Day>) -> Option<Repeat> {
+fn repeat(choice: usize, first: Day, last: Option<Day>) -> Option<Repeat> {
     let week = Every::Week(1 << first.weekday());
     let is_last = first.plus(7).month_start() != first.month_start();
     let (every, step) = match choice {
@@ -364,13 +358,16 @@ fn action(name: &str, action: &str, class: &str) -> gtk::Button {
         .build()
 }
 
+/// The list for how an event comes back.
+fn rhythms(chosen: usize, heard: impl Fn(usize) + 'static) -> Choice {
+    let names = REPEATS[..AS_NOW.max(chosen + 1)].iter().map(|name| say(name));
+    Choice::new(&say("Repeat"), &names.collect::<Vec<_>>(), chosen, heard)
+}
+
 /// A name with a switch at its right.
-fn row(name: &str, switch: &gtk::Switch) -> gtk::Box {
-    let row = gtk::Box::builder().css_classes(["switch"]).build();
-    row.append(&gtk::Label::builder().label(name).xalign(0.0).hexpand(true).build());
-    row.append(switch);
+fn switch(name: &str, switch: &gtk::Switch) -> gtk::Box {
     switch.update_property(&[Property::Label(name)]);
-    row
+    row::line(name, switch)
 }
 
 #[cfg(test)]

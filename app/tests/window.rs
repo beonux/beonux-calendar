@@ -102,6 +102,19 @@ mod linux {
         found
     }
 
+    /// The lines of a list, however deep they are.
+    fn lines(inside: &gtk::Widget) -> Vec<gtk::ToggleButton> {
+        let children = std::iter::successors(inside.first_child(), gtk::Widget::next_sibling);
+        children
+            .flat_map(|child| {
+                child
+                    .clone()
+                    .downcast()
+                    .map_or_else(|_| lines(&child), |line| vec![line])
+            })
+            .collect()
+    }
+
     struct Seen(gtk::Window);
 
     impl Seen {
@@ -166,12 +179,25 @@ mod linux {
             entry.emit_activate();
         }
 
+        /// The chosen line of the list for the rhythm, and how many there are. A person can choose another one.
+        fn repeats(&self, press: Option<usize>) -> (usize, usize) {
+            let choices = self.of_class::<gtk::MenuButton>("choice").into_iter();
+            let lists = choices.filter_map(|button| Some(lines(&button.popover()?.child()?)));
+            let lines = lists
+                .into_iter()
+                .find(|lines| !lines.is_empty())
+                .expect("a list with lines");
+            press.iter().for_each(|&at| lines[at].emit_clicked());
+            let chosen = lines.iter().position(gtk::ToggleButton::is_active).unwrap();
+            (chosen, lines.len())
+        }
+
         /// A new event with this title that begins at nine.
-        fn add(&self, title: &str, repeat: u32) {
+        fn add(&self, title: &str, repeat: usize) {
             self.act("new");
             self.entry("Beginning").set_text("9");
             self.entry("Beginning").emit_activate();
-            self.parts::<gtk::DropDown>()[0].set_selected(repeat);
+            self.repeats(Some(repeat));
             self.entry("What is it?").set_text(title);
             self.press("Done");
         }
@@ -346,12 +372,16 @@ mod linux {
         assert_eq!(seen.entry("Beginning").text(), "13:00");
         seen.write("End", "8");
         assert_eq!(seen.entry("End").text(), "13:00", "nothing ends before it begins");
+        // The words stay and the field is marked, until a time is there that can be read.
         seen.write("Beginning", "nonsense");
-        assert_eq!(seen.entry("Beginning").text(), "13:00");
+        assert_eq!(seen.entry("Beginning").text(), "nonsense");
+        assert!(seen.entry("Beginning").has_css_class("wrong"));
+        assert_eq!(seen.entry("End").text(), "13:00");
         seen.write("Beginning", "23:50");
         seen.write("End", "23:59");
         seen.write("Beginning", "23:55");
         assert_eq!(seen.entry("End").text(), "00:04", "over midnight");
+        assert!(!seen.entry("Beginning").has_css_class("wrong"));
         seen.parts::<gtk::Switch>()[0].set_active(true);
         assert!(
             !seen
@@ -423,7 +453,7 @@ mod linux {
         seen.act("on");
         seen.add("Pills", 1);
         seen.of_class::<gtk::Button>("row")[0].emit_clicked();
-        assert_eq!(seen.parts::<gtk::DropDown>()[0].selected(), 1);
+        assert_eq!(seen.repeats(None), (1, 7), "no line for a rhythm of its own");
         seen.parts::<gtk::Switch>()[1].set_active(true);
         let last = seen.day("Last time on");
         assert!(last.is_visible());
@@ -435,7 +465,7 @@ mod linux {
         fs::write(kept(), text.replace("FREQ=DAILY", "FREQ=DAILY;INTERVAL=5")).unwrap();
         until("the change is seen", || seen.days_with("Pills") < before);
         seen.of_class::<gtk::Button>("row")[0].emit_clicked();
-        assert_eq!(seen.parts::<gtk::DropDown>()[0].selected(), 7);
+        assert_eq!(seen.repeats(None), (7, 8));
         seen.press("Change All");
         assert!(fs::read_to_string(kept()).unwrap().contains("INTERVAL=5"));
     }

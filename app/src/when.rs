@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use beonux_calendar_core::Day;
 use beonux_look::button::round;
+use beonux_look::field;
 use gtk::accessible::Property;
 use gtk::prelude::*;
 
@@ -62,7 +63,7 @@ impl DayField {
             .build();
         let button = gtk::MenuButton::builder()
             .popover(&popover)
-            .css_classes(["field"])
+            .css_classes(["choice"])
             .hexpand(true)
             .build();
         button.set_tooltip_text(Some(name));
@@ -150,15 +151,12 @@ pub struct TimeField {
 impl TimeField {
     /// A field with this name for a screen reader.
     pub fn new(name: &str) -> Rc<Self> {
-        let text = gtk::Entry::builder()
-            .css_classes(["field"])
-            .xalign(0.5)
-            .width_chars(8)
-            .max_width_chars(8)
-            .hexpand(true)
-            .build();
+        let text = field::field("", name);
+        EntryExt::set_alignment(&text, 0.5);
+        text.set_width_chars(8);
+        text.set_max_width_chars(8);
+        text.set_hexpand(true);
         text.set_tooltip_text(Some(name));
-        text.update_property(&[Property::Label(name)]);
         let all = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let (less, more) = (
             round("list-remove-symbolic", &say("A quarter of an hour earlier")),
@@ -178,8 +176,10 @@ impl TimeField {
             button.connect_clicked(move |_| weak.upgrade().iter().for_each(|this| this.step(step)));
         }
         let weak = Rc::downgrade(&this);
-        this.text
-            .connect_activate(move |_| weak.upgrade().iter().for_each(|this| this.typed()));
+        this.text.connect_activate(move |text| match minute(&text.text()) {
+            Some(_) => weak.upgrade().iter().for_each(|this| this.typed()),
+            None => field::refuse(text),
+        });
         let leaves = gtk::EventControllerFocus::new();
         let weak = Rc::downgrade(&this);
         leaves.connect_leave(move |_| weak.upgrade().iter().for_each(|this| this.typed()));
@@ -197,6 +197,7 @@ impl TimeField {
     pub fn set(&self, minute: u16) {
         self.minute.set(minute);
         self.text.set_text(&clock(minute));
+        self.text.remove_css_class("wrong");
     }
 
     /// Hear when a person has changed it.
@@ -212,7 +213,7 @@ impl TimeField {
         tell(&self.hears);
     }
 
-    /// A time that cannot be read becomes the one from before.
+    /// A time that cannot be read becomes the one from before, once the person has left the field.
     fn typed(&self) {
         let new = self.get();
         let changed = new != self.minute.get();
