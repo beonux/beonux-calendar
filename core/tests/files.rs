@@ -232,6 +232,19 @@ fn a_rule_is_understood_or_kept_as_it_is() {
 }
 
 #[test]
+fn a_new_rhythm_takes_the_place_of_a_rule_that_was_only_kept() {
+    let mut calendar = inside(
+        "UID:a\nDTSTART:20260706T080000\nRRULE:FREQ=MONTHLY;BYDAY=MO,TU\nBEGIN:VALARM\nTRIGGER:-PT5M\nEND:VALARM",
+    );
+    let weekly = Some(Repeat::new(Every::Week(1)));
+    calendar.events[0].repeat = weekly;
+    let text = write(&calendar, at(day(2026, 7, 1), 9, 0));
+    assert_eq!(text.matches("RRULE:").count(), 1, "{text}");
+    assert_eq!(read(&text, &clock).unwrap().events[0].repeat, weekly);
+    assert!(text.contains("BEGIN:VALARM\r\nTRIGGER:-PT5M\r\nEND:VALARM"), "{text}");
+}
+
+#[test]
 fn a_time_that_was_moved_stands_beside_the_others() {
     let text = "\u{feff}BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20260721T080000\r\nDTSTART:20260722T080000\r\nSUMMARY:Later\r\nRRULE:FREQ=DAILY\r\nEND:VEVENT\r\n\
         BEGIN:VEVENT\r\nUID:a\r\nDTSTART:20260714T080000\r\nRRULE:FREQ=WEEKLY\r\nEXDATE:20260728T080000,20260804T080000\r\nSUMMARY:Cho\r\n ir\r\nEND:VEVENT\r\nEND:VCALENDAR";

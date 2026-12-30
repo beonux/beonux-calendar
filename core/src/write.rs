@@ -58,7 +58,17 @@ fn one(event: &Event, now: Moment, into: &mut String) {
             line(&format!("{name}:{}", escaped(text)));
         }
     }
-    event.other.iter().for_each(|other| line(other));
+    // Parts of the event, such as an alarm, keep all their lines.
+    let mut inside = 0_usize;
+    for other in &event.other {
+        let name = other.split([':', ';']).next().unwrap_or_default();
+        inside += usize::from(name.eq_ignore_ascii_case("BEGIN"));
+        // A rule that was only kept gives way to the one that the person chose since.
+        if inside > 0 || name != "RRULE" || event.repeat.is_none() {
+            line(other);
+        }
+        inside = inside.saturating_sub(usize::from(name.eq_ignore_ascii_case("END")));
+    }
     line("END:VEVENT");
 }
 
