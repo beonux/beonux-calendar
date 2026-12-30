@@ -6,6 +6,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+# It goes to crates.io with the release, by hand.
+publish = false
 
 [lints]
 workspace = true
