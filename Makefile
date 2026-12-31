@@ -1,4 +1,4 @@
-.PHONY: app install check window test bench fuzz coverage lean complexity
+.PHONY: app install uninstall check window test bench fuzz coverage lean complexity
 
 DESTDIR ?=
 PREFIX ?= /usr
@@ -9,6 +9,10 @@ app:
 install: app
 	@install -Dm0755 target/release/beonux-calendar "$(DESTDIR)$(PREFIX)/bin/beonux-calendar"
 	@install -Dm0644 share/org.beonux.Calendar.desktop "$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop"
+
+uninstall:
+	@rm -f "$(DESTDIR)$(PREFIX)/bin/beonux-calendar" \
+		"$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop"
 
 check:
 	@python3 scripts/check_names.py

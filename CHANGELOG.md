@@ -2,6 +2,7 @@
 
 ## [0.0.1] - Unreleased
 
+- `make uninstall`, and a [page](docs/packaging.md) for those who package the app for a distribution.
 - When a change cannot be saved, Calendar says that the other events are safe. It named a full disk, which was only one cause.
 - A calendar that is there and cannot be read is never written over, and a repeat that a person chooses takes the place of a
   rule from another program.

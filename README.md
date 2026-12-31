@@ -68,7 +68,7 @@ make app
 sudo make install
 ```
 
-`make install` puts the app and its entry for the launcher under `/usr`.
+`make install` puts the app and its entry for the launcher under `/usr`. `make uninstall` takes them away again. [Packaging](docs/packaging.md) is for those who bring it to another distribution.
 
 ---
 
@@ -258,6 +258,7 @@ Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 - [The design](docs/DESIGN.md): what must hold, and what it leaves out
 - [Architecture](docs/ARCHITECTURE.md): the two parts and the way of an event
 - [Threat model](docs/THREAT_MODEL.md): what it protects against, and what not
+- [Packaging](docs/packaging.md): for the maintainers of a distribution
 - [Development](DEVELOPMENT.md): the commands
 - [Contributing](CONTRIBUTING.md) and [support](SUPPORT.md)
 - [Changelog](CHANGELOG.md)
