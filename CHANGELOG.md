@@ -10,6 +10,7 @@
 
 ### Changes
 
+- In a window that fills half of a small screen, the button for a new event and the search are no longer cut off.
 - Quiet text by night and the accent by day are a shade clearer, so words reach 7 to 1 under the pointer too.
 - `make uninstall` takes away each file by its name, and a folder only when it is empty.
 - The date above the events and the month of a small calendar are headings for a screen reader.

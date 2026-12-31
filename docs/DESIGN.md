@@ -19,7 +19,7 @@ It is 987 by 610 points at first, the golden ratio, and every distance is a gold
 
 The week shows its hours, and begins at seven at first. Events at the same time stand beside each other. A press on a free half hour begins an event there.
 
-Below 610 points of width the day goes under the month, a week shows three days, and the fields of an event take the whole window.
+Where the month and the day do not fit beside each other, the day goes under the month, a week shows three days, and the fields of an event take the whole window.
 
 The end of an event moves with its beginning, so its length stays. A time can be typed as people write it, or moved by a quarter of an hour.
 

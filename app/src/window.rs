@@ -39,8 +39,6 @@ pub const KEYS: [(&str, &[&str]); 12] = [
 
 /// The width and the height at first: the golden ratio.
 const SIZE: (i32, i32) = (987, 610);
-/// Below this width the day goes under the month.
-const NARROW: i32 = 610;
 
 type Does = fn(&Rc<Window>);
 
@@ -77,6 +75,8 @@ pub struct Window {
     week: Week,
     bar: gtk::Box,
     both: gtk::Box,
+    /// The least width in which the day stands beside the month. Below it, it goes under the month.
+    least: Cell<i32>,
     side: gtk::Stack,
     search: gtk::SearchEntry,
     list: List,
@@ -137,6 +137,7 @@ impl Window {
             week,
             bar,
             both,
+            least: Cell::default(),
             side,
             search,
             list,
@@ -206,7 +207,12 @@ impl Window {
 
     /// The window has another size.
     fn fit(self: &Rc<Self>, width: i32) {
-        let side = if width < NARROW {
+        if self.both.orientation() == gtk::Orientation::Horizontal {
+            let room = |part: &gtk::Box| part.measure(gtk::Orientation::Horizontal, -1).0;
+            self.least.set(room(&self.both).max(room(&self.bar)));
+        }
+        let is_narrow = width < self.least.get();
+        let side = if is_narrow {
             gtk::Orientation::Vertical
         } else {
             gtk::Orientation::Horizontal
@@ -214,7 +220,7 @@ impl Window {
         self.both.set_orientation(side);
         self.bar.set_orientation(side);
         self.make_room();
-        let other_days = self.week.take(if width < NARROW { 3 } else { 7 });
+        let other_days = self.week.take(if is_narrow { 3 } else { 7 });
         if self.month.measure() || other_days {
             self.show();
         }

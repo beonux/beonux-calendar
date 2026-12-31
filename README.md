@@ -157,11 +157,11 @@ Calendar keeps one calendar on one computer. For accounts, reminders and invitat
 
 | Scenario | Result | Limit | Environment |
 | :--- | ---: | ---: | :--- |
-| A month out of 10,000 events | 1.2 milliseconds | 15 | Apple computer, 30 December 2026 |
-| Read a file of 10,000 events | 11.7 milliseconds | 350 | Apple computer, 30 December 2026 |
-| Write it | 12.7 milliseconds | 150 | Apple computer, 30 December 2026 |
-| Search in it | 0.6 milliseconds | 60 | Apple computer, 30 December 2026 |
-| Place 1,000 events that overlap | 7 microseconds | 10,000 | Apple computer, 30 December 2026 |
+| A month out of 10,000 events | 1.2 milliseconds | 15 milliseconds | Apple computer, 30 December 2026 |
+| Read a file of 10,000 events | 11.7 milliseconds | 350 milliseconds | Apple computer, 30 December 2026 |
+| Write it | 12.7 milliseconds | 150 milliseconds | Apple computer, 30 December 2026 |
+| Search in it | 0.6 milliseconds | 60 milliseconds | Apple computer, 30 December 2026 |
+| Place 1,000 events that overlap | 7 microseconds | 10,000 microseconds | Apple computer, 30 December 2026 |
 
 `make bench` fails when a limit is passed. Nobody has measured the memory of the window yet.
 
@@ -177,7 +177,7 @@ They are in `~/.local/share/beonux-calendar/calendar.ics`, which only you can re
 
 Each change is written to a new file, which then takes the place of the old one. A file that cannot be read is kept beside a new one as `calendar-damaged.ics`, and the window says so.
 
-### An event can come back
+### An event can repeat
 
 When you change one that repeats, you say whether this is for all of them or only for this one. A rhythm from another program that the window has no name for stays as it is.
 
