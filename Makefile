@@ -1,4 +1,4 @@
-.PHONY: app install uninstall check window test bench fuzz coverage lean complexity
+.PHONY: app install uninstall check window test bench fuzz coverage lean complexity dependencies
 
 DESTDIR ?=
 PREFIX ?= /usr
@@ -14,7 +14,7 @@ uninstall:
 	@rm -f "$(DESTDIR)$(PREFIX)/bin/beonux-calendar" \
 		"$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop"
 
-check:
+check: dependencies
 	@python3 scripts/check_names.py
 	@python3 -I scripts/check_links.py
 	@python3 -I scripts/check_versions.py
@@ -55,3 +55,7 @@ lean:
 # It needs rust-code-analysis-cli 0.0.25.
 complexity:
 	@python3 -I scripts/complexity_check.py
+
+# Each package from elsewhere has a reason in docs/DEPENDENCIES.md, and the lock files name no more than before.
+dependencies:
+	@python3 -I scripts/dependency_check.py

@@ -258,6 +258,7 @@ Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 - [The design](docs/DESIGN.md): what must hold, and what it leaves out
 - [Architecture](docs/ARCHITECTURE.md): the two parts and the way of an event
 - [Threat model](docs/THREAT_MODEL.md): what it protects against, and what not
+- [Dependencies](docs/DEPENDENCIES.md): what comes from elsewhere, and why
 - [Packaging](docs/packaging.md): for the maintainers of a distribution
 - [Development](DEVELOPMENT.md): the commands
 - [Contributing](CONTRIBUTING.md) and [support](SUPPORT.md)
