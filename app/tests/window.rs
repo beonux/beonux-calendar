@@ -90,6 +90,7 @@ mod linux {
             seen.text("chosen-day")
                 .ends_with(now.format("%-d %B").unwrap().as_str())
         );
+        seen.assert_that_headings_are_told();
         assert!(seen.texts("quiet").contains(&"Nothing on this day.".to_owned()));
         // The keys go through the pages, and a shorter month has its last day.
         (0..12).for_each(|_| seen.act("on"));
@@ -327,6 +328,7 @@ mod linux {
         };
         let days = || {
             let mut days = buttons();
+            seen.assert_that_headings_are_told();
             days.retain(|part| part.has_css_class("small-day"));
             days
         };

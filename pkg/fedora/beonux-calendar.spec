@@ -16,6 +16,7 @@ ExclusiveArch:  x86_64 aarch64
 BuildRequires:  cargo >= 1.92
 BuildRequires:  gcc
 BuildRequires:  make
+BuildRequires:  python3
 BuildRequires:  pkgconfig(gtk4) >= 4.16
 
 %description
@@ -24,7 +25,9 @@ calendar file. A command gives the events of some days to other programs as
 JSON.
 
 %prep
-%setup -q -b 1
+%setup -q
+# The crates come after the source, because both bring a .cargo/config.toml.
+tar -C .. -xf %{SOURCE1}
 
 %build
 export CARGO_NET_OFFLINE=true RUSTFLAGS="--remap-path-prefix=$PWD=/usr/src/%{name}"
@@ -37,6 +40,8 @@ cargo test --frozen
 %install
 export CARGO_NET_OFFLINE=true RUSTFLAGS="--remap-path-prefix=$PWD=/usr/src/%{name}"
 make install PREFIX=%{_prefix} DESTDIR=%{buildroot}
+# Most crates ask that their licence goes along with the program.
+python3 -I scripts/crate_licences.py > %{buildroot}%{_datadir}/licenses/%{name}/crates.txt
 
 %files
 %license %{_datadir}/licenses/%{name}

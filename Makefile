@@ -22,7 +22,11 @@ uninstall:
 		"$(DESTDIR)$(PREFIX)/share/bash-completion/completions/beonux-calendar" \
 		"$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/beonux-calendar.fish" \
 		"$(DESTDIR)$(PREFIX)/share/zsh/site-functions/_beonux-calendar"
-	@rm -rf "$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar"
+	@rm -f "$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar/GPL-3.0-or-later.txt" \
+		"$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar/MIT.txt" \
+		"$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar/Apache-2.0.txt"
+	@# A folder goes only when it is empty: what somebody else put there stays.
+	@rmdir "$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar" 2>/dev/null || true
 
 # What is installed, the manual page against the help of the program, and that nothing is left behind.
 verify-install:
@@ -31,8 +35,12 @@ verify-install:
 	@python3 -I scripts/check_install.py target/stage
 	@python3 -I scripts/check_manual.py man/beonux-calendar.1 target/stage/usr/bin/beonux-calendar --help-all
 	@python3 -I scripts/check_completions.py target/stage/usr/bin/beonux-calendar
+	@touch target/stage/usr/share/licenses/beonux-calendar/of-somebody-else
+	@$(MAKE) --no-print-directory uninstall DESTDIR="$(CURDIR)/target/stage" PREFIX=/usr
+	@rm target/stage/usr/share/licenses/beonux-calendar/of-somebody-else # it stayed, or this fails
 	@$(MAKE) --no-print-directory uninstall DESTDIR="$(CURDIR)/target/stage" PREFIX=/usr
 	@python3 -I scripts/check_install.py target/stage --gone
+	@test ! -e target/stage/usr/share/licenses/beonux-calendar
 
 # What takes a second, before each commit.
 quick:

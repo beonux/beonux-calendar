@@ -66,6 +66,16 @@ impl Seen {
         self.of_class::<gtk::Label>(class)[0].label().into()
     }
 
+    /// A screen reader can jump from heading to heading.
+    pub fn assert_that_headings_are_told(&self) {
+        let headings = self.of_class::<gtk::Label>("heading");
+        assert!(
+            headings
+                .iter()
+                .all(|label| label.accessible_role() == gtk::AccessibleRole::Heading)
+        );
+    }
+
     /// What the words of all labels with this class are.
     pub fn texts(&self, class: &str) -> Vec<String> {
         self.of_class::<gtk::Label>(class)

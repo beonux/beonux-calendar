@@ -49,7 +49,11 @@ fn six_weeks() -> (gtk::Grid, Vec<gtk::Button>) {
 impl DayField {
     /// A field with this name for a screen reader.
     pub fn new(name: &str) -> Rc<Self> {
-        let head = gtk::Label::builder().hexpand(true).css_classes(["heading"]).build();
+        let head = gtk::Label::builder()
+            .hexpand(true)
+            .css_classes(["heading"])
+            .accessible_role(gtk::AccessibleRole::Heading)
+            .build();
         let (grid, days) = six_weeks();
         let (back, on) = (
             round("go-previous-symbolic", &say("Month before")),

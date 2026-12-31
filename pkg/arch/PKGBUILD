@@ -9,7 +9,7 @@ arch=('x86_64' 'aarch64')
 url='https://github.com/beonux/beonux-calendar'
 license=('GPL-3.0-or-later' 'MIT OR Apache-2.0')
 depends=('gcc-libs' 'glib2' 'glibc' 'gtk4>=1:4.16' 'tzdata')
-makedepends=('cargo')
+makedepends=('cargo' 'python')
 # Cargo strips the programs.
 options=('!debug' '!lto')
 source=("$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.gz"
@@ -38,4 +38,6 @@ check() {
 package() {
     _enter
     make install DESTDIR="$pkgdir" PREFIX=/usr
+    # Most crates ask that their licence goes along with the program.
+    python3 -I scripts/crate_licences.py > "$pkgdir/usr/share/licenses/$pkgname/crates.txt"
 }

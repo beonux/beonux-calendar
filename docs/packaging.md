@@ -36,7 +36,7 @@ make install DESTDIR="$PWD/package" PREFIX=/usr
 | `PREFIX/share/applications/org.beonux.Calendar.desktop` | the entry for the launcher |
 | `PREFIX/share/man/man1/beonux-calendar.1` | the manual page |
 | `PREFIX/share/bash-completion/completions/`, `PREFIX/share/fish/vendor_completions.d/`, `PREFIX/share/zsh/site-functions/` | what each shell offers on Tab |
-| `PREFIX/share/licenses/beonux-calendar/` | the licences |
+| `PREFIX/share/licenses/beonux-calendar/` | the licences. The recipes add `crates.txt`, with the licence text of every crate inside the program, as most of them ask |
 
 `make uninstall` takes the same `DESTDIR` and `PREFIX`, and removes exactly these. `make verify-install` tries both and compares the files with this list. The events are in `beonux-calendar/calendar.ics` in the person's data folder, normally `~/.local/share`. Removing the package leaves that file. The app needs no network, no service and no right of its own.
 

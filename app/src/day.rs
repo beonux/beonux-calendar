@@ -24,6 +24,7 @@ impl List {
             .xalign(0.0)
             .wrap(true)
             .css_classes(["heading", "chosen-day"])
+            .accessible_role(gtk::AccessibleRole::Heading)
             .build();
         let list = gtk::Box::new(gtk::Orientation::Vertical, 5);
         let room = gtk::ScrolledWindow::builder()
