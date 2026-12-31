@@ -10,6 +10,8 @@
 
 ### Changes
 
+- Every page fits at a quarter of a small screen too, in English and French. Sunday and the search were cut off there. The search
+  stands beside the month, and the days take the space at the edges: a day is 43 wide there and higher than 44.
 - In a window that fills half of a small screen, the button for a new event and the search are no longer cut off.
 - Quiet text by night and the accent by day are a shade clearer, so words reach 7 to 1 under the pointer too.
 - `make uninstall` takes away each file by its name, and a folder only when it is empty.

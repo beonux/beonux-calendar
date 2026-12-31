@@ -14,26 +14,59 @@ pub fn look(seen: &Seen, page: &str) {
     });
     for button in seen.parts::<gtk::Button>() {
         let place = button.compute_bounds(&seen.0).unwrap();
+        // Seven days of 44 are wider than a quarter of a small screen.
+        let least = if button.has_css_class("day") {
+            (seen.0.width() as f32 / 7.0).floor().min(44.0)
+        } else {
+            44.0
+        };
         assert!(
-            place.width() >= 44.0 && place.height() >= 44.0,
+            place.width() >= least && place.height() >= 44.0,
             "{page}: {button:?}: {place:?}"
         );
         assert!(
             place.x() >= 0.0 && place.x() + place.width() <= seen.0.width() as f32,
-            "{page}: {button:?} is cut off"
+            "{page}: {:?} {:?} {place:?} is cut off",
+            button.label(),
+            button.tooltip_text()
         );
     }
 }
 
+/// Save what the window looks like, when somebody wants to see it.
+fn shoot(seen: &Seen, name: &str) {
+    let Some(folder) = std::env::var_os("SHOTS") else {
+        return;
+    };
+    let (width, height) = (f64::from(seen.0.width()), f64::from(seen.0.height()));
+    let snapshot = gtk::Snapshot::new();
+    snapshot.scale(2.0, 2.0);
+    gtk::WidgetPaintable::new(Some(&seen.0)).snapshot(&snapshot, width, height);
+    // GTK gives nothing while it draws.
+    let Some(node) = snapshot.to_node() else { return };
+    let texture = seen.0.renderer().unwrap().render_texture(node, None);
+    let language = std::env::var("LC_ALL").unwrap_or_default();
+    let file = format!("{}-{name}.png", language.get(..2).unwrap_or("en"));
+    texture.save_to_png(std::path::Path::new(&folder).join(file)).unwrap();
+}
+
 /// Half of a screen of 1280 points is 612 wide. This was once cut off.
 pub fn half(seen: &Seen) {
-    for (width, page) in [(987, "month"), (612, "month"), (612, "week"), (987, "week")] {
+    for (width, page) in [
+        (987, "month"),
+        (612, "month"),
+        (612, "week"),
+        (987, "week"),
+        (302, "week"),
+        (302, "month"),
+    ] {
         seen.0.set_default_size(width, 610);
         until("the window has this width", || seen.0.width() == width);
         seen.act(page);
         let end = Instant::now() + Duration::from_millis(100);
         until("the parts have their places", || Instant::now() > end);
         look(seen, &format!("{page} at {width}"));
+        shoot(seen, &format!("{width}-{page}"));
         let is_wide = seen.of_class::<gtk::Box>("body")[0].orientation() == gtk::Orientation::Horizontal;
         assert_eq!(is_wide, width == 987, "{page} at {width}");
     }

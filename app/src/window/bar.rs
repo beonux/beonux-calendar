@@ -7,8 +7,17 @@ use gtk::prelude::*;
 
 use crate::words::say;
 
+/// The upper edge of the window.
+#[derive(Debug)]
+pub struct Bar {
+    /// All of it.
+    pub all: gtk::Box,
+    rows: [gtk::Box; 2],
+    search: gtk::Button,
+}
+
 /// The bar above the page.
-pub fn bar(title: &gtk::Label) -> gtk::Box {
+pub fn bar(title: &gtk::Label) -> Bar {
     let bar = gtk::Box::builder().css_classes(["bar"]).spacing(5).build();
     let (first, second) = (
         gtk::Box::new(gtk::Orientation::Horizontal, 5),
@@ -37,8 +46,26 @@ pub fn bar(title: &gtk::Label) -> gtk::Box {
     ] {
         press(toggle(symbol, &name).upcast_ref(), action);
     }
-    press(&round("search-symbolic", &say("Search")), "win.search");
-    bar
+    let search = round("search-symbolic", &say("Search"));
+    press(&search, "win.search");
+    Bar {
+        all: bar,
+        rows: [first, second],
+        search,
+    }
+}
+
+impl Bar {
+    /// Where the window is narrow, the name of the month and the buttons are two rows. The search then stands beside
+    /// the name, because the buttons need the whole width.
+    pub fn turn(&self, side: gtk::Orientation) {
+        if self.all.orientation() != side {
+            self.all.set_orientation(side);
+            let is_narrow = side == gtk::Orientation::Vertical;
+            self.rows[usize::from(is_narrow)].remove(&self.search);
+            self.rows[usize::from(!is_narrow)].append(&self.search);
+        }
+    }
 }
 
 fn menu() -> gtk::MenuButton {

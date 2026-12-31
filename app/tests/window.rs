@@ -35,17 +35,8 @@ mod linux {
     type Try = fn(&Seen);
 
     pub fn main() {
-        // A home of its own, so that no try sees the events of a person.
         if std::env::var_os("BEONUX_TRY").is_none() {
-            let home = std::env::temp_dir().join(format!("beonux-calendar-window-{}", std::process::id()));
-            let mut again = Command::new(std::env::current_exe().unwrap());
-            let done = again
-                .env("BEONUX_TRY", "1")
-                .env("XDG_DATA_HOME", &home)
-                .env("TZ", "Europe/London")
-                .status();
-            let _ = fs::remove_dir_all(home);
-            std::process::exit(done.unwrap().code().unwrap_or(1));
+            std::process::exit(with_a_home_of_its_own());
         }
         let work = glib::MainContext::default();
         let _owner = work.acquire().unwrap();
@@ -69,6 +60,10 @@ mod linux {
             ("a calendar file is added after a yes", file),
             ("a change of the top bar is seen", other),
         ];
+        let only_widths = std::env::var("BEONUX_TRY").is_ok_and(|word| word == "widths");
+        let tries = tries
+            .into_iter()
+            .filter(|(name, _)| !only_widths || name.contains("small screen"));
         for (name, attempt) in tries {
             let _ = fs::remove_file(kept());
             app.activate();
@@ -79,10 +74,34 @@ mod linux {
             until("the window is closed", || app.windows().is_empty());
             println!("ok    {name}");
         }
+        if only_widths {
+            return;
+        }
         damaged(&app);
         println!("ok    a damaged file is kept, and said");
         program();
         println!("ok    the program starts, and answers the top bar");
+    }
+
+    /// Run again, so that no try sees the events of a person.
+    fn with_a_home_of_its_own() -> i32 {
+        let home = std::env::temp_dir().join(format!("beonux-calendar-window-{}", std::process::id()));
+        let mut again = Command::new(std::env::current_exe().unwrap());
+        let done = again
+            .env("BEONUX_TRY", "1")
+            .env("XDG_DATA_HOME", &home)
+            .env("TZ", "Europe/London")
+            .status();
+        // French words are longer. The language is chosen once for each program.
+        let mut french = Command::new(std::env::current_exe().unwrap());
+        let french = french
+            .env("BEONUX_TRY", "widths")
+            .env("LC_ALL", "fr_FR.UTF-8")
+            .env("XDG_DATA_HOME", &home)
+            .status();
+        let _ = fs::remove_dir_all(home);
+        assert!(french.unwrap().success(), "the widths in French");
+        done.unwrap().code().unwrap_or(1)
     }
 
     fn start(seen: &Seen) {

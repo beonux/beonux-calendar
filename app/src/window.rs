@@ -18,7 +18,7 @@ use crate::month::Month;
 use crate::store::Store;
 use crate::week::{Add, Open, Week};
 use crate::words::{month, now, say};
-use bar::bar;
+use bar::{Bar, bar};
 use note::Note;
 
 /// The keys of each action.
@@ -36,6 +36,9 @@ pub const KEYS: [(&str, &[&str]); 12] = [
     ("win.cancel", &["Escape"]),
     ("window.close", &["<Control>w", "<Control>q"]),
 ];
+
+/// Below this width the days take the space at the edges. A quarter of a screen of 1280 points is 304 wide.
+const SLIM: i32 = 377;
 
 /// The width and the height at first: the golden ratio.
 const SIZE: (i32, i32) = (987, 610);
@@ -73,7 +76,7 @@ pub struct Window {
     page: gtk::Stack,
     month: Rc<Month>,
     week: Week,
-    bar: gtk::Box,
+    bar: Bar,
     both: gtk::Box,
     /// The least width in which the day stands beside the month. Below it, it goes under the month.
     least: Cell<i32>,
@@ -125,7 +128,7 @@ impl Window {
         let both = beside(&page, &search, &side);
         let note = Note::new();
         let bar = bar(&title);
-        let window = framed(app, &[&bar, &both, &note.all]);
+        let window = framed(app, &[&bar.all, &both, &note.all]);
         Self {
             window,
             store: Store::of_person(),
@@ -209,7 +212,7 @@ impl Window {
     fn fit(self: &Rc<Self>, width: i32) {
         if self.both.orientation() == gtk::Orientation::Horizontal {
             let room = |part: &gtk::Box| part.measure(gtk::Orientation::Horizontal, -1).0;
-            self.least.set(room(&self.both).max(room(&self.bar)));
+            self.least.set(room(&self.both).max(room(&self.bar.all)));
         }
         let is_narrow = width < self.least.get();
         let side = if is_narrow {
@@ -218,7 +221,12 @@ impl Window {
             gtk::Orientation::Horizontal
         };
         self.both.set_orientation(side);
-        self.bar.set_orientation(side);
+        self.bar.turn(side);
+        if width < SLIM {
+            self.window.add_css_class("slim");
+        } else {
+            self.window.remove_css_class("slim");
+        }
         self.make_room();
         let other_days = self.week.take(if is_narrow { 3 } else { 7 });
         if self.month.measure() || other_days {
