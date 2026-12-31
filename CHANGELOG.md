@@ -10,6 +10,7 @@
 
 ### Changes
 
+- The window comes after a second where the portal of the desktop does not answer. It did not come at all there.
 - Every page fits at a quarter of a small screen too, in English and French. Sunday and the search were cut off there. The search
   stands beside the month, and the days take the space at the edges: a day is 43 wide there and higher than 44.
 - In a window that fills half of a small screen, the button for a new event and the search are no longer cut off.

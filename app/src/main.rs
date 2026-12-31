@@ -5,7 +5,6 @@
 #![warn(missing_docs)]
 
 use gtk::glib;
-use gtk::prelude::*;
 
 fn main() -> glib::ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -15,6 +14,6 @@ fn main() -> glib::ExitCode {
             println!("{answer}");
             glib::ExitCode::SUCCESS
         }
-        None => beonux_calendar::app().run(),
+        None => beonux_look::portal::run(&beonux_calendar::app()),
     }
 }
