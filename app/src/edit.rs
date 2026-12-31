@@ -277,14 +277,26 @@ impl Editor {
         self.was.borrow().clone()
     }
 
-    /// What the fields say, as an event with this name. `all` is for every time of it, and otherwise it is for one.
-    pub fn read(&self, id: &str, all: bool) -> Event {
+    fn when(&self) -> When {
         let (from, to) = self.moments();
-        let when = if self.whole.is_active() {
+        if self.whole.is_active() {
             When::days(from.day, to.day)
         } else {
             When::times(from, to)
-        };
+        }
+    }
+
+    fn read_texts(&self, event: &mut Event) {
+        event.title = self.title.text().trim().to_owned();
+        event.place = self.place.text().trim().to_owned();
+        let notes = self.notes.buffer();
+        let notes = notes.text(&notes.start_iter(), &notes.end_iter(), false);
+        event.notes = notes.trim_end().to_owned();
+    }
+
+    /// What the fields say, as an event with this name. `all` is for every time of it, and otherwise it is for one.
+    pub fn read(&self, id: &str, all: bool) -> Event {
+        let when = self.when();
         let mut event = match self.was() {
             None => Event::new(id, "", when),
             Some((mut event, at)) if all => {
@@ -299,13 +311,7 @@ impl Editor {
                 ..event
             },
         };
-        event.title = self.title.text().trim().to_owned();
-        event.place = self.place.text().trim().to_owned();
-        let notes = self.notes.buffer();
-        event.notes = notes
-            .text(&notes.start_iter(), &notes.end_iter(), false)
-            .trim_end()
-            .to_owned();
+        self.read_texts(&mut event);
         let (known, last) = choice(&event);
         let chosen = self.repeat.borrow().chosen();
         let ends = self.ends.is_active().then(|| self.last.get().max(when.touches().0));
@@ -334,14 +340,14 @@ fn choice(event: &Event) -> (usize, Option<Day>) {
 /// How an event comes back that begins on this day, by its line in the list.
 fn repeat(choice: usize, first: Day, last: Option<Day>) -> Option<Repeat> {
     let week = Every::Week(1 << first.weekday());
-    let is_last = first.plus(7).month_start() != first.month_start();
+    // Few months have a fifth one, and people mean the last.
+    let is_fifth = first.date().day > 28;
     let (every, step) = match choice {
         1 => (Every::Day, 1),
         2 => (week, 1),
         3 => (week, 2),
         4 => (Every::Month, 1),
-        // Few months have a fifth one, and people mean the last.
-        5 if is_last && first.date().day > 28 => (Every::LastPlace, 1),
+        5 if is_fifth => (Every::LastPlace, 1),
         5 => (Every::Place, 1),
         6 => (Every::Year, 1),
         _ => return None,

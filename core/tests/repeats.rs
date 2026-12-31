@@ -197,6 +197,15 @@ fn events_at_the_same_time_stand_beside_each_other() {
     let day = [(540, 600), (540, 570), (570, 630), (630, 660), (700, 700), (700, 720)];
     let wanted = [lane(0, 2), lane(1, 2), lane(1, 2), lane(0, 1), lane(0, 2), lane(1, 2)];
     assert_eq!(lanes(&day), wanted);
+}
+
+/// Whether two pieces of time overlap. One without a length takes its minute.
+fn overlap(one: (i64, i64), other: (i64, i64)) -> bool {
+    one.0 < other.1.max(other.0 + 1) && other.0 < one.1.max(one.0 + 1)
+}
+
+#[test]
+fn no_two_events_ever_lie_on_each_other() {
     let mut seed = 7_u64;
     for _ in 0..200 {
         let mut next = |most: u64| {
@@ -211,9 +220,10 @@ fn events_at_the_same_time_stand_beside_each_other() {
         let found = lanes(&all);
         for (one, a) in all.iter().zip(&found) {
             assert!(a.at < a.of);
-            let same = all.iter().zip(&found).filter(|(other, b)| {
-                one.0 < other.1.max(other.0 + 1) && other.0 < one.1.max(one.0 + 1) && a.at == b.at
-            });
+            let same = all
+                .iter()
+                .zip(&found)
+                .filter(|(other, b)| overlap(*one, **other) && a.at == b.at);
             assert_eq!(
                 same.count(),
                 all.iter().filter(|other| *other == one).count().min(1),

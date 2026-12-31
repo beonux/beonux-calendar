@@ -135,26 +135,33 @@ pub fn minute(typed: &str) -> Option<u16> {
     let typed = typed.trim().to_lowercase();
     let digits: String = typed.chars().filter(char::is_ascii_digit).collect();
     let rest = typed.trim_start_matches(|sign: char| sign.is_ascii_digit() || ":.h ".contains(sign));
-    let half = match rest {
-        "" => None,
-        "am" | "a" | "a.m." => Some(0),
-        "pm" | "p" | "p.m." => Some(12),
-        _ => return None,
-    };
-    let (hour, minute) = match digits.len() {
-        1 | 2 => (digits.parse::<u16>().ok()?, 0),
-        3 | 4 => {
-            let (hour, minute) = digits.split_at(digits.len() - 2);
-            (hour.parse().ok()?, minute.parse().ok()?)
-        }
-        _ => return None,
-    };
+    let half = half(rest)?;
+    let (hour, minute) = parts(&digits)?;
     let hour = match half {
-        Some(half) if (1..=12).contains(&hour) => hour % 12 + half,
-        Some(_) => return None,
+        Some(half) => (1..=12).contains(&hour).then_some(hour % 12 + half)?,
         None => hour,
     };
     (hour < 24 && minute < 60).then_some(hour * 60 + minute)
+}
+
+/// The hours that half a day adds, or none when nobody typed one.
+fn half(typed: &str) -> Option<Option<u16>> {
+    match typed {
+        "" => Some(None),
+        "am" | "a" | "a.m." => Some(Some(0)),
+        "pm" | "p" | "p.m." => Some(Some(12)),
+        _ => None,
+    }
+}
+
+/// An hour alone, or with its two digits for the minute.
+fn parts(digits: &str) -> Option<(u16, u16)> {
+    let (hour, minute) = match digits.len() {
+        1 | 2 => (digits, "0"),
+        3 | 4 => digits.split_at(digits.len() - 2),
+        _ => return None,
+    };
+    Some((hour.parse().ok()?, minute.parse().ok()?))
 }
 
 /// This moment, on the wall of the person.
@@ -179,6 +186,9 @@ mod tests {
             include_str!("week.rs"),
             include_str!("when.rs"),
             include_str!("window.rs"),
+            include_str!("window/bar.rs"),
+            include_str!("window/files.rs"),
+            include_str!("window/note.rs"),
         ];
         let said = |code: &str| -> Vec<String> {
             let pieces = code.split("say(\"").skip(1);

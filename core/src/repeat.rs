@@ -58,31 +58,22 @@ impl Repeat {
     /// The days on which an event begins again that began on `first`, from one day to another.
     #[must_use]
     pub fn starts(&self, first: Day, from: Day, to: Day) -> Vec<Day> {
-        let to = match self.end {
-            End::With(last) => to.min(last),
-            _ => to,
-        };
-        let mut left = match self.end {
-            End::After(times) => times.min(MOST),
-            _ => u32::MAX,
-        };
+        let (to, most) = self.limits(to);
         // Whoever counts has to begin at the beginning. Otherwise the rounds before are left out.
-        let mut round = if left == u32::MAX {
-            self.round_before(first, from)
-        } else {
-            0
-        };
-        let mut all = Vec::new();
-        while left > 0 && self.begin(first, round) <= to && !self.is_over(first, round) {
-            for day in self.round(first, round) {
-                if left > 0 && day <= to {
-                    left -= 1;
-                    all.extend((day >= from).then_some(day));
-                }
-            }
-            round += 1;
+        let round = most.map_or_else(|| self.round_before(first, from), |_| 0);
+        let rounds = (round..).take_while(|round| self.begin(first, *round) <= to && !self.is_over(first, *round));
+        let days = rounds.flat_map(|round| self.round(first, round));
+        let counted = days.filter(|day| *day <= to).take(most.unwrap_or(u32::MAX) as usize);
+        counted.filter(|day| *day >= from).collect()
+    }
+
+    /// The last day on which it can begin, and how many times it is counted.
+    fn limits(&self, to: Day) -> (Day, Option<u32>) {
+        match self.end {
+            End::Never => (to, None),
+            End::With(last) => (to.min(last), None),
+            End::After(times) => (to, Some(times.min(MOST))),
         }
-        all
     }
 
     /// The days between two rounds of days or weeks.
@@ -127,22 +118,23 @@ impl Repeat {
     /// Every day of this round, oldest first. None is before `first`.
     fn round(&self, first: Day, round: i64) -> Vec<Day> {
         let begin = self.begin(first, round);
-        let place = i64::from((first.date().day - 1) / 7);
+        let weekday = weekday_in(begin, first.weekday());
+        let later = |weeks: i64| same_month(weekday.plus(weeks * 7), begin);
         let one = match self.every {
             Every::Day => Some(begin),
-            Every::Week(days) => {
-                let has = |day: &i64| days >> day & 1 == 1;
-                let week = (0..7).filter(has).map(|day| begin.plus(day));
-                return week.filter(|day| *day >= first).collect();
-            }
+            Every::Week(days) => return week(days, begin).filter(|day| *day >= first).collect(),
             Every::Month | Every::Year => first.plus_months(round * self.months()),
-            Every::Place => same_month(weekday_in(begin, first.weekday()).plus(place * 7), begin),
-            Every::LastPlace => (3..5)
-                .rev()
-                .find_map(|week| same_month(weekday_in(begin, first.weekday()).plus(week * 7), begin)),
+            Every::Place => later(i64::from((first.date().day - 1) / 7)),
+            Every::LastPlace => later(4).or_else(|| later(3)),
         };
         one.into_iter().filter(|day| *day >= first).collect()
     }
+}
+
+/// The days of the week that begins here, one bit for each.
+fn week(days: u8, begin: Day) -> impl Iterator<Item = Day> {
+    let named = (0..7_i64).filter(move |day| days >> day & 1 == 1);
+    named.map(move |day| begin.plus(day))
 }
 
 /// The first day of a month so many months after this day.

@@ -111,9 +111,8 @@ impl Event {
             None => vec![start],
             Some(repeat) => repeat.starts(start, first.plus(-long), last),
         };
-        let kept = starts
-            .into_iter()
-            .filter(|day| seen(day) && !self.skipped.contains(day));
-        kept.map(|day| self.when.plus(day.number() - start.number())).collect()
+        let kept = |day: &Day| seen(day) && !self.skipped.contains(day);
+        let days = starts.into_iter().filter(kept);
+        days.map(|day| self.when.plus(day.number() - start.number())).collect()
     }
 }

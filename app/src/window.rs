@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! One window: a month or a week, and beside it the chosen day.
 
+mod bar;
+mod files;
+mod note;
+
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-use beonux_calendar_core::{Calendar, Day, Moment, write};
-use beonux_look::button::{round, toggle};
-use beonux_look::menu::{self, Line};
+use beonux_calendar_core::{Calendar, Day, Event, Moment};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use crate::day::List;
 use crate::edit::Editor;
 use crate::month::Month;
-use crate::store::{Store, others};
+use crate::store::Store;
 use crate::week::{Add, Open, Week};
 use crate::words::{month, now, say};
+use bar::bar;
+use note::Note;
 
 /// The keys of each action.
 pub const KEYS: [(&str, &[&str]); 12] = [
@@ -40,6 +44,27 @@ const NARROW: i32 = 610;
 
 type Does = fn(&Rc<Window>);
 
+/// What each action does.
+const DOES: [(&str, Does); 16] = [
+    ("new", |this| this.write_new(at_a_good_hour(this.chosen.get()))),
+    ("today", |this| this.choose(now().day)),
+    ("back", |this| this.turn(-1)),
+    ("on", |this| this.turn(1)),
+    ("search", Window::search),
+    ("undo", Window::undo),
+    ("take", Window::take),
+    ("open", Window::open_file),
+    ("copy", Window::save_copy),
+    ("cancel", Window::cancel),
+    ("save-all", |this| this.save(true)),
+    ("save-one", |this| this.save(false)),
+    ("delete-all", |this| this.delete(true)),
+    ("delete-one", |this| this.delete(false)),
+    // Whoever ends with a key is asked when an event has more than one time.
+    ("enter", Window::enter),
+    ("save", Window::enter),
+];
+
 /// Everything in one window.
 pub struct Window {
     window: gtk::ApplicationWindow,
@@ -59,13 +84,6 @@ pub struct Window {
     note: Note,
     /// The events of a file that wait for a yes.
     offered: RefCell<Option<Calendar>>,
-}
-
-/// One line at the foot of the window, with one button.
-struct Note {
-    all: gtk::Box,
-    text: gtk::Label,
-    button: gtk::Button,
 }
 
 impl Window {
@@ -93,57 +111,21 @@ impl Window {
         let title = gtk::Label::builder().css_classes(["title"]).xalign(0.0).build();
         let month = Month::new(choose.clone(), on_day);
         let week = Week::new(choose, open.clone(), &add);
-        let page = gtk::Stack::builder()
-            .vhomogeneous(false)
-            .hexpand(true)
-            .vexpand(true)
-            .build();
-        page.add_named(&month.all, Some("month"));
-        page.add_named(&week.all, Some("week"));
+        let page = stack(&[("month", &month.all), ("week", &week.all)]);
+        page.set_hexpand(true);
+        page.set_vexpand(true);
         let (list, editor) = (List::new(open), Editor::new());
-        let side = gtk::Stack::builder().vhomogeneous(false).css_classes(["panel"]).build();
-        side.add_named(&list.all, Some("day"));
-        side.add_named(&editor.all, Some("event"));
+        let side = stack(&[("day", &list.all), ("event", &editor.all)]);
+        side.add_css_class("panel");
         let search = gtk::SearchEntry::builder()
             .placeholder_text(say("Search"))
             .css_classes(["field"])
             .visible(false)
             .build();
-        let beside = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(8)
-            .css_classes(["beside"])
-            .build();
-        beside.append(&search);
-        beside.append(&side);
-        let both = gtk::Box::builder()
-            .spacing(13)
-            .vexpand(true)
-            .css_classes(["body"])
-            .build();
-        both.append(&page);
-        both.append(&beside);
+        let both = beside(&page, &search, &side);
         let note = Note::new();
-        let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let bar = bar(&title);
-        for part in [&bar, &both, &note.all] {
-            all.append(part);
-        }
-        // It lets the window become narrower than its parts, which then stand below each other.
-        let room = gtk::ScrolledWindow::builder()
-            .child(&all)
-            .hscrollbar_policy(gtk::PolicyType::External)
-            .vscrollbar_policy(gtk::PolicyType::Never)
-            .build();
-        let window = gtk::ApplicationWindow::builder()
-            .application(app)
-            .title(say("Calendar"))
-            .default_width(SIZE.0)
-            .default_height(SIZE.1)
-            .decorated(false)
-            .child(&room)
-            .css_classes(["beonux"])
-            .build();
+        let window = framed(app, &[&bar, &both, &note.all]);
         Self {
             window,
             store: Store::of_person(),
@@ -180,29 +162,13 @@ impl Window {
         let weak = Rc::downgrade(self);
         self.search
             .connect_search_changed(move |_| weak.upgrade().iter().for_each(Self::show));
-        // Another program, such as the top bar, may write the same file.
-        let folder = self.store.file().parent().map(gio::File::for_path);
-        let watch = folder.and_then(|folder| {
-            folder
-                .monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
-                .ok()
-        });
-        let weak = Rc::downgrade(self);
-        if let Some(watch) = &watch {
-            watch.connect_changed(move |_, _, _, _| {
-                weak.upgrade()
-                    .iter()
-                    .filter(|this| this.store.look())
-                    .for_each(Self::show);
-            });
-        }
         // Once a minute the line for now moves on, and at midnight the day does.
         let weak = Rc::downgrade(self);
         let minute = glib::timeout_add_seconds_local(60, move || {
             weak.upgrade().iter().for_each(Self::show);
             glib::ControlFlow::Continue
         });
-        let held = RefCell::new(Some((watch, minute)));
+        let held = RefCell::new(Some((self.watch(), minute)));
         self.window.connect_destroy(move |_| {
             if let Some((_, minute)) = held.take() {
                 minute.remove();
@@ -210,16 +176,25 @@ impl Window {
         });
         let weak = Rc::downgrade(self);
         self.window.connect_realize(move |window| {
-            let weak = weak.clone();
-            window.surface().iter().for_each(|surface| {
-                let weak = weak.clone();
-                surface.connect_layout(move |_, width, _| {
-                    let weak = weak.clone();
-                    // The parts have their new size after this.
-                    glib::idle_add_local_once(move || weak.upgrade().iter().for_each(|this| this.fit(width)));
-                });
-            });
+            window.surface().iter().for_each(|surface| fits(surface, &weak));
         });
+    }
+
+    /// Another program, such as the top bar, may write the same file.
+    fn watch(self: &Rc<Self>) -> Option<gio::FileMonitor> {
+        let folder = gio::File::for_path(self.store.file().parent()?);
+        let watch = folder.monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE);
+        let weak = Rc::downgrade(self);
+        let looks = move |this: &Rc<Self>| {
+            if this.store.look() {
+                this.show();
+            }
+        };
+        watch
+            .inspect(|watch| {
+                watch.connect_changed(move |_, _, _, _| weak.upgrade().iter().for_each(looks));
+            })
+            .ok()
     }
 
     /// While an event is written, a narrow window has only room for its fields.
@@ -248,19 +223,24 @@ impl Window {
     fn show(self: &Rc<Self>) {
         let (chosen, now) = (self.chosen.get(), now());
         self.title.set_label(&month(chosen));
-        let words = self.search.text();
         self.store.with(|calendar| {
             if self.is_week.get() {
                 self.week.show(calendar, chosen, now);
             } else {
                 self.month.show(calendar, chosen, now.day);
             }
-            if self.search.is_visible() && !words.trim().is_empty() {
-                self.list.found(calendar, &words, now.day);
-            } else {
-                self.list.show(calendar, chosen, now.day);
-            }
+            self.list_events(calendar, now.day);
         });
+    }
+
+    /// The events of the chosen day, or those with the words of the search.
+    fn list_events(&self, calendar: &Calendar, today: Day) {
+        let words = self.search.text();
+        if self.search.is_visible() && !words.trim().is_empty() {
+            self.list.found(calendar, &words, today);
+        } else {
+            self.list.show(calendar, self.chosen.get(), today);
+        }
     }
 
     fn choose(self: &Rc<Self>, day: Day) {
@@ -315,22 +295,14 @@ impl Window {
             return;
         }
         let was = self.editor.was();
-        let id = match &was {
-            Some((event, _)) if all => event.id.clone(),
-            _ => glib::uuid_string_random().to_string(),
-        };
+        let (whole, alone) = if all { (was, None) } else { (None, was) };
+        let id = whole
+            .as_ref()
+            .map_or_else(|| glib::uuid_string_random().into(), |(event, _)| event.id.clone());
         let event = self.editor.read(&id, all);
-        let day = match &was {
-            Some((_, at)) if all => event
-                .between(*at, at.plus(366))
-                .first()
-                .map_or(*at, |when| when.touches().0),
-            _ => event.when.touches().0,
-        };
+        let day = whole.map_or(event.when.touches().0, |(_, at)| next(&event, at));
         let kept = self.store.change(|calendar| {
-            if let Some((event, at)) = was.filter(|_| !all) {
-                calendar.skip(&event.id, at);
-            }
+            alone.iter().for_each(|(event, at)| calendar.skip(&event.id, *at));
             calendar.put(event);
         });
         self.after(kept, &say("Saved."), day);
@@ -399,94 +371,8 @@ impl Window {
         self.show();
     }
 
-    /// A calendar file that somebody sent. Its events are added after a yes.
-    pub fn offer(self: &Rc<Self>, file: &gio::File) {
-        let weak = Rc::downgrade(self);
-        file.load_contents_async(gio::Cancellable::NONE, move |read| {
-            let Some(this) = weak.upgrade() else { return };
-            let found = read.ok().and_then(|(bytes, _)| others(&bytes).ok());
-            match found.filter(|calendar| !calendar.events.is_empty()) {
-                Some(calendar) => {
-                    let text = say(&format!("This file has {} events.", calendar.events.len()));
-                    this.offered.replace(Some(calendar));
-                    this.note.say(&text, Some((&say("Add Them"), "win.take")));
-                }
-                None => this.note.say(&say("There is no event in this file."), None),
-            }
-        });
-    }
-
-    /// Add the events that wait.
-    fn take(self: &Rc<Self>) {
-        let Some(new) = self.offered.take() else { return };
-        let day = new.events[0].when.touches().0;
-        let kept = self
-            .store
-            .change(|calendar| new.events.into_iter().for_each(|event| calendar.put(event)));
-        self.after(kept, &say("Added."), day);
-    }
-
-    fn open_file(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        dialog().open(Some(&self.window), gio::Cancellable::NONE, move |chosen| {
-            weak.upgrade()
-                .iter()
-                .zip(&chosen.ok())
-                .for_each(|(this, file)| this.offer(file));
-        });
-    }
-
-    fn save_copy(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        let dialog = dialog();
-        dialog.set_initial_name(Some("calendar.ics"));
-        dialog.save(Some(&self.window), gio::Cancellable::NONE, move |chosen| {
-            weak.upgrade()
-                .iter()
-                .zip(&chosen.ok())
-                .for_each(|(this, file)| this.copy_to(file));
-        });
-    }
-
-    /// Write all events into a file of the person.
-    fn copy_to(self: &Rc<Self>, file: &gio::File) {
-        let text = self.store.with(|calendar| write(calendar, now()));
-        let done = file.replace_contents(
-            text.as_bytes(),
-            None,
-            false,
-            gio::FileCreateFlags::PRIVATE,
-            gio::Cancellable::NONE,
-        );
-        let said = if done.is_ok() {
-            say("The copy is saved.")
-        } else {
-            say("Your change could not be saved. Your other events are safe. Try again.")
-        };
-        self.note.say(&said, None);
-    }
-
     fn add_actions(self: &Rc<Self>) {
-        let does: [(&str, Does); 16] = [
-            ("new", |this| this.write_new(at_a_good_hour(this.chosen.get()))),
-            ("today", |this| this.choose(now().day)),
-            ("back", |this| this.turn(-1)),
-            ("on", |this| this.turn(1)),
-            ("search", Self::search),
-            ("undo", Self::undo),
-            ("take", Self::take),
-            ("open", Self::open_file),
-            ("copy", Self::save_copy),
-            ("cancel", Self::cancel),
-            ("save-all", |this| this.save(true)),
-            ("save-one", |this| this.save(false)),
-            ("delete-all", |this| this.delete(true)),
-            ("delete-one", |this| this.delete(false)),
-            // Whoever ends with a key is asked when an event has more than one time.
-            ("enter", Self::enter),
-            ("save", Self::enter),
-        ];
-        for (name, work) in does {
+        for (name, work) in DOES {
             let action = gio::SimpleAction::new(name, None);
             let weak = Rc::downgrade(self);
             action.connect_activate(move |_, _| weak.upgrade().iter().for_each(work));
@@ -512,104 +398,76 @@ impl Window {
     }
 }
 
+/// Tell the window when it has another size.
+fn fits(surface: &gtk::gdk::Surface, weak: &Weak<Window>) {
+    let weak = weak.clone();
+    surface.connect_layout(move |_, width, _| {
+        let weak = weak.clone();
+        // The parts have their new size after this.
+        glib::idle_add_local_once(move || weak.upgrade().iter().for_each(|this| this.fit(width)));
+    });
+}
+
+/// Pages of which one is seen.
+fn stack(pages: &[(&str, &gtk::Box)]) -> gtk::Stack {
+    let stack = gtk::Stack::builder().vhomogeneous(false).build();
+    for (name, page) in pages {
+        stack.add_named(*page, Some(name));
+    }
+    stack
+}
+
+/// The page, and the chosen day beside it.
+fn beside(page: &gtk::Stack, search: &gtk::SearchEntry, side: &gtk::Stack) -> gtk::Box {
+    let beside = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .css_classes(["beside"])
+        .build();
+    beside.append(search);
+    beside.append(side);
+    let both = gtk::Box::builder()
+        .spacing(13)
+        .vexpand(true)
+        .css_classes(["body"])
+        .build();
+    both.append(page);
+    both.append(&beside);
+    both
+}
+
+/// The window around its parts.
+fn framed(app: &gtk::Application, parts: &[&gtk::Box]) -> gtk::ApplicationWindow {
+    let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    for part in parts {
+        all.append(*part);
+    }
+    // It lets the window become narrower than its parts, which then stand below each other.
+    let room = gtk::ScrolledWindow::builder()
+        .child(&all)
+        .hscrollbar_policy(gtk::PolicyType::External)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .build();
+    gtk::ApplicationWindow::builder()
+        .application(app)
+        .title(say("Calendar"))
+        .default_width(SIZE.0)
+        .default_height(SIZE.1)
+        .decorated(false)
+        .child(&room)
+        .css_classes(["beonux"])
+        .build()
+}
+
+/// The day on which this event begins next, from this day on.
+fn next(event: &Event, from: Day) -> Day {
+    let times = event.between(from, from.plus(366));
+    times.first().map_or(from, |when| when.touches().0)
+}
+
 /// The next full hour on this day, or nine o'clock when that would be tomorrow.
 fn at_a_good_hour(day: Day) -> Moment {
     let hour = now().minute / 60 + 1;
     let hour = if hour < 23 { hour } else { 9 };
     Moment::new(day, hour * 60).expect("a day has this hour")
-}
-
-fn dialog() -> gtk::FileDialog {
-    let filter = gtk::FileFilter::new();
-    filter.set_name(Some(&say("Calendar files")));
-    filter.add_mime_type("text/calendar");
-    filter.add_suffix("ics");
-    gtk::FileDialog::builder().modal(true).default_filter(&filter).build()
-}
-
-impl Note {
-    fn new() -> Self {
-        let text = gtk::Label::builder().xalign(0.0).wrap(true).hexpand(true).build();
-        let button = gtk::Button::builder().css_classes(["plain"]).build();
-        let close = round("window-close-symbolic", &say("Close this line"));
-        close.set_action_name(Some("win.cancel"));
-        let all = gtk::Box::builder()
-            .spacing(8)
-            .css_classes(["note"])
-            .visible(false)
-            .build();
-        all.append(&text);
-        all.append(&button);
-        all.append(&close);
-        Self { all, text, button }
-    }
-
-    fn say(&self, text: &str, button: Option<(&str, &str)>) {
-        self.text.set_label(text);
-        self.button.set_visible(button.is_some());
-        if let Some((name, action)) = button {
-            self.button.set_label(name);
-            self.button.set_action_name(Some(action));
-        }
-        self.all.set_visible(true);
-        self.text.announce(text, gtk::AccessibleAnnouncementPriority::Medium);
-    }
-}
-
-/// The bar above the page.
-fn bar(title: &gtk::Label) -> gtk::Box {
-    let bar = gtk::Box::builder().css_classes(["bar"]).spacing(5).build();
-    let (first, second) = (
-        gtk::Box::new(gtk::Orientation::Horizontal, 5),
-        gtk::Box::new(gtk::Orientation::Horizontal, 5),
-    );
-    first.set_hexpand(true);
-    first.append(&menu());
-    first.append(title);
-    bar.append(&first);
-    bar.append(&second);
-    let press = |button: &gtk::Button, action: &str| {
-        button.set_action_name(Some(action));
-        second.append(button);
-    };
-    press(&round("go-previous-symbolic", &say("Back")), "win.back");
-    let today = gtk::Button::builder()
-        .label(say("Today"))
-        .css_classes(["plain"])
-        .valign(gtk::Align::Center)
-        .build();
-    press(&today, "win.today");
-    press(&round("go-next-symbolic", &say("Forward")), "win.on");
-    for (symbol, name, action) in [
-        ("view-grid-symbolic", say("Month"), "win.month"),
-        ("view-dual-symbolic", say("Week"), "win.week"),
-    ] {
-        press(toggle(symbol, &name).upcast_ref(), action);
-    }
-    press(&round("search-symbolic", &say("Search")), "win.search");
-    bar
-}
-
-fn menu() -> gtk::MenuButton {
-    let (new, undo, open, copy) = (
-        say("New Event"),
-        say("Undo"),
-        say("Open a Calendar File"),
-        say("Save a Copy"),
-    );
-    let line = |symbol, name, keys, action| Line {
-        symbol,
-        name,
-        keys,
-        action,
-    };
-    menu::of(
-        &say("App menu"),
-        &[
-            line("list-add-symbolic", &new, "Ctrl N", "win.new"),
-            line("edit-undo-symbolic", &undo, "Ctrl Z", "win.undo"),
-            line("document-open-symbolic", &open, "Ctrl O", "win.open"),
-            line("document-save-as-symbolic", &copy, "", "win.copy"),
-        ],
-    )
 }

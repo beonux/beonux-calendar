@@ -14,14 +14,19 @@ fn main() {
 }
 
 #[cfg(target_os = "linux")]
+#[path = "support/seen.rs"]
+mod seen;
+
+#[cfg(target_os = "linux")]
 mod linux {
     use std::fs;
-    use std::path::PathBuf;
     use std::process::Command;
     use std::time::{Duration, Instant};
 
     use gtk::prelude::*;
     use gtk::{gio, glib};
+
+    use crate::seen::{Seen, all, kept, until};
 
     type Try = fn(&Seen);
 
@@ -73,168 +78,6 @@ mod linux {
         println!("ok    a damaged file is kept, and said");
         program();
         println!("ok    the program starts, and answers the top bar");
-    }
-
-    fn kept() -> PathBuf {
-        glib::user_data_dir().join("beonux-calendar/calendar.ics")
-    }
-
-    /// Let GTK work until this holds.
-    fn until(what: &str, holds: impl Fn() -> bool) {
-        let end = Instant::now() + Duration::from_secs(20);
-        while !holds() {
-            assert!(Instant::now() < end, "still not: {what}");
-            glib::MainContext::default().iteration(false);
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-
-    /// Everything in a widget that is seen.
-    fn all(inside: &gtk::Widget) -> Vec<gtk::Widget> {
-        let mut found = vec![inside.clone()];
-        let mut child = inside.first_child();
-        while let Some(widget) = child {
-            if widget.is_child_visible() && widget.is_visible() {
-                found.extend(all(&widget));
-            }
-            child = widget.next_sibling();
-        }
-        found
-    }
-
-    /// The lines of a list, however deep they are.
-    fn lines(inside: &gtk::Widget) -> Vec<gtk::ToggleButton> {
-        let children = std::iter::successors(inside.first_child(), gtk::Widget::next_sibling);
-        children
-            .flat_map(|child| {
-                child
-                    .clone()
-                    .downcast()
-                    .map_or_else(|_| lines(&child), |line| vec![line])
-            })
-            .collect()
-    }
-
-    struct Seen(gtk::Window);
-
-    impl Seen {
-        fn parts<T: IsA<gtk::Widget>>(&self) -> Vec<T> {
-            let parts = all(self.0.upcast_ref()).into_iter();
-            parts.filter_map(|part| part.downcast().ok()).collect()
-        }
-
-        fn of_class<T: IsA<gtk::Widget>>(&self, class: &str) -> Vec<T> {
-            let mut parts = self.parts::<T>();
-            parts.retain(|part| part.has_css_class(class));
-            parts
-        }
-
-        fn text(&self, class: &str) -> String {
-            self.of_class::<gtk::Label>(class)[0].label().into()
-        }
-
-        /// What the words of all labels with this class are.
-        fn texts(&self, class: &str) -> Vec<String> {
-            self.of_class::<gtk::Label>(class)
-                .iter()
-                .map(|label| label.label().into())
-                .collect()
-        }
-
-        fn act(&self, name: &str) {
-            WidgetExt::activate_action(&self.0, &format!("win.{name}"), None).unwrap();
-        }
-
-        fn press(&self, name: &str) {
-            let mut buttons = self.parts::<gtk::Button>().into_iter();
-            let named = |button: &gtk::Button| {
-                button.label().is_some_and(|text| text == name)
-                    || button.tooltip_text().is_some_and(|text| text == name)
-            };
-            buttons
-                .find(named)
-                .unwrap_or_else(|| panic!("no button {name}"))
-                .emit_clicked();
-        }
-
-        /// The field with this name: a day, a title or a time.
-        fn entry(&self, name: &str) -> gtk::Entry {
-            let mut entries = self.parts::<gtk::Entry>().into_iter();
-            let named = |entry: &gtk::Entry| {
-                entry.placeholder_text().is_some_and(|text| text == name)
-                    || entry.tooltip_text().is_some_and(|text| text == name)
-            };
-            entries.find(named).unwrap_or_else(|| panic!("no field {name}"))
-        }
-
-        fn day(&self, name: &str) -> gtk::MenuButton {
-            let mut days = self.parts::<gtk::MenuButton>().into_iter();
-            days.find(|day| day.tooltip_text().is_some_and(|text| text == name))
-                .unwrap()
-        }
-
-        fn write(&self, name: &str, text: &str) {
-            let entry = self.entry(name);
-            entry.set_text(text);
-            entry.emit_activate();
-        }
-
-        /// The chosen line of the list for the rhythm, and how many there are. A person can choose another one.
-        fn repeats(&self, press: Option<usize>) -> (usize, usize) {
-            let choices = self.of_class::<gtk::MenuButton>("choice").into_iter();
-            let lists = choices.filter_map(|button| Some(lines(&button.popover()?.child()?)));
-            let lines = lists
-                .into_iter()
-                .find(|lines| !lines.is_empty())
-                .expect("a list with lines");
-            press.iter().for_each(|&at| lines[at].emit_clicked());
-            let chosen = lines.iter().position(gtk::ToggleButton::is_active).unwrap();
-            (chosen, lines.len())
-        }
-
-        /// A new event with this title that begins at nine.
-        fn add(&self, title: &str, repeat: usize) {
-            self.act("new");
-            self.entry("Beginning").set_text("9");
-            self.entry("Beginning").emit_activate();
-            self.repeats(Some(repeat));
-            self.entry("What is it?").set_text(title);
-            self.press("Done");
-        }
-
-        /// The rows of the chosen day: title, and when it is.
-        fn rows(&self) -> Vec<String> {
-            let rows = self.of_class::<gtk::Button>("row");
-            let text = |row: &gtk::Button| {
-                let parts = all(row.upcast_ref())
-                    .into_iter()
-                    .filter_map(|part| part.downcast::<gtk::Label>().ok());
-                parts
-                    .map(|label| label.label().to_string())
-                    .collect::<Vec<_>>()
-                    .join(" | ")
-            };
-            rows.iter().map(text).collect()
-        }
-
-        fn note(&self) -> String {
-            let note = &self.of_class::<gtk::Box>("note")[0];
-            note.first_child().and_downcast::<gtk::Label>().unwrap().label().into()
-        }
-
-        /// How many days of the page show an event with this title.
-        fn days_with(&self, title: &str) -> usize {
-            self.texts("event").iter().filter(|text| text.ends_with(title)).count()
-        }
-
-        fn sizes(&self) {
-            until("the days know how many events fit", || {
-                self.of_class::<gtk::Button>("day").iter().all(|day| day.height() > 55)
-            });
-            // One more turn, in which the number of events is counted.
-            let end = Instant::now() + Duration::from_millis(100);
-            until("the page is drawn again", || Instant::now() > end);
-        }
     }
 
     fn start(seen: &Seen) {
@@ -477,23 +320,23 @@ mod linux {
         let first = seen.day("First day");
         let shown = first.label().unwrap();
         first.popup();
+        let buttons = || {
+            let parts = all(first.popover().unwrap().upcast_ref()).into_iter();
+            let buttons = parts.filter_map(|part| part.downcast::<gtk::Button>().ok());
+            buttons.collect::<Vec<_>>()
+        };
         let days = || {
-            let mut days = all(first.popover().unwrap().upcast_ref());
+            let mut days = buttons();
             days.retain(|part| part.has_css_class("small-day"));
-            days.into_iter()
-                .map(|day| day.downcast::<gtk::Button>().unwrap())
-                .collect::<Vec<_>>()
+            days
         };
         until("the month is open", || days().len() == 42 && days()[0].width() > 0);
         for day in days() {
             let place = day.compute_bounds(&day.parent().unwrap()).unwrap();
             assert!(place.width() >= 44.0 && place.height() >= 44.0, "{place:?}");
         }
-        let on = all(first.popover().unwrap().upcast_ref())
-            .into_iter()
-            .filter_map(|part| part.downcast::<gtk::Button>().ok());
-        on.filter(|button| button.tooltip_text().is_some_and(|name| name == "Next month"))
-            .for_each(|button| button.emit_clicked());
+        let is_on = |button: &gtk::Button| button.tooltip_text().is_some_and(|name| name == "Next month");
+        buttons().into_iter().find(is_on).unwrap().emit_clicked();
         days()[10].emit_clicked();
         assert_ne!(first.label().unwrap(), shown);
         assert_eq!(first.label(), seen.day("Last day").label(), "the end goes with it");
@@ -518,21 +361,11 @@ mod linux {
         until("the events have their place", || {
             pieces().len() == 3 && pieces().iter().all(|piece| piece.width() > 0)
         });
-        let hours = seen
-            .parts::<gtk::ScrolledWindow>()
-            .into_iter()
-            .find(|part| part.vadjustment().upper() > 2_000.0);
-        let first_hour = hours.unwrap().vadjustment();
+        let mut hours = seen.parts::<gtk::ScrolledWindow>();
+        hours.retain(|part| part.vadjustment().upper() > 2_000.0);
+        let first_hour = hours[0].vadjustment();
         until("the day begins at seven", || (first_hour.value() - 623.0).abs() < 1.0);
-        let place = |name: &str| {
-            let pieces = pieces();
-            let piece = pieces
-                .iter()
-                .find(|piece| piece.tooltip_text().is_some_and(|text| text.starts_with(name)))
-                .unwrap();
-            let parent = piece.parent().unwrap();
-            piece.compute_bounds(&parent).unwrap()
-        };
+        let place = |title| seen.place(title);
         until("they lie between their hours", || {
             place("Dentist").height() > 80.0 && place("Call").height() > 80.0
         });
@@ -546,10 +379,7 @@ mod linux {
             "beside each other: {first:?} {second:?}"
         );
         assert!((first.y() - 9.0 * 89.0).abs() < 3.0, "{first:?}");
-        let dentist = pieces()
-            .into_iter()
-            .find(|piece| piece.tooltip_text().is_some_and(|text| text.starts_with("Dentist")));
-        dentist.unwrap().emit_clicked();
+        seen.piece("Dentist").emit_clicked();
         assert_eq!(seen.entry("What is it?").text(), "Dentist");
         seen.act("cancel");
         let title = seen.text("chosen-day");
@@ -657,11 +487,8 @@ mod linux {
     fn program() {
         let program = env!("CARGO_BIN_EXE_beonux-calendar");
         let answer = Command::new(program).arg("list").output().unwrap();
-        assert!(
-            String::from_utf8(answer.stdout)
-                .unwrap()
-                .contains("\"title\":\"Dentist\"")
-        );
+        let answer = String::from_utf8(answer.stdout).unwrap();
+        assert!(answer.contains(r#""title":"Dentist""#));
         let mut program = Command::new(program).spawn().unwrap();
         std::thread::sleep(Duration::from_secs(1));
         assert!(program.try_wait().unwrap().is_none(), "it has ended by itself");

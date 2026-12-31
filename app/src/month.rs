@@ -60,14 +60,9 @@ impl Month {
                 weak.upgrade().iter().for_each(|page| choose(page.cells[at].day.get()));
             });
             let (weak, add) = (std::rc::Rc::downgrade(&page), add.clone());
-            let twice = gtk::GestureClick::new();
-            twice.connect_pressed(move |_, count, _, _| {
-                if count == 2 {
-                    weak.upgrade().iter().for_each(|page| add(page.cells[at].day.get()));
-                }
+            twice(&cell.button, move || {
+                weak.upgrade().iter().for_each(|page| add(page.cells[at].day.get()));
             });
-            twice.set_propagation_phase(gtk::PropagationPhase::Capture);
-            cell.button.add_controller(twice);
         }
         page
     }
@@ -106,6 +101,18 @@ impl Month {
             cell.button.grab_focus();
         });
     }
+}
+
+/// Hear when this button is pressed twice.
+fn twice(button: &gtk::Button, hears: impl Fn() + 'static) {
+    let press = gtk::GestureClick::new();
+    press.connect_pressed(move |_, count, _, _| {
+        if count == 2 {
+            hears();
+        }
+    });
+    press.set_propagation_phase(gtk::PropagationPhase::Capture);
+    button.add_controller(press);
 }
 
 /// Whether an event is on this day.

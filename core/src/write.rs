@@ -30,46 +30,54 @@ fn one(event: &Event, now: Moment, into: &mut String) {
     line("BEGIN:VEVENT");
     line(&format!("UID:{}", escaped(&event.id)));
     line(&format!("DTSTAMP:{}Z", moment(now)));
-    let (from, to) = match event.when {
-        // A file names the day after the last one.
-        When::Days(first, last) => (
-            format!(";VALUE=DATE:{}", day(first)),
-            format!(";VALUE=DATE:{}", day(last.plus(1))),
-        ),
-        When::Times(from, to) => (format!(":{}", moment(from)), format!(":{}", moment(to))),
-    };
+    let (from, to) = times(event.when);
     line(&format!("DTSTART{from}"));
     line(&format!("DTEND{to}"));
     if let Some(repeat) = &event.repeat {
         line(&format!("RRULE:{}", rule(repeat, event)));
     }
-    for skipped in &event.skipped {
-        line(&match event.when {
-            When::Days(..) => format!("EXDATE;VALUE=DATE:{}", day(*skipped)),
-            When::Times(from, _) => format!("EXDATE:{}", moment(Moment { day: *skipped, ..from })),
-        });
+    for day in &event.skipped {
+        line(&format!("EXDATE{}", at(event.when, *day)));
     }
-    for (name, text) in [
+    let texts = [
         ("SUMMARY", &event.title),
         ("LOCATION", &event.place),
         ("DESCRIPTION", &event.notes),
-    ] {
-        if !text.is_empty() {
-            line(&format!("{name}:{}", escaped(text)));
-        }
+    ];
+    for (name, text) in texts.iter().filter(|(_, text)| !text.is_empty()) {
+        line(&format!("{name}:{}", escaped(text)));
     }
-    // Parts of the event, such as an alarm, keep all their lines.
+    kept(event).for_each(line);
+    fold("END:VEVENT", into);
+}
+
+/// When an event begins, and when it is over. A file names the day after the last one.
+fn times(when: When) -> (String, String) {
+    match when {
+        When::Days(first, last) => (at(when, first), at(when, last.plus(1))),
+        When::Times(from, to) => (at(when, from.day), format!(":{}", moment(to))),
+    }
+}
+
+/// The time on this day at which the event begins, as the end of a line.
+fn at(when: When, begin: Day) -> String {
+    match when {
+        When::Days(..) => format!(";VALUE=DATE:{}", day(begin)),
+        When::Times(from, _) => format!(":{}", moment(Moment { day: begin, ..from })),
+    }
+}
+
+/// The lines that this calendar does not know. Parts of the event, such as an alarm, keep all of theirs.
+fn kept(event: &Event) -> impl Iterator<Item = &str> {
     let mut inside = 0_usize;
-    for other in &event.other {
-        let name = other.split([':', ';']).next().unwrap_or_default();
+    event.other.iter().map(String::as_str).filter(move |line| {
+        let name = line.split([':', ';']).next().unwrap_or_default();
         inside += usize::from(name.eq_ignore_ascii_case("BEGIN"));
         // A rule that was only kept gives way to the one that the person chose since.
-        if inside > 0 || name != "RRULE" || event.repeat.is_none() {
-            line(other);
-        }
+        let is_kept = inside > 0 || name != "RRULE" || event.repeat.is_none();
         inside = inside.saturating_sub(usize::from(name.eq_ignore_ascii_case("END")));
-    }
-    line("END:VEVENT");
+        is_kept
+    })
 }
 
 fn day(day: Day) -> String {
@@ -81,10 +89,10 @@ fn moment(at: Moment) -> String {
     format!("{}T{:02}{:02}00", day(at.day), at.minute / 60, at.minute % 60)
 }
 
-fn rule(repeat: &Repeat, event: &Event) -> String {
-    let first = event.when.touches().0;
+/// After what an event comes back, as a file says it.
+fn often(every: Every, first: Day) -> String {
     let weekday = WEEKDAYS[first.weekday() as usize];
-    let mut text = match repeat.every {
+    match every {
         Every::Day => "FREQ=DAILY".to_owned(),
         Every::Week(days) => {
             let named = (0..7).filter(|day| days >> day & 1 == 1).map(|day| WEEKDAYS[day]);
@@ -94,7 +102,11 @@ fn rule(repeat: &Repeat, event: &Event) -> String {
         Every::Place => format!("FREQ=MONTHLY;BYDAY={}{weekday}", (first.date().day - 1) / 7 + 1),
         Every::LastPlace => format!("FREQ=MONTHLY;BYDAY=-1{weekday}"),
         Every::Year => "FREQ=YEARLY".to_owned(),
-    };
+    }
+}
+
+fn rule(repeat: &Repeat, event: &Event) -> String {
+    let mut text = often(repeat.every, event.when.touches().0);
     if repeat.step > 1 {
         // Writing into a text cannot fail.
         let _ = write!(text, ";INTERVAL={}", repeat.step);

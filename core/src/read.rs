@@ -1,5 +1,7 @@
 //! Reads a calendar file, of this calendar or of another one.
 
+use std::collections::HashMap;
+
 use crate::calendar::Calendar;
 use crate::day::{Day, Moment};
 use crate::event::{Event, When};
@@ -41,15 +43,8 @@ pub fn read(text: &str, clock: Clock<'_>) -> Result<Calendar, Fault> {
     let mut calendar = Calendar::default();
     // Times that differ from the others of their event. Their event may come later in the file.
     let mut changed = Vec::new();
-    let mut rest = all.as_slice();
-    while let Some(at) = rest.iter().position(|line| line.is("BEGIN", "VEVENT")) {
-        rest = &rest[at + 1..];
-        let end = rest
-            .iter()
-            .position(|line| line.is("END", "VEVENT"))
-            .unwrap_or(rest.len());
-        let (event, instead) = Found::new(&rest[..end], clock).event(calendar.events.len());
-        rest = &rest[end..];
+    for lines in events(&all) {
+        let (event, instead) = Found::new(lines, clock).event(calendar.events.len());
         let Some(event) = event else { continue };
         if calendar.events.len() == EVENTS {
             return Err(Fault::TooLarge);
@@ -64,16 +59,33 @@ pub fn read(text: &str, clock: Clock<'_>) -> Result<Calendar, Fault> {
             None => event,
         });
     }
-    let mut names: std::collections::HashMap<&str, Vec<Day>> = std::collections::HashMap::new();
-    changed
-        .iter()
-        .for_each(|(id, day)| names.entry(id).or_default().push(*day));
-    for event in &mut calendar.events {
-        event
-            .skipped
-            .extend(names.get(event.id.as_str()).into_iter().flatten().take(SKIPS));
-    }
+    leave_out(&mut calendar, &changed);
     Ok(calendar)
+}
+
+/// The lines of each event of a file.
+fn events(mut rest: &[Line]) -> Vec<&[Line]> {
+    let mut all = Vec::new();
+    while let Some(at) = rest.iter().position(|line| line.is("BEGIN", "VEVENT")) {
+        rest = &rest[at + 1..];
+        let end = rest.iter().position(|line| line.is("END", "VEVENT"));
+        let (event, after) = rest.split_at(end.unwrap_or(rest.len()));
+        all.push(event);
+        rest = after;
+    }
+    all
+}
+
+/// Events do not come back on the days for which the file has another time of them.
+fn leave_out(calendar: &mut Calendar, changed: &[(String, Day)]) {
+    let mut names: HashMap<&str, Vec<Day>> = HashMap::new();
+    for (id, day) in changed {
+        names.entry(id).or_default().push(*day);
+    }
+    for event in &mut calendar.events {
+        let days = names.get(event.id.as_str()).into_iter().flatten();
+        event.skipped.extend(days.take(SKIPS));
+    }
 }
 
 /// What the lines of one event say.
@@ -131,26 +143,29 @@ impl<'a> Found<'a> {
 
     /// Whether this line is one that the calendar knows.
     fn take(&mut self, line: &Line) -> bool {
-        let text = || plain(&line.value);
+        self.take_text(line) || self.take_time(line)
+    }
+
+    fn take_text(&mut self, line: &Line) -> bool {
+        let text = match line.name.as_str() {
+            "UID" => &mut self.event.id,
+            "SUMMARY" => &mut self.event.title,
+            "LOCATION" => &mut self.event.place,
+            "DESCRIPTION" => &mut self.event.notes,
+            _ => return false,
+        };
+        *text = plain(&line.value);
+        true
+    }
+
+    fn take_time(&mut self, line: &Line) -> bool {
         match line.name.as_str() {
-            "UID" => self.event.id = text(),
-            "SUMMARY" => self.event.title = text(),
-            "LOCATION" => self.event.place = text(),
-            "DESCRIPTION" => self.event.notes = text(),
             "DTSTART" => self.from = self.time(line, &line.value),
             "DTEND" => self.to = self.time(line, &line.value),
             "DURATION" => self.long = duration(&line.value),
             "RECURRENCE-ID" => self.instead = self.time(line, &line.value).map(Time::day),
             "RRULE" => self.rule = Some(line.value.clone()),
-            "EXDATE" => {
-                let days = line
-                    .value
-                    .split(',')
-                    .filter_map(|one| self.time(line, one))
-                    .map(Time::day);
-                let days: Vec<_> = days.take(SKIPS.saturating_sub(self.event.skipped.len())).collect();
-                self.event.skipped.extend(days);
-            }
+            "EXDATE" => self.skip(line),
             // The moment of writing is said anew each time.
             "DTSTAMP" => {}
             _ => return false,
@@ -158,122 +173,178 @@ impl<'a> Found<'a> {
         true
     }
 
+    fn skip(&mut self, line: &Line) {
+        let days = line.value.split(',').filter_map(|one| self.time(line, one));
+        let left = SKIPS.saturating_sub(self.event.skipped.len());
+        let days: Vec<_> = days.map(Time::day).take(left).collect();
+        self.event.skipped.extend(days);
+    }
+
     /// A time as a line has it, on the wall of the person.
     fn time(&self, line: &Line, value: &str) -> Option<Time> {
-        let value = value.trim();
-        let (date, time) = value.split_at_checked(8)?;
-        let number = |text: &str| {
-            text.bytes()
-                .all(|sign| sign.is_ascii_digit())
-                .then(|| text.parse().ok())?
-        };
-        let part = |from: usize, to: usize| date.get(from..to).and_then(number);
-        let day = Day::new(part(0, 4)? as i32, part(4, 6)?, part(6, 8)?)?;
+        let (date, time) = value.trim().split_at_checked(8)?;
+        let day = date_of(date)?;
         let Some(clock) = time.strip_prefix(['T', 't']) else {
             return time.is_empty().then_some(Time::Day(day));
         };
-        let part = |from: usize, to: usize| clock.get(from..to).and_then(number);
-        let (hour, minute) = (part(0, 2)?, part(2, 4)?);
-        // No hour has more than 59 minutes, and no day has a minute with this number.
-        let minute = if minute < 60 { hour * 60 + minute } else { 1_440 };
-        let moment = Moment::new(day, minute as u16)?;
-        let zone = match line.about("TZID") {
-            _ if clock.ends_with(['Z', 'z']) => Some(Zone::World),
-            place => place.map(Zone::Place),
+        let moment = Moment::new(day, minute_of(clock)?)?;
+        let zone = if clock.ends_with(['Z', 'z']) {
+            Some(Zone::World)
+        } else {
+            line.about("TZID").map(Zone::Place)
         };
         // A time of an unknown zone stays as it is written.
         let here = zone.and_then(|zone| (self.clock)(zone, moment)).unwrap_or(moment);
         Some(Time::Minute(here))
     }
 
+    /// When the event is, if the file says it.
+    fn when(&self) -> Option<When> {
+        let from = match self.from? {
+            Time::Day(first) => {
+                let after = self.to.map(Time::day);
+                let after = after.or_else(|| self.long.map(|long| first.plus(long / 1_440)));
+                return Some(When::days(first, after.map_or(first, |day| day.plus(-1))));
+            }
+            Time::Minute(from) => from,
+        };
+        Some(match self.to {
+            Some(Time::Minute(to)) => When::times(from, to),
+            _ => When::times(from, from.plus(self.long.unwrap_or(0))),
+        })
+    }
+
     /// The event, if it has a time, and the day that it stands for.
     fn event(self, number: usize) -> (Option<Event>, Option<Day>) {
-        let mut event = self.event;
-        let when = match (self.from, self.to) {
-            (None, _) => return (None, None),
-            (Some(Time::Day(first)), to) => {
-                let after = to
-                    .map(Time::day)
-                    .or_else(|| self.long.map(|long| first.plus(long / 1_440)));
-                When::days(first, after.map_or(first, |day| day.plus(-1)))
-            }
-            (Some(Time::Minute(from)), Some(Time::Minute(to))) => When::times(from, to),
-            (Some(Time::Minute(from)), _) => When::times(from, from.plus(self.long.unwrap_or(0))),
+        let Some(when) = self.when() else {
+            return (None, None);
         };
+        let mut event = self.event;
         event.when = when;
         if event.id.is_empty() {
             event.id = format!("without-name-{number}");
         }
-        let rule = self.rule.map(|text| (rule(&text, when.touches().0, self.clock), text));
-        match rule {
-            Some((Some(repeat), _)) => event.repeat = Some(repeat),
-            // Kept in the file, so that nothing is lost. Here it is shown once.
-            Some((None, text)) => event.other.push(format!("RRULE:{text}")),
-            None => {}
+        if let Some(text) = self.rule {
+            event.repeat = rule(&text, when.touches().0, self.clock);
+            // A strange one is kept in the file, so that nothing is lost. Here it is shown once.
+            let strange = event.repeat.is_none().then(|| format!("RRULE:{text}"));
+            event.other.extend(strange);
         }
         (Some(event), self.instead)
     }
 }
 
+/// A number of digits only. A sign before them is none.
+fn number(text: &str) -> Option<u32> {
+    let is_plain = text.bytes().all(|sign| sign.is_ascii_digit());
+    is_plain.then(|| text.parse().ok())?
+}
+
+/// The day in a text such as `20261230`.
+fn date_of(text: &str) -> Option<Day> {
+    let part = |from: usize, to: usize| text.get(from..to).and_then(number);
+    Day::new(part(0, 4)? as i32, part(4, 6)?, part(6, 8)?)
+}
+
+/// The minute of the day in a text such as `143000`.
+fn minute_of(text: &str) -> Option<u16> {
+    let part = |from: usize, to: usize| text.get(from..to).and_then(number);
+    let (hour, minute) = (part(0, 2)?, part(2, 4)?);
+    // No hour has more than 59 minutes, and no day has a minute with this number.
+    let minute = if minute < 60 { hour * 60 + minute } else { 1_440 };
+    Some(minute as u16)
+}
+
+/// Minutes in each part of a length.
+const LENGTHS: [(char, i64); 5] = [('W', 10_080), ('D', 1_440), ('H', 60), ('M', 1), ('S', 0)];
+
 /// Minutes in a text such as `P1DT2H30M`. Seconds are left out.
 fn duration(value: &str) -> Option<i64> {
     let mut all = 0_i64;
     let mut number = String::new();
-    for sign in value.trim().trim_start_matches('+').strip_prefix('P')?.chars() {
-        let minutes = match sign {
-            '0'..='9' => {
-                number.push(sign);
-                continue;
-            }
-            'T' => continue,
-            'W' => 10_080,
-            'D' => 1_440,
-            'H' => 60,
-            'M' => 1,
-            'S' => 0,
-            _ => return None,
-        };
+    let parts = value.trim().trim_start_matches('+').strip_prefix('P')?;
+    for sign in parts.chars().filter(|sign| *sign != 'T') {
+        if sign.is_ascii_digit() {
+            number.push(sign);
+            continue;
+        }
+        let (_, minutes) = LENGTHS.iter().find(|(name, _)| *name == sign)?;
         let count: i64 = number.parse().ok()?;
-        all = all.checked_add(count.checked_mul(minutes)?)?;
+        all = all.checked_add(count.checked_mul(*minutes)?)?;
         number.clear();
     }
     Some(all)
 }
 
+/// The parts of a rule by their names. What is taken out is understood, and nothing may be left.
+struct Rule<'a>(HashMap<&'a str, &'a str>);
+
+impl<'a> Rule<'a> {
+    fn new(text: &'a str) -> Option<Self> {
+        let parts = text.split(';').filter(|part| !part.is_empty());
+        parts.map(|part| part.split_once('=')).collect::<Option<_>>().map(Self)
+    }
+
+    fn take(&mut self, name: &str) -> Option<&'a str> {
+        self.0.remove(name)
+    }
+
+    /// Whether this part is this number, or is not there.
+    fn is_same(&mut self, name: &str, wanted: u32) -> bool {
+        self.take(name).is_none_or(|value| value.parse() == Ok(wanted))
+    }
+
+    fn step(&mut self) -> Option<u32> {
+        let step = self.take("INTERVAL").map_or(Some(1), |text| text.parse().ok());
+        step.filter(|step| (1..=1_000).contains(step))
+    }
+
+    fn end(&mut self, clock: Clock<'_>) -> Option<End> {
+        match (self.take("COUNT"), self.take("UNTIL")) {
+            (None, None) => Some(End::Never),
+            (Some(count), None) => {
+                let count = count.parse().ok().filter(|count| (1..=MOST).contains(count));
+                count.map(End::After)
+            }
+            (None, Some(last)) => last_day(last, clock).map(End::With),
+            _ => None,
+        }
+    }
+
+    fn every(&mut self, first: Day) -> Option<Every> {
+        let days = self.take("BYDAY");
+        match self.take("FREQ")? {
+            "DAILY" => days.is_none().then_some(Every::Day),
+            "WEEKLY" => days
+                .map_or(Some(1 << first.weekday()), |days| weekdays(days, first))
+                .map(Every::Week),
+            "MONTHLY" => days.map_or(Some(Every::Month), |day| place(day, first)),
+            "YEARLY" => days.is_none().then_some(Every::Year),
+            _ => None,
+        }
+    }
+}
+
 /// What a rule says, or nothing when this calendar cannot show it.
 fn rule(text: &str, first: Day, clock: Clock<'_>) -> Option<Repeat> {
     let upper = text.trim().to_ascii_uppercase();
-    let mut parts = std::collections::HashMap::new();
-    for part in upper.split(';').filter(|part| !part.is_empty()) {
-        let (name, value) = part.split_once('=')?;
-        parts.insert(name, value);
+    let mut rule = Rule::new(&upper)?;
+    let step = rule.step()?;
+    let end = rule.end(clock)?;
+    let every = rule.every(first)?;
+    // Here a week begins on Monday. With another first day, each second week has other days.
+    let is_monday = rule.take("WKST").is_none_or(|day| day == "MO");
+    if !is_monday && step > 1 && matches!(every, Every::Week(days) if days.count_ones() > 1) {
+        return None;
     }
-    let mut take = |name: &str| parts.remove(name);
-    let step = take("INTERVAL").map_or(Some(1), |text| text.parse().ok())?;
-    let days = take("BYDAY");
-    let end = match (take("COUNT"), take("UNTIL")) {
-        (None, None) => End::Never,
-        (Some(count), None) => End::After(count.parse().ok().filter(|count| (1..=MOST).contains(count))?),
-        (None, Some(last)) => End::With(last_day(last, clock)?),
-        _ => return None,
-    };
-    let (often, week) = (take("FREQ")?, take("WKST").unwrap_or("MO"));
+    is_same_date(&mut rule, every, first).then_some(Repeat { every, step, end })
+}
+
+/// Whether the rule says the date of the first day, or none, and nothing more.
+fn is_same_date(rule: &mut Rule<'_>, every: Every, first: Day) -> bool {
     let date = first.date();
-    let is_same = |value: Option<&str>, wanted: u32| value.is_none_or(|value| value.parse() == Ok(wanted));
-    let same_date = is_same(take("BYMONTHDAY"), date.day);
-    let same_month = is_same(take("BYMONTH"), date.month);
-    let every = match (often, days) {
-        ("DAILY", None) => Every::Day,
-        ("WEEKLY", None) => Every::Week(1 << first.weekday()),
-        ("WEEKLY", Some(days)) if step == 1 || week == "MO" => Every::Week(weekdays(days, first)?),
-        ("MONTHLY", None) => Every::Month,
-        ("MONTHLY", Some(day)) => place(day, first)?,
-        ("YEARLY", None) => Every::Year,
-        _ => return None,
-    };
-    let is_whole = same_date && (same_month && every == Every::Year || !upper.contains("BYMONTH="));
-    let known = parts.is_empty() && is_whole && (1..=1_000).contains(&step);
-    known.then_some(Repeat { every, step, end })
+    let is_month = every != Every::Year || rule.is_same("BYMONTH", date.month);
+    is_month && rule.is_same("BYMONTHDAY", date.day) && rule.0.is_empty()
 }
 
 /// The last day of a rule. One in UTC can be another day here.

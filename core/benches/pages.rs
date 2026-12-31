@@ -44,12 +44,21 @@ fn full() -> Calendar {
     }
 }
 
-fn main() -> ExitCode {
-    let calendar = full();
+/// Whether reading and writing are fast.
+fn files(calendar: &Calendar, now: Moment) -> bool {
     let clock = |_: beonux_calendar_core::Zone<'_>, moment| Some(moment);
-    let page = Day::new(2026, 12, 30).expect("a day").month_page(0);
-    let now = Moment::new(page[0], 0).expect("midnight");
-    let text = write(&calendar, now);
+    let text = write(calendar, now);
+    let read = is_fast("read a file of 10,000 events", 350.0, || {
+        black_box(read(black_box(&text), &clock)).ok();
+    });
+    let written = is_fast("write it", 150.0, || {
+        black_box(write(calendar, now));
+    });
+    read && written
+}
+
+/// Whether the rules of one event, and the places of many, are found fast.
+fn rules(from: Day, to: Day) -> bool {
     let pieces: Vec<_> = (0..1_000).map(|number| (number, number + 30)).collect();
     let first = Day::new(1, 1, 1).expect("a day");
     let counted = Repeat {
@@ -57,25 +66,27 @@ fn main() -> ExitCode {
         step: 1,
         end: End::After(1_000),
     };
+    let beside = is_fast("1,000 events that overlap", 10.0, || {
+        black_box(lanes(&pieces));
+    });
+    let longest = is_fast("the longest rule that is counted", 0.2, || {
+        black_box(counted.starts(first, from, to));
+    });
+    beside && longest
+}
+
+fn main() -> ExitCode {
+    let calendar = full();
+    let page = Day::new(2026, 12, 30).expect("a day").month_page(0);
     let good = [
         is_fast("a month of 10,000 events", 15.0, || {
             black_box(calendar.between(page[0], page[41]));
         }),
-        is_fast("read a file of 10,000 events", 350.0, || {
-            black_box(read(black_box(&text), &clock)).ok();
-        }),
-        is_fast("write it", 150.0, || {
-            black_box(write(&calendar, now));
-        }),
         is_fast("search in it", 60.0, || {
             black_box(calendar.search("something else").count());
         }),
-        is_fast("1,000 events that overlap", 10.0, || {
-            black_box(lanes(&pieces));
-        }),
-        is_fast("the longest rule that is counted", 0.2, || {
-            black_box(counted.starts(first, page[0], page[41]));
-        }),
+        files(&calendar, Moment::new(page[0], 0).expect("midnight")),
+        rules(page[0], page[41]),
     ];
     if good.iter().all(|one| *one) {
         ExitCode::SUCCESS

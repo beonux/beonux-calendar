@@ -10,6 +10,8 @@
 
 ### Changes
 
+- An event that comes back each second week on one weekday is shown at all its times, also when it comes from a calendar whose
+  week begins on Sunday. It was shown once.
 - A release is described in the layout of the organisation: highlights, changes, checksums. Each package is built, installed,
   used and taken away on Debian, Ubuntu, Fedora and Arch Linux before a release.
 - `KEYS.asc` has the owner's keys, and `docs/VERIFYING.md` says how to check a commit, a tag and a file with them.

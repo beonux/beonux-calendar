@@ -156,10 +156,14 @@ fn an_event_without_a_day_is_none() {
     }
 }
 
+/// An event that begins on this day, and comes back by this rule.
+fn every(start: &str, rule: &str) -> Event {
+    one(&format!("DTSTART:{start}T080000\nRRULE:{rule}"))
+}
+
 #[test]
-fn a_rule_is_understood_or_kept_as_it_is() {
+fn a_rule_is_understood() {
     // 14 July 2026 is the second Tuesday, and 28 July the last one.
-    let every = |start: &str, rule: &str| one(&format!("DTSTART:{start}T080000\nRRULE:{rule}"));
     let tuesday = 0b10;
     for (start, rule, repeat) in [
         ("20260714", "FREQ=DAILY", Repeat::new(Every::Day)),
@@ -171,6 +175,16 @@ fn a_rule_is_understood_or_kept_as_it_is() {
         ),
         ("20260714", "FREQ=MONTHLY;BYMONTHDAY=14", Repeat::new(Every::Month)),
         ("20260714", "FREQ=MONTHLY;BYDAY=2TU", Repeat::new(Every::Place)),
+        // Many programs name the first day of the week also where it changes nothing.
+        ("20260714", "FREQ=MONTHLY;WKST=SU", Repeat::new(Every::Month)),
+        (
+            "20260714",
+            "FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=TU",
+            Repeat {
+                step: 2,
+                ..Repeat::new(Every::Week(tuesday))
+            },
+        ),
         ("20260728", "FREQ=MONTHLY;BYDAY=-1TU", Repeat::new(Every::LastPlace)),
         (
             "20260714",
@@ -200,6 +214,10 @@ fn a_rule_is_understood_or_kept_as_it_is() {
         let event = every(start, rule);
         assert_eq!((event.repeat, event.other.len()), (Some(repeat), 0), "{rule}");
     }
+}
+
+#[test]
+fn a_strange_rule_is_kept_as_it_is() {
     for rule in [
         "",
         "DAILY",
