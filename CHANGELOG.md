@@ -10,6 +10,7 @@
 
 ### Changes
 
+- A release has its list of parts as CycloneDX too, beside SPDX. Tests hold the text of a release, both lists and the form of the pages.
 - [COMPARISON.md](docs/COMPARISON.md) has the steps for people who come from another calendar, with their events.
 - An event that comes back each second week on one weekday is shown at all its times, also when it comes from a calendar whose
   week begins on Sunday. It was shown once.

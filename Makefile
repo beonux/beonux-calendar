@@ -48,7 +48,7 @@ check: dependencies
 	@python3 -I scripts/check_links.py
 	@python3 -I scripts/check_versions.py
 	@python3 scripts/check_unsafe.py
-	@python3 -m unittest discover -q -s tests
+	@python3 -B -m unittest discover -q -s tests
 	@cargo fmt --all --check
 	@cargo fmt --manifest-path fuzz/Cargo.toml -- --check
 	@cargo clippy --locked --all-targets -- -D warnings
