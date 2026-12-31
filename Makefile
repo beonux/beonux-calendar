@@ -1,4 +1,4 @@
-.PHONY: app install uninstall check window test bench fuzz coverage lean complexity dependencies quick verify-install
+.PHONY: licences app install uninstall check window test bench fuzz coverage lean complexity dependencies quick verify-install
 
 DESTDIR ?=
 PREFIX ?= /usr
@@ -11,11 +11,17 @@ install: app
 	@install -Dm0644 share/org.beonux.Calendar.desktop "$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop"
 	@install -Dm0644 man/beonux-calendar.1 "$(DESTDIR)$(PREFIX)/share/man/man1/beonux-calendar.1"
 	@install -Dm0644 -t "$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar" LICENSES/GPL-3.0-or-later.txt LICENSES/MIT.txt LICENSES/Apache-2.0.txt
+	@install -Dm0644 completions/beonux-calendar.bash "$(DESTDIR)$(PREFIX)/share/bash-completion/completions/beonux-calendar"
+	@install -Dm0644 completions/beonux-calendar.fish "$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/beonux-calendar.fish"
+	@install -Dm0644 completions/_beonux-calendar "$(DESTDIR)$(PREFIX)/share/zsh/site-functions/_beonux-calendar"
 
 uninstall:
 	@rm -f "$(DESTDIR)$(PREFIX)/bin/beonux-calendar" \
 		"$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop" \
-		"$(DESTDIR)$(PREFIX)/share/man/man1/beonux-calendar.1"
+		"$(DESTDIR)$(PREFIX)/share/man/man1/beonux-calendar.1" \
+		"$(DESTDIR)$(PREFIX)/share/bash-completion/completions/beonux-calendar" \
+		"$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/beonux-calendar.fish" \
+		"$(DESTDIR)$(PREFIX)/share/zsh/site-functions/_beonux-calendar"
 	@rm -rf "$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar"
 
 # What is installed, the manual page against the help of the program, and that nothing is left behind.
@@ -24,6 +30,7 @@ verify-install:
 	@$(MAKE) --no-print-directory install DESTDIR="$(CURDIR)/target/stage" PREFIX=/usr
 	@python3 -I scripts/check_install.py target/stage
 	@python3 -I scripts/check_manual.py man/beonux-calendar.1 target/stage/usr/bin/beonux-calendar --help-all
+	@python3 -I scripts/check_completions.py target/stage/usr/bin/beonux-calendar
 	@$(MAKE) --no-print-directory uninstall DESTDIR="$(CURDIR)/target/stage" PREFIX=/usr
 	@python3 -I scripts/check_install.py target/stage --gone
 
@@ -80,3 +87,7 @@ complexity:
 # Each package from elsewhere has a reason in docs/DEPENDENCIES.md, and the lock files name no more than before.
 dependencies:
 	@python3 -I scripts/dependency_check.py
+
+# Every file names its licence. It needs reuse 6.3.0.
+licences:
+	@reuse lint --quiet

@@ -8,10 +8,13 @@ from pathlib import Path
 WANTED = {
     "usr/bin/beonux-calendar",
     "usr/share/applications/org.beonux.Calendar.desktop",
+    "usr/share/bash-completion/completions/beonux-calendar",
+    "usr/share/fish/vendor_completions.d/beonux-calendar.fish",
     "usr/share/licenses/beonux-calendar/Apache-2.0.txt",
     "usr/share/licenses/beonux-calendar/GPL-3.0-or-later.txt",
     "usr/share/licenses/beonux-calendar/MIT.txt",
     "usr/share/man/man1/beonux-calendar.1",
+    "usr/share/zsh/site-functions/_beonux-calendar",
 }
 
 stage = Path(sys.argv[1])

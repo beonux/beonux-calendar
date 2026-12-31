@@ -2,6 +2,18 @@
 
 ## [0.0.1] - Unreleased
 
+### Highlights
+
+* **One file, yours**: all events are in one `.ics` file on your computer. Copy it, and you have a backup.
+* **Undo in the place of questions**: a deleted event comes back with one press.
+* **Reads other calendars**: open an `.ics` file that somebody sent, look at it, and add it only when you say so.
+
+### Changes
+
+- A release is described in the layout of the organisation: highlights, changes, checksums. Each package is built, installed,
+  used and taken away on Debian, Ubuntu, Fedora and Arch Linux before a release.
+- `KEYS.asc` has the owner's keys, and `docs/VERIFYING.md` says how to check a commit, a tag and a file with them.
+- bash, fish and zsh offer the options on Tab.
 - A [user manual](docs/USER-MANUAL.md), a manual page, the [decisions](docs/adr/README.md), and recipes for Arch, Debian and Ubuntu.
 - `docs/DEPENDENCIES.md` gives the reason for each package from elsewhere, and `make dependencies` fails when one has none. A security
   report gets an answer within 14 days.
