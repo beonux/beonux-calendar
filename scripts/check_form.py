@@ -89,7 +89,7 @@ def faults(name: str, text: str) -> list[Line]:
     prose, blocks = split(text)
     found = [(number, "a picture without words for it") for number, line in prose if SILENT.search(line)]
     found += [(number, "a block of code without its language") for number, language in blocks if not language]
-    return sorted([*found, *headings(prose, titled), *tables(prose)])
+    return sorted([*found, *headings(prose, int(titled)), *tables(prose)])
 
 
 def pages(left_out: list[str]) -> list[str]:

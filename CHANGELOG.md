@@ -10,6 +10,7 @@
 
 ### Changes
 
+- [COMPARISON.md](docs/COMPARISON.md) has the steps for people who come from another calendar, with their events.
 - An event that comes back each second week on one weekday is shown at all its times, also when it comes from a calendar whose
   week begins on Sunday. It was shown once.
 - A release is described in the layout of the organisation: highlights, changes, checksums. Each package is built, installed,

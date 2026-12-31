@@ -149,7 +149,7 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 
 ## Ecosystem comparison
 
-There is no comparison yet: nobody has measured Calendar against another app. [The design](docs/DESIGN.md) says what it leaves out on purpose.
+Calendar keeps one calendar on one computer. For accounts, reminders and invitations take [GNOME Calendar](https://apps.gnome.org/Calendar/) or [Thunderbird](https://www.thunderbird.net/). [Coming from another calendar](docs/COMPARISON.md) says how to bring your events, and how to take them away again. Nobody has measured it against another app.
 
 ---
 
@@ -262,6 +262,7 @@ Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 - [Dependencies](docs/DEPENDENCIES.md): what comes from elsewhere, and why
 - [Check who signed it](docs/VERIFYING.md): commits, tags and files
 - [User manual](docs/USER-MANUAL.md): everything that the app does, and its keys
+- [Coming from another app](docs/COMPARISON.md): how to change, and what is different
 - [Decisions](docs/adr/README.md): what was decided, and why
 - [Packaging](docs/packaging.md): for the maintainers of a distribution
 - [Development](DEVELOPMENT.md): the commands
