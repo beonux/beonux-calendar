@@ -59,7 +59,7 @@
 
 ## Install
 
-**In preparation.** There is no package yet, and no Beonux image has the app. You can build it on Linux:
+**In preparation.** The app is part of the Beonux image, which has no release yet, and there is no package for other systems. You can build it on Linux:
 
 ```sh
 git clone --branch feat/v0.0.1 https://github.com/beonux/beonux-calendar.git
@@ -142,7 +142,7 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | Narrow windows | Everything below each other, from 377 pixels on | Works in the tests |
 | Languages | English and French, and the first day of the week as in your region | Works in the tests |
 | Reminders | None in 0.0.1 | Not yet |
-| In Beonux | From the launcher and the top bar | Not yet: no Beonux image has the app |
+| In Beonux | From the launcher and the top bar | Works in the test images |
 
 ---
 
