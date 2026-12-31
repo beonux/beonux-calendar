@@ -139,7 +139,7 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | Repeating | Each day, week, second week, month or year, with a last day. One of them can change alone | Works in the tests |
 | Search | In titles, places and notes | Works in the tests |
 | Calendar files | Files with the ending `.ics` can be added, after you say yes, and saved | Works in the tests |
-| Hands | Mouse, touch and keyboard, each control at least 44 by 44 pixels | Works in the tests |
+| Hands | Mouse, touch and keyboard, each control at least 44 by 44 pixels, a day 43 wide in a window below 308 | Works in the tests |
 | Narrow windows | Everything below each other, from 377 pixels on | Works in the tests |
 | Languages | English and French, and the first day of the week as in your region | Works in the tests |
 | Reminders | None in 0.0.1 | Not yet |

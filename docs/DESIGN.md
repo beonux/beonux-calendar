@@ -10,7 +10,9 @@ A person sees what is on their days, and writes something down in the time that 
 2. Everything about an event happens in one window: it is read, written and changed beside the month, and no dialog covers it.
 3. A mistake is taken back with one press. So nothing asks "are you sure".
 4. An event that repeats is changed for all of its days or for one, and the person says which.
-5. Everything works by mouse, by touch and by keyboard. Each control is at least 44 by 44 pixels.
+5. Everything works by mouse, by touch and by keyboard. Each control is at least 44 by 44 pixels. One
+   exception: in a window below 308 wide, where seven days of 44 have no room, a day is 43 wide and higher than 44. The page with
+   three days reaches the same days with larger buttons.
 6. Nothing is sent to the internet.
 
 ## The window

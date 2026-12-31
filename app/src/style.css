@@ -3,7 +3,7 @@
 .beside { min-width: 233px; }
 .names { padding: 0 0 5px 0; }
 
-/* Every day is at least 44 by 44, and grows with the window. */
+/* A day is at least 44 by 44 from a window of 308 on, and grows with it. */
 button.day {
   min-width: 34px; min-height: 34px; padding: 5px; border: 1px solid var(--bx-rim); border-radius: 8px; margin: 1px;
   box-shadow: none; background: var(--bx-card); color: var(--bx-text); font-weight: 400;
