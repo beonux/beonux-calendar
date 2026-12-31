@@ -425,6 +425,8 @@ mod linux {
     fn many(seen: &Seen) {
         seen.sizes();
         seen.act("on");
+        // In the middle of a month, so that the next day is on the same page. On a 31st it is not.
+        seen.of_class::<gtk::Button>("day")[10].emit_clicked();
         seen.add("Run", 1);
         let all_of_them = seen.days_with("Run");
         assert!(all_of_them > 7);
