@@ -2,7 +2,7 @@
 
 # For those who package Calendar
 
-This page is for the maintainers of a distribution. Calendar has no release yet, and nobody packages it but [beonux-core](https://github.com/beonux/beonux-core/blob/main/packages/beonux-calendar/PKGBUILD), whose recipe you may copy.
+This page is for the maintainers of a distribution. Calendar has no release yet, and nobody packages it but Beonux itself. [`pkg/`](../pkg/) has a recipe for Arch and one for Debian and Ubuntu.
 
 ## Licence
 
@@ -34,8 +34,10 @@ make install DESTDIR="$PWD/package" PREFIX=/usr
 | :--- | :--- |
 | `PREFIX/bin/beonux-calendar` | the program |
 | `PREFIX/share/applications/org.beonux.Calendar.desktop` | the entry for the launcher |
+| `PREFIX/share/man/man1/beonux-calendar.1` | the manual page |
+| `PREFIX/share/licenses/beonux-calendar/` | the licences |
 
-`make uninstall` takes the same `DESTDIR` and `PREFIX`, and removes exactly these. The events are in `beonux-calendar/calendar.ics` in the person's data folder, normally `~/.local/share`. Removing the package leaves that file. The app needs no network, no service and no right of its own.
+`make uninstall` takes the same `DESTDIR` and `PREFIX`, and removes exactly these. `make verify-install` tries both and compares the files with this list. The events are in `beonux-calendar/calendar.ics` in the person's data folder, normally `~/.local/share`. Removing the package leaves that file. The app needs no network, no service and no right of its own.
 
 ## Tests
 

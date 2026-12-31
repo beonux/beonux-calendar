@@ -26,6 +26,9 @@ pub fn app() -> gtk::Application {
         .application_id("org.beonux.Calendar")
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
+    app.set_option_context_summary(Some(
+        "  beonux-calendar list [FIRST [LAST]]   Write the events of these days as JSON, without a window",
+    ));
     app.connect_startup(|app| {
         glib::set_application_name(&words::say("Calendar"));
         beonux_look::style::install(include_str!("style.css"));

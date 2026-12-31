@@ -486,12 +486,8 @@ mod linux {
         };
         until("the month is open", || days().len() == 42 && days()[0].width() > 0);
         for day in days() {
-            assert!(
-                day.width() >= 34 && day.height() >= 34,
-                "{} x {}",
-                day.width(),
-                day.height()
-            );
+            let place = day.compute_bounds(&day.parent().unwrap()).unwrap();
+            assert!(place.width() >= 44.0 && place.height() >= 44.0, "{place:?}");
         }
         let on = all(first.popover().unwrap().upcast_ref())
             .into_iter()

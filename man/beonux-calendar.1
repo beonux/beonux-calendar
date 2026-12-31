@@ -1,0 +1,66 @@
+.\" SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.TH BEONUX-CALENDAR 1 2026-12-31 "beonux-calendar 0.0.1" "User Commands"
+.SH NAME
+beonux-calendar \- see your days and write down what is on them
+.SH SYNOPSIS
+.B beonux-calendar
+.RI [ OPTION ]
+.RI [ FILE ...]
+.br
+.B beonux-calendar list
+.RI [ FIRST " [" LAST ]]
+.SH DESCRIPTION
+Calendar opens a window with a month or a week, and the events of the chosen day.
+It offers to add the events of a
+.IR FILE ,
+which is a calendar file with the ending .ics.
+.SH COMMANDS
+.TP
+.BI "list " "FIRST LAST"
+Write the events of these days as one line of JSON, and open no window.
+A day is written as 2026\-12\-30.
+Without
+.I LAST
+it is one day, and without both it is today.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show the options.
+.TP
+.B \-\-help\-all
+Show all options.
+.TP
+.B \-\-help\-gapplication
+Show the options that GTK adds.
+.TP
+.B \-\-gapplication\-service
+Wait without a window.
+This is for the session bus.
+.SH FILES
+.TP
+.I ~/.local/share/beonux-calendar/calendar.ics
+All events.
+Only this person can read it.
+.TP
+.I ~/.local/share/beonux-calendar/calendar-damaged.ics
+The file from before, when it could not be read.
+.PP
+.B XDG_DATA_HOME
+names another folder in the place of
+.IR ~/.local/share .
+.SH ENVIRONMENT
+.TP
+.BR LC_ALL ", " LC_MESSAGES ", " LANG
+The first one that is set chooses English or French, the first day of the week and how times are written.
+.SH EXIT STATUS
+0 after the last window was closed or the days were written, 1 when an option is not known.
+.SH EXAMPLES
+.nf
+beonux-calendar list
+beonux-calendar list 2026\-12\-30 2027\-01\-02
+.fi
+.SH REPORTING BUGS
+https://github.com/beonux/beonux-calendar/issues
+.SH SEE ALSO
+The user manual: https://github.com/beonux/beonux-calendar/blob/main/docs/USER-MANUAL.md
