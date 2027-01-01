@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use beonux_calendar_core::{Calendar, Event, Moment, Plan, Task, When, Wish, places, plan};
 use gtk::glib;
+use gtk::prelude::WidgetExt;
 
 use super::Window;
 use crate::calls;
@@ -137,8 +138,18 @@ impl Window {
                 self.week.reveal(when);
                 self.offer.focus();
             }
-            None => self.show(),
+            None => {
+                self.step_back();
+                self.show();
+            }
         }
+    }
+
+    /// One question at a time: a plan that waits is not seen while the fields of an event are open.
+    pub(super) fn step_back(&self) {
+        self.offer
+            .all
+            .set_visible(self.is_at_days() && self.waiting.borrow().is_some());
     }
 
     /// The plan goes, and nothing has changed.

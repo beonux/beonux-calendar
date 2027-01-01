@@ -5,6 +5,18 @@ use gtk::prelude::*;
 
 use crate::seen::{Seen, until};
 
+/// Seven is the first hour, unless now or the next hour would be out of sight.
+fn begins_well(hours: &gtk::Adjustment) -> bool {
+    let now = gtk::glib::DateTime::now_local().unwrap();
+    let now = f64::from(now.hour() * 60 + now.minute()) * 89.0 / 60.0;
+    let (top, end) = (hours.value(), hours.value() + hours.page_size());
+    let next = (now + 89.0).min(hours.upper());
+    let is_early = now - 9.0 < 623.0;
+    let is_late = now + 98.0 > 623.0 + hours.page_size();
+    let is_seven = (top - 623.0).abs() < 1.0;
+    top <= now && next <= end + 2.0 && (is_seven || is_early || is_late)
+}
+
 pub fn week(seen: &Seen) {
     seen.add("Dentist", 0);
     seen.act("new");
@@ -24,7 +36,9 @@ pub fn week(seen: &Seen) {
     let mut hours = seen.parts::<gtk::ScrolledWindow>();
     hours.retain(|part| part.vadjustment().upper() > 2_000.0);
     let first_hour = hours[0].vadjustment();
-    until("the day begins at seven", || (first_hour.value() - 623.0).abs() < 1.0);
+    until("the day begins at seven, or now is in sight", || {
+        begins_well(&first_hour)
+    });
     let place = |title| seen.place(title);
     until("they lie between their hours", || {
         place("Dentist").height() > 80.0 && place("Call").height() > 80.0

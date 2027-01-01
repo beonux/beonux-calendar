@@ -76,6 +76,8 @@ fn a_line_in_english_is_understood() {
             ("Trip on monday", "Trip | 7"),
             ("Trip 3rd january", "Trip | 364"),
             ("Taxes before Friday", "Taxes | 3"),
+            ("2 hours for the taxes by", "Taxes | 120 min from 0/08:10 due never"),
+            ("2 hours for the taxes before", "Taxes | 120 min from 0/08:10 due never"),
         ],
     );
 }

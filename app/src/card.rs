@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The card that comes when something begins. Nothing opens by itself: one press brings the windows back.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use beonux_calendar_core::When;
@@ -20,15 +19,22 @@ use crate::words::{now, say};
 /// So many minutes later it comes again.
 const LATER: i64 = 15;
 
-/// The program that tells what begins now. It ends with its last card.
+/// The program that tells what begins now. It ends with its last card. The desktop knows it as the calendar, and it goes
+/// on beside the window of the calendar.
 #[must_use]
 pub fn app() -> gtk::Application {
     let app = gtk::Application::builder()
-        .application_id("org.beonux.Calendar.Due")
+        .application_id(desktop::ME)
+        .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_startup(|_| {
         glib::set_application_name(&say("Calendar"));
         beonux_look::style::install(include_str!("style.css"));
+    });
+    // The word `due` is no name of a file.
+    app.connect_command_line(|app, _| {
+        app.activate();
+        glib::ExitCode::SUCCESS
     });
     app.connect_activate(|app| {
         let store = Rc::new(Store::of_person());
@@ -61,6 +67,9 @@ fn show(app: &gtk::Application, store: &Rc<Store>, call: &Call) {
     if has_windows {
         all.append(&line(&desktop::names(&call.event.desk), "name"));
     }
+    let fault = line("", "name");
+    fault.set_visible(false);
+    all.append(&fault);
     let hands = gtk::Box::new(gtk::Orientation::Vertical, 0);
     all.append(&hands);
     let window = gtk::Window::builder()
@@ -75,31 +84,29 @@ fn show(app: &gtk::Application, store: &Rc<Store>, call: &Call) {
     if has_windows {
         let desk = call.event.desk.clone();
         hands.append(&button("Open My Windows", "main", &window, move |card| {
-            open(card, desk.clone())
+            open(card, &fault, desk.clone())
         }));
     }
     if call.event.task.is_some() && call.event.repeat.is_none() {
         let (store, call) = (store.clone(), call.clone());
-        hands.append(&button("15 Minutes Later", "plain", &window, move |_| {
-            later(&store, &call)
+        hands.append(&button("15 Minutes Later", "plain", &window, move |card| {
+            later(&store, &call);
+            card.close();
         }));
     }
     let class = if has_windows { "plain" } else { "main" };
-    hands.append(&button("Close", class, &window, |_| {}));
+    hands.append(&button("Close", class, &window, gtk::Window::close));
     close_with_escape(&window);
     window.present();
 }
 
-/// A button that does this, and then closes the card.
+/// A button that does this with the card.
 fn button(name: &str, class: &str, card: &gtk::Window, does: impl Fn(&gtk::Window) + 'static) -> gtk::Button {
     let button = gtk::Button::builder().label(say(name)).css_classes([class]).build();
     wrap(&button);
     let card = card.downgrade();
     button.connect_clicked(move |_| {
-        card.upgrade().iter().for_each(|card| {
-            does(card);
-            card.close();
-        });
+        card.upgrade().iter().for_each(&does);
     });
     button
 }
@@ -115,19 +122,18 @@ fn close_with_escape(card: &gtk::Window) {
     card.add_controller(keys);
 }
 
-/// The windows come while the card goes. An app that did not come is told in a message of the desktop.
-fn open(card: &gtk::Window, desk: Vec<Spot>) {
-    let app = card.application();
-    // The program does not end before the windows are there.
-    let held = RefCell::new(app.as_ref().map(gio::prelude::ApplicationExtManual::hold));
+/// The windows come while the card goes. When an app did not come, the card says so.
+fn open(card: &gtk::Window, fault: &gtk::Label, desk: Vec<Spot>) {
+    card.set_visible(false);
+    let (card, fault) = (card.clone(), fault.clone());
     desktop::bring_back(desk, move |missing| {
-        let app = app.as_ref().filter(|_| !missing.is_empty());
-        app.iter().for_each(|app| {
-            let note = gio::Notification::new(&say("Calendar"));
-            note.set_body(Some(&desktop::did_not_open(&missing)));
-            app.send_notification(None, &note);
-        });
-        drop(held.take());
+        if missing.is_empty() {
+            card.close();
+            return;
+        }
+        fault.set_label(&desktop::did_not_open(&missing));
+        fault.set_visible(true);
+        card.present();
     });
 }
 

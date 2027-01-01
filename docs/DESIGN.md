@@ -23,7 +23,7 @@ It is 987 by 610 points at first, the golden ratio, and every distance is a gold
 
 A week and a month have the whole window, so a day of the month is nearly a square too. It has room for as many events as fit, and says how many more there are. A press on a day opens it. The column comes back while an event is written or a search is open.
 
-A day and a week show their hours, and begin at seven at first. Events at the same time stand beside each other. A press on a free half hour begins an event there.
+A day and a week show their hours, and begin at seven at first. On a page with today, now and the next hour are in sight too. Events at the same time stand beside each other. A press on a free half hour begins an event there.
 
 Where the hours and the small month do not fit beside each other, the day is a list under the month, a week shows three days, and the fields of an event take the whole window.
 

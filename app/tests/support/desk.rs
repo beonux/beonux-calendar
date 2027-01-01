@@ -35,7 +35,11 @@ pub fn prepare(home: &Path) {
         let program = bin.join(name);
         fs::write(
             &program,
-            format!("#!/bin/sh\necho {name} \"$@\" >> '{}'\n", home.join("ran").display()),
+            // What gets a place of its own is started. The four words before it are for systemd.
+            format!(
+                "#!/bin/sh\necho {name} \"$@\" >> '{}'\ncase \"$*\" in *--scope*) shift 4; exec \"$@\";; esac\n",
+                home.join("ran").display()
+            ),
         )
         .unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
@@ -65,7 +69,7 @@ fn answer(mut line: UnixStream) {
         .read_line(&mut request)
         .unwrap();
     let text = match request.trim() {
-        "\"Windows\"" if home().join("closed").exists() && !noted("ran").contains("writer") => {
+        "\"Windows\"" if home().join("closed").exists() && !noted("ran").contains("\nwriter") => {
             WINDOWS.replace("org.example.Writer", "org.example.Other")
         }
         "\"Windows\"" => WINDOWS.to_owned(),
@@ -110,6 +114,7 @@ pub fn windows(seen: &Seen) {
     fs::write(home().join("closed"), "").unwrap();
     seen.press("Open My Windows");
     until("the app is started and both stand side by side", is_placed);
+    assert!(noted("ran").contains("systemd-run --user --quiet --collect --scope gio launch "));
     fs::remove_file(home().join("placed")).unwrap();
     seen.press("Forget These Windows");
     seen.press("Done");
@@ -186,10 +191,35 @@ fn after_a_sign_in() {
     assert!(!soon(), "it was told: {}", noted("ran"));
 }
 
+/// systemd starts the program itself, and not a function of it.
+fn starts_as_systemd_does() {
+    write_a_task("");
+    let program = env!("CARGO_BIN_EXE_beonux-calendar");
+    let mut program = Command::new(program).arg("due").spawn().unwrap();
+    until("the card is there", || {
+        home().join("state/beonux-calendar/told").exists()
+    });
+    program.kill().unwrap();
+    program.wait().unwrap();
+}
+
+/// An app that is not on this computer is named by the card, which stays.
+fn names_what_did_not_open(card: &impl Fn() -> Seen) {
+    write_a_task("X-BEONUX-WINDOW;WIDTH=618:org.example.Nobody\r\n");
+    let card = card();
+    card.press("Open My Windows");
+    let fault = || labels(&card).contains(&"org.example.Nobody did not open.".to_owned());
+    until("the card says so", || fault() && card.0.is_visible());
+    look(&card, "the card with a fault");
+    shoot(&card, "card-fault");
+    card.press("Close");
+}
+
 /// A card comes once for what has begun, and each of its buttons does what it says.
 pub fn card(_: &Seen) {
     let app = beonux_calendar::due();
-    app.set_flags(app.flags() | gio::ApplicationFlags::NON_UNIQUE);
+    // In this one process the name belongs to the calendar already.
+    app.set_application_id(Some("org.beonux.Calendar.Card"));
     app.register(gio::Cancellable::NONE).unwrap();
     let card = || {
         app.activate();
@@ -220,7 +250,10 @@ pub fn card(_: &Seen) {
         "{text}"
     );
     assert!(noted("ran").contains("systemd-run --user --quiet --collect --unit=beonux-calendar-next-"));
+    starts_as_systemd_does();
     after_a_sign_in();
+    names_what_did_not_open(&card);
+    until("the card with the fault goes", gone);
     large_card(card);
     until("the large card goes", gone);
     write_a_task("");

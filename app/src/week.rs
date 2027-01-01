@@ -160,12 +160,14 @@ impl Week {
             set_class(&column.head, "chosen", day == chosen);
         }
         if !self.begun.replace(true) {
-            self.begin();
+            let is_seen = (0..self.days.get()).any(|at| first.plus(at) == now.day);
+            self.begin(is_seen.then_some(i64::from(now.minute)));
         }
     }
 
-    /// The day begins at seven at first. Earlier hours are above it.
-    fn begin(&self) {
+    /// The day begins at seven at first. Earlier hours are above it. On a page with today, now and the next hour are in
+    /// sight too.
+    fn begin(&self, now: Option<i64>) {
         let (done, sight) = (Cell::new(false), self.sight.clone());
         self.scroll.vadjustment().connect_changed(move |place| {
             // The hours have no height before the page is on the screen.
@@ -174,6 +176,9 @@ impl Week {
                 let (place, sight) = (place.clone(), sight.clone());
                 gtk::glib::idle_add_local_once(move || {
                     place.set_value(f64::from(7 * HOUR));
+                    let now = now.map(|minute| minute as f64 * f64::from(HOUR) / 60.0);
+                    now.iter()
+                        .for_each(|now| place.clamp_page(now - AROUND, now + f64::from(HOUR) + AROUND));
                     sight.take().iter().for_each(|[from, to]| place.clamp_page(*from, *to));
                 });
             }

@@ -48,6 +48,12 @@ pub fn line(seen: &Seen) {
     assert!(!seen.piece("Lunch with Ana").has_css_class("new"));
 }
 
+fn in_fields(seen: &Seen) -> bool {
+    let all = seen.parts::<gtk::Entry>();
+    all.iter()
+        .any(|entry| entry.placeholder_text().is_some_and(|text| text == "What is it?"))
+}
+
 /// A task gets a time, and only a yes keeps it.
 pub fn task(seen: &Seen) {
     seen.act("week");
@@ -70,6 +76,11 @@ pub fn task(seen: &Seen) {
     shoot(seen, "plan-new");
     others()[1].emit_clicked();
     assert_ne!(offer(seen), first);
+    // One question at a time: the plan waits behind the fields of an event.
+    seen.act("new");
+    until("only the fields are seen", || offer(seen).is_none() && in_fields(seen));
+    seen.press("Cancel");
+    until("the plan is back", || offer(seen).is_some() && !in_fields(seen));
     seen.act("cancel");
     assert!(offer(seen).is_none() && !kept().exists());
     assert_eq!(pieces(seen, "new"), 0);

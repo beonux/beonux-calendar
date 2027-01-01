@@ -10,7 +10,7 @@ Calendar opens with today: its hours at the left, and a small month at the right
 
 Ctrl and 1 shows a day, Ctrl and 2 a week, and Ctrl and 3 a month. The week and the month have the whole window. Press a day in them to open it. Page Up and Page Down go back and forward, and Ctrl and T comes back to today.
 
-A day begins at seven in the morning. Scroll up for the hours before.
+A day begins at seven in the morning. Today shows the hour it is now. Scroll up for the hours before.
 
 ## Type what you want to do
 

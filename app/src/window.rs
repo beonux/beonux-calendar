@@ -247,6 +247,7 @@ impl Window {
     /// Show the day beside the page, or the fields of an event.
     fn turn_side(self: &Rc<Self>, name: &str) {
         self.side.set_visible_child_name(name);
+        self.step_back();
         self.arrange();
     }
 
@@ -330,14 +331,19 @@ impl Window {
         }
     }
 
-    /// Escape closes what lies on top: the note, the fields, or the search.
+    /// Whether the days are seen, and no fields.
+    fn is_at_days(&self) -> bool {
+        self.side.visible_child_name().as_deref() == Some("day")
+    }
+
+    /// Escape closes what lies on top: the note, the fields, the plan, or the search.
     fn cancel(self: &Rc<Self>) {
         self.offered.take();
-        if self.waiting.borrow().is_some() {
-            self.not_now();
-        } else if self.side.visible_child_name().as_deref() != Some("day") {
+        if !self.is_at_days() {
             self.turn_side("day");
             self.focus(self.chosen.get());
+        } else if self.waiting.borrow().is_some() {
+            self.not_now();
         } else if self.search.is_visible() {
             self.search();
         }

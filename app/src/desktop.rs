@@ -82,9 +82,37 @@ pub fn did_not_open(apps: &[String]) -> String {
     say(&format!("{} did not open.", names.join(", ")))
 }
 
+/// The file that describes an app.
+fn described(app: &gio::AppInfo) -> Option<PathBuf> {
+    let name = PathBuf::from("applications").join(app.id()?);
+    let folders = std::iter::once(glib::user_data_dir()).chain(glib::system_data_dirs());
+    folders.map(|folder| folder.join(&name)).find(|file| file.exists())
+}
+
+/// Start an app in a place of its own. Otherwise systemd ends it together with the card that has started it.
+fn launch(app: &gio::AppInfo) -> bool {
+    let tools = ["systemd-run", "gio"].map(glib::find_program_in_path);
+    let alone = described(app)
+        .filter(|_| tools.iter().all(Option::is_some))
+        .and_then(|file| {
+            let words = [
+                "systemd-run",
+                "--user",
+                "--quiet",
+                "--collect",
+                "--scope",
+                "gio",
+                "launch",
+            ];
+            let words: Vec<_> = words.iter().map(AsRef::as_ref).chain([file.as_os_str()]).collect();
+            gio::Subprocess::newv(&words, gio::SubprocessFlags::NONE).ok()
+        });
+    alone.is_some() || app.launch(&[], gio::AppLaunchContext::NONE).is_ok()
+}
+
 /// Start the apps of these that are not open. The answer has those that did start.
 fn start(missing: Vec<String>) -> Vec<String> {
-    let starts = |name: &String| app(name).is_some_and(|app| app.launch(&[], gio::AppLaunchContext::NONE).is_ok());
+    let starts = |name: &String| app(name).is_some_and(|app| launch(&app));
     missing.into_iter().filter(starts).collect()
 }
 

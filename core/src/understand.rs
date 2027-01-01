@@ -361,7 +361,7 @@ impl<'a> Line<'a> {
 
     /// The words that are left, without those that only join, and with a capital.
     fn title(&self, found: &Found) -> Option<String> {
-        // "Team for", when what follows was a length.
+        // "Team for", when what follows was a length, and "Taxes by" while the day is not typed yet.
         let last = found.title.iter().rposition(|at| !self.is_loose(*at))?;
         let is_join = |at: &&usize| self.is_one_of(**at, self.all.join) && found.from.is_none();
         let kept = found.title[..=last].iter().skip_while(is_join);
@@ -373,7 +373,14 @@ impl<'a> Line<'a> {
 
     /// Whether this word needs another one after it.
     fn is_loose(&self, at: usize) -> bool {
-        let all = [self.all.join, self.all.at, self.all.on, self.all.from];
+        let all = [
+            self.all.join,
+            self.all.at,
+            self.all.on,
+            self.all.from,
+            self.all.before,
+            self.all.by,
+        ];
         all.iter().any(|words| self.is_one_of(at, words))
     }
 }
