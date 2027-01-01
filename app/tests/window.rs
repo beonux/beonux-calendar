@@ -29,10 +29,12 @@ mod reach;
 #[cfg(target_os = "linux")]
 #[path = "support/rounds.rs"]
 mod rounds;
-
 #[cfg(target_os = "linux")]
 #[path = "support/seen.rs"]
 mod seen;
+#[cfg(target_os = "linux")]
+#[path = "support/states.rs"]
+mod states;
 #[cfg(target_os = "linux")]
 #[path = "support/views.rs"]
 mod views;
@@ -49,14 +51,10 @@ mod linux {
     use gtk::prelude::*;
     use gtk::{gio, glib};
 
-    use crate::card;
-    use crate::colours;
-    use crate::plans;
-    use crate::reach;
-    use crate::rounds;
     use crate::seen::{Seen, all, kept, until};
     use crate::views::{keys, open_day, saved, squares, stays, touch_swipe, week};
     use crate::widths::{half, look, narrow};
+    use crate::{card, colours, plans, reach, rounds, states};
 
     type Try = fn(&Seen);
 
@@ -126,6 +124,8 @@ mod linux {
             return;
         }
         reach::assert_that_so_many_were_tried(100);
+        states::check(&app);
+        println!("ok    first start, power cut, and unreadable files");
         damaged(&app);
         println!("ok    a damaged file is kept, and said");
         program();

@@ -22,6 +22,10 @@ impl fmt::Display for Fault {
 
 impl std::error::Error for Fault {}
 
+/// The most lines a calendar file may hold, and the most parameters on one line.
+const MAX_LINES: usize = 1_000_000;
+const MAX_PARAMS: usize = 64;
+
 /// One line: `NAME;PARAMETER=x:value`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
@@ -36,24 +40,29 @@ pub struct Line {
 }
 
 impl Line {
-    fn new(all: &str) -> Option<Self> {
+    fn new(all: &str) -> Result<Option<Self>, Fault> {
         let mut quoted = false;
-        let colon = all.char_indices().find(|&(_, sign)| {
+        let Some(colon) = all.char_indices().find(|&(_, sign)| {
             quoted ^= sign == '"';
             sign == ':' && !quoted
-        })?;
+        }) else {
+            return Ok(None);
+        };
         let (head, value) = (&all[..colon.0], &all[colon.0 + 1..]);
-        let (name, about) = head.split_once(';').unwrap_or((head, ""));
-        let name = name.to_ascii_uppercase();
-        let about = about.split(';').filter_map(|part| part.split_once('='));
-        Some(Self {
-            name,
-            about: about
-                .map(|(key, value)| (key.to_ascii_uppercase(), value.trim_matches('"').to_owned()))
-                .collect(),
+        let (name, rest) = head.split_once(';').unwrap_or((head, ""));
+        let mut about = Vec::new();
+        for (key, val) in rest.split(';').filter_map(|part| part.split_once('=')) {
+            if about.len() == MAX_PARAMS {
+                return Err(Fault::TooLarge);
+            }
+            about.push((key.to_ascii_uppercase(), val.trim_matches('"').to_owned()));
+        }
+        Ok(Some(Self {
+            name: name.to_ascii_uppercase(),
+            about,
             value: value.to_owned(),
             all: all.to_owned(),
-        })
+        }))
     }
 
     /// What it says about itself under this name.
@@ -70,16 +79,38 @@ impl Line {
     }
 }
 
-/// The lines of a file, with broken ones whole again. What is no line is left out.
-pub fn lines(text: &str) -> Vec<Line> {
-    let mut whole: Vec<String> = Vec::new();
-    for line in text.split('\n').map(|line| line.strip_suffix('\r').unwrap_or(line)) {
-        match (line.strip_prefix([' ', '\t']), whole.last_mut()) {
-            (Some(more), Some(before)) => before.push_str(more),
-            _ => whole.push(line.to_owned()),
+/// Feed each unfolded line of a file to `take`, stopping when a limit is exceeded.
+pub fn each_line(text: &str, mut take: impl FnMut(Line) -> Result<(), Fault>) -> Result<(), Fault> {
+    let mut buf = String::new();
+    let mut count = 0_usize;
+    for raw in text.split('\n').map(|line| line.strip_suffix('\r').unwrap_or(line)) {
+        if let Some(more) = raw.strip_prefix([' ', '\t']).filter(|_| !buf.is_empty()) {
+            buf.push_str(more);
+        } else {
+            flush_line(&mut buf, &mut count, &mut take)?;
+            buf.push_str(raw);
         }
     }
-    whole.iter().filter_map(|line| Line::new(line)).collect()
+    flush_line(&mut buf, &mut count, &mut take)
+}
+
+fn flush_line(
+    buf: &mut String,
+    count: &mut usize,
+    take: &mut impl FnMut(Line) -> Result<(), Fault>,
+) -> Result<(), Fault> {
+    if buf.is_empty() {
+        return Ok(());
+    }
+    *count += 1;
+    if *count > MAX_LINES {
+        return Err(Fault::TooLarge);
+    }
+    if let Some(line) = Line::new(buf)? {
+        take(line)?;
+    }
+    buf.clear();
+    Ok(())
 }
 
 /// A text as a person reads it.

@@ -15,9 +15,13 @@ fn main() -> glib::ExitCode {
     }
     match beonux_calendar::told(&words) {
         // The top bar asks for some days. No window opens.
-        Some(answer) => {
+        Some(Ok(answer)) => {
             print!("{answer}");
             glib::ExitCode::SUCCESS
+        }
+        Some(Err(why)) => {
+            eprintln!("{why}");
+            glib::ExitCode::FAILURE
         }
         None => beonux_look::portal::run(beonux_calendar::app),
     }

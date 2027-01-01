@@ -9,17 +9,24 @@ use crate::store::Store;
 use crate::words::now;
 
 /// The answer to `list [FIRST [LAST]]`, with days such as `2026-12-30`. Nothing when nobody asked, so a
-/// window opens.
+/// window opens. An error when the file is there and cannot be read.
 #[must_use]
-pub fn told(words: &[String]) -> Option<String> {
+pub fn told(words: &[String]) -> Option<Result<String, String>> {
     let (first, days) = words.split_first()?;
     if first != "list" {
         return None;
     }
+    let store = Store::of_person();
+    if store.is_closed() {
+        return Some(Err(format!(
+            "beonux-calendar: {} cannot be read",
+            store.file().display()
+        )));
+    }
     let today = now().day;
     let from = days.first().and_then(|text| day(text)).unwrap_or(today);
     let to = days.get(1).and_then(|text| day(text)).unwrap_or(from);
-    Some(Store::of_person().with(|calendar| list(calendar, from, to)) + "\n")
+    Some(Ok(store.with(|calendar| list(calendar, from, to)) + "\n"))
 }
 
 fn day(text: &str) -> Option<Day> {
@@ -95,7 +102,9 @@ mod tests {
         let ask = |words: &[&str]| told(&words.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>());
         assert_eq!(ask(&[]), None);
         assert_eq!(ask(&["/home/ada/holidays.ics"]), None);
-        assert!(ask(&["list", "2026-12-30", "nonsense"]).is_some_and(|answer| answer.starts_with('[')));
+        assert!(
+            ask(&["list", "2026-12-30", "nonsense"]).is_some_and(|answer| answer.is_ok_and(|a| a.starts_with('[')))
+        );
         assert!(day("2026-12").is_none() && day("2026-12-x").is_none() && day("2026-02-30").is_none());
     }
 }

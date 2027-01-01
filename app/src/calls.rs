@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use beonux_calendar_core::{Calendar, Event, Moment, When};
 use gtk::{gio, glib};
 
-use crate::store::Store;
+use crate::store::{Store, write_whole};
 use crate::words::now;
 
 /// How the name of each timer begins. The second in which it ends follows.
@@ -50,7 +50,11 @@ fn file() -> PathBuf {
 
 /// The minute up to which the person was told.
 pub fn told() -> Option<Moment> {
-    let text = fs::read_to_string(file()).ok()?;
+    read_told(&file())
+}
+
+fn read_told(file: &std::path::Path) -> Option<Moment> {
+    let text = fs::read_to_string(file).ok()?;
     let minutes = text.trim().parse::<i64>().ok()?;
     let day = beonux_calendar_core::Day::from_number(minutes.div_euclid(1_440));
     Moment::new(day, minutes.rem_euclid(1_440) as u16)
@@ -58,9 +62,11 @@ pub fn told() -> Option<Moment> {
 
 /// Remember that the person was told up to now. Without it a card comes a second time, and nothing is lost.
 pub fn remember() {
-    let file = file();
-    let folder = file.parent().map_or(Ok(()), fs::create_dir_all);
-    let _ = folder.and_then(|()| fs::write(&file, format!("{}\n", now().minutes())));
+    let _ = keep_told(&file(), now().minutes());
+}
+
+fn keep_told(file: &std::path::Path, minutes: i64) -> std::io::Result<()> {
+    write_whole(file, format!("{minutes}\n").as_bytes())
 }
 
 /// The second in which this minute of the wall clock begins.
@@ -168,5 +174,41 @@ mod tests {
         assert_eq!(both[0], away);
         assert!(both[1].contains("--unit=beonux-calendar-next-1799240400 --on-calendar=@1799240400 "));
         assert!(both[1].ends_with(" beonux-calendar due"));
+    }
+
+    #[test]
+    fn told_survives_a_power_cut_and_unreadable_file() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = std::env::temp_dir().join(format!("beonux-calendar-told-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        let file = folder.join("told");
+        let new = file.with_extension("new");
+        let first = Moment::new(Day::new(2027, 1, 6).unwrap(), 540).unwrap();
+        let second = first.plus(30);
+        keep_told(&file, first.minutes()).unwrap();
+        assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(read_told(&file), Some(first));
+        // A half-written temp file from a power cut does not hide the real file.
+        fs::write(&new, "99").unwrap();
+        assert_eq!(read_told(&file), Some(first));
+        // Blocking the temp file leaves the existing file untouched.
+        fs::remove_file(&new).unwrap();
+        fs::create_dir(&new).unwrap();
+        assert!(keep_told(&file, second.minutes()).is_err());
+        assert_eq!(read_told(&file), Some(first));
+        fs::remove_dir(&new).unwrap();
+        keep_told(&file, second.minutes()).unwrap();
+        assert!(!new.exists());
+        assert_eq!(read_told(&file), Some(second));
+        // An unreadable told file degrades cleanly and is never written over.
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read(&file).is_err() {
+            assert_eq!(read_told(&file), None);
+            assert!(keep_told(&file, first.minutes()).is_err());
+        }
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(read_told(&file), Some(second));
+        fs::remove_dir_all(folder).unwrap();
     }
 }

@@ -8,7 +8,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use beonux_calendar_core::{Calendar, Day, Fault, Moment, Zone, read, write};
+use beonux_calendar_core::{Calendar, Day, EVENTS, Fault, LARGEST, Moment, Zone, read, write};
 use gtk::glib;
 
 use crate::words::now;
@@ -116,30 +116,59 @@ impl Store {
     ///
     /// When the file cannot be written.
     pub fn undo(&self) -> io::Result<()> {
-        if let Some(before) = self.before.take() {
+        let before = self.before.borrow().clone();
+        if let Some(before) = before {
             self.keep(&before)?;
             self.calendar.replace(before);
+            self.before.take();
         }
         Ok(())
     }
 
     /// Write a whole new file, and put it in the place of the old one at once.
     fn keep(&self, calendar: &Calendar) -> io::Result<()> {
-        let folder = self.file.parent().ok_or(io::ErrorKind::InvalidInput)?;
-        fs::create_dir_all(folder)?;
-        let new = self.file.with_extension("new");
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&new)?;
-        file.write_all(write(calendar, now()).as_bytes())?;
-        file.sync_all()?;
-        fs::rename(&new, &self.file)?;
-        // So that the name survives a power cut too. Not every file system can do this.
-        File::open(folder)?.sync_all().or(Ok(()))
+        if calendar.events.len() > EVENTS {
+            return Err(io::Error::other(Fault::TooLarge));
+        }
+        let text = write(calendar, now());
+        if text.len() > LARGEST {
+            return Err(io::Error::other(Fault::TooLarge));
+        }
+        // One truth for every limit: never save a file that `read` would refuse.
+        read(&text, &here).map_err(io::Error::other)?;
+        write_whole(&self.file, text.as_bytes())
     }
+}
+
+/// Write a whole new file, and put it in the place of the old one at once.
+/// Refuses to write over a file that exists and cannot be read.
+pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    match File::open(path) {
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    fs::create_dir_all(folder)?;
+    let new = path.with_extension("new");
+    let done = write_temp(&new, bytes).and_then(|()| fs::rename(&new, path));
+    if done.is_err() {
+        let _ = fs::remove_file(&new);
+        return done;
+    }
+    // So that the name survives a power cut too. Not every file system can do this.
+    File::open(folder)?.sync_all().or(Ok(()))
+}
+
+fn write_temp(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
 }
 
 /// The events in a file of another calendar.
@@ -256,6 +285,112 @@ mod tests {
         assert!(store.change(|calendar| calendar.put(event("a"))).is_err());
         assert_eq!(store.with(|calendar| calendar.events.len()), 0);
         assert!(!store.can_undo());
+    }
+
+    #[test]
+    fn a_power_cut_leaves_the_calendar_whole() {
+        let folder = folder("power-cut");
+        let file = folder.join("calendar.ics");
+        let new = file.with_extension("new");
+        let store = Store::at(file.clone());
+        store.change(|calendar| calendar.put(event("a"))).unwrap();
+        // A power cut mid-write leaves a half-written calendar.new beside calendar.ics.
+        fs::write(&new, "BEGIN:VCALENDAR\r\nTRUNC").unwrap();
+        assert_eq!(Store::at(file.clone()).with(|calendar| calendar.events.len()), 1);
+        store.change(|calendar| calendar.put(event("b"))).unwrap();
+        assert!(!new.exists());
+        assert_eq!(Store::at(file.clone()).with(|calendar| calendar.events.len()), 2);
+        // If writing calendar.new fails, calendar.ics and memory stay intact.
+        fs::create_dir(&new).unwrap();
+        let before = fs::read(&file).unwrap();
+        let fresh = Store::at(file.clone());
+        assert!(fresh.change(|calendar| calendar.put(event("c"))).is_err());
+        assert_eq!(fs::read(&file).unwrap(), before);
+        assert_eq!(fresh.with(|calendar| calendar.events.len()), 2);
+        assert!(!fresh.can_undo());
+        fs::remove_dir(&new).unwrap();
+        // A failed rename cleans up calendar.new.
+        let dir_target = folder.join("blocked.ics");
+        fs::create_dir_all(&dir_target).unwrap();
+        let blocked = Store::at(dir_target.clone());
+        assert!(blocked.keep(&Calendar::default()).is_err());
+        assert!(!dir_target.with_extension("new").exists());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_calendar_above_the_limits_is_refused_without_changing_anything() {
+        let folder = folder("limits");
+        let file = folder.join("calendar.ics");
+        let store = Store::at(file.clone());
+        store.change(|calendar| calendar.put(event("a"))).unwrap();
+        let before = fs::read(&file).unwrap();
+        // Exceeding the event count limit is refused, leaving disk and memory untouched.
+        let res = store.change(|calendar| {
+            for k in 0..50_000 {
+                calendar.events.push(event(&format!("e{k}")));
+            }
+        });
+        assert!(res.is_err(), "over 50,000 events must be refused");
+        assert_eq!(fs::read(&file).unwrap(), before);
+        assert_eq!(store.with(|calendar| calendar.events.len()), 1);
+        // Exceeding the byte size limit (32 MiB) is refused too.
+        let res = store.change(|calendar| {
+            let mut huge = event("huge");
+            huge.notes = "x".repeat((32 << 20) + 1024);
+            calendar.put(huge);
+        });
+        assert!(res.is_err(), "over 32 MiB must be refused");
+        assert_eq!(fs::read(&file).unwrap(), before);
+        assert_eq!(store.with(|calendar| calendar.events.len()), 1);
+        // A failed undo leaves memory and undo history intact.
+        store.change(|calendar| calendar.put(event("b"))).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read(&file).is_err() {
+            assert!(store.undo().is_err());
+            assert!(store.can_undo(), "failed undo keeps the prior state");
+            assert_eq!(store.with(|calendar| calendar.events.len()), 2);
+        }
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn change_never_saves_what_read_would_refuse() {
+        let folder = folder("keep-matches-read");
+        let file = folder.join("calendar.ics");
+        let first = Day::new(2020, 1, 6).unwrap();
+        let skips: String = (0..1_500)
+            .map(|k| {
+                let d = first.plus(k).date();
+                format!("EXDATE;VALUE=DATE:{:04}{:02}{:02}\n", d.year, d.month, d.day)
+            })
+            .collect();
+        let build = |prefix: &str, count: usize, more: &str| {
+            let body: String = (0..count)
+                .map(|k| {
+                    format!(
+                        "BEGIN:VEVENT\nUID:{prefix}{k}\nDTSTART;VALUE=DATE:20200106\nRRULE:FREQ=DAILY\n{more}END:VEVENT\n"
+                    )
+                })
+                .collect();
+            format!("BEGIN:VCALENDAR\n{body}END:VCALENDAR\n")
+        };
+        for (what, count, more) in [("exceptions", 20_usize, skips), ("lines", 6, "X-A:b\n".repeat(99_000))] {
+            let _ = fs::remove_file(&file);
+            let one = read(&build("a", count, &more), &here).unwrap();
+            let two = read(&build("b", count, &more), &here).unwrap();
+            let store = Store::at(file.clone());
+            store.change(|calendar| calendar.take(one)).unwrap();
+            let before = fs::read(&file).unwrap();
+            assert!(
+                store.change(|calendar| calendar.take(two)).is_err(),
+                "{what}: second file pushing over reader limits must be refused"
+            );
+            assert_eq!(fs::read(&file).unwrap(), before, "{what}: disk must stay unchanged");
+            assert_eq!(store.with(|calendar| calendar.events.len()), count);
+        }
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

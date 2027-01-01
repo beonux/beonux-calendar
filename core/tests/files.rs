@@ -318,6 +318,11 @@ fn what_is_no_calendar_is_refused() {
     assert_eq!(full.events.len(), 50_000);
     assert_ne!(full.events[0].id, full.events[1].id, "each one gets a name");
     assert_eq!(many(50_001), Err(Fault::TooLarge));
+    let open = format!(
+        "BEGIN:VCALENDAR\n{}BEGIN:VEVENT\nDTSTART:20260101\n",
+        event.repeat(50_000)
+    );
+    assert_eq!(read(&open, &clock), Err(Fault::TooLarge));
     assert_eq!(Fault::Strange.to_string(), "not a calendar file");
     assert_eq!(Fault::TooLarge.to_string(), "too large for a calendar file");
 }
@@ -341,4 +346,97 @@ fn a_file_that_ends_too_early_gives_what_it_has() {
         at(day(2026, 1, 1), 0, 0),
     );
     assert!(text.contains("UID:a\r\n"), "a sign that nobody types is left out");
+}
+
+#[test]
+fn changed_times_only_skip_repeating_events_once_within_limit() {
+    let single = "BEGIN:VEVENT\nUID:s\nDTSTART:20270104\nEND:VEVENT\n".repeat(4);
+    let overrides = "BEGIN:VEVENT\nUID:s\nDTSTART:20270104\nRECURRENCE-ID:20270104\nEND:VEVENT\n".repeat(3);
+    let repeat = "BEGIN:VEVENT\nUID:r\nDTSTART:20270104\nRRULE:FREQ=DAILY\nEXDATE:20270105\nEND:VEVENT\n";
+    let dup = "BEGIN:VEVENT\nUID:r\nDTSTART:20270105\nRECURRENCE-ID:20270105\nEND:VEVENT\n".repeat(3);
+    let cal = read(
+        &format!("BEGIN:VCALENDAR\n{single}{overrides}{repeat}{dup}END:VCALENDAR\n"),
+        &clock,
+    )
+    .unwrap();
+    assert!(
+        cal.events
+            .iter()
+            .filter(|e| e.repeat.is_none())
+            .all(|e| e.skipped.is_empty()),
+        "non-repeating events get no skipped days"
+    );
+    let repeating = cal.events.iter().find(|e| e.repeat.is_some()).unwrap();
+    assert_eq!(repeating.skipped, [day(2027, 1, 5)], "each skipped day is stored once");
+    // Per-event EXDATE cap (2,000) and whole-file EXDATE cap (50,000).
+    let dates: String = (0..2_005)
+        .map(|k| {
+            let d = day(2020, 1, 1).plus(k).date();
+            format!("{:04}{:02}{:02}", d.year, d.month, d.day)
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let one_ex = format!("BEGIN:VEVENT\nUID:e\nDTSTART:20200101\nRRULE:FREQ=DAILY\nEXDATE:{dates}\nEND:VEVENT\n");
+    assert_eq!(
+        read(&format!("BEGIN:VCALENDAR\n{one_ex}END:VCALENDAR\n"), &clock)
+            .unwrap()
+            .events[0]
+            .skipped
+            .len(),
+        2_000
+    );
+    assert_eq!(
+        read(
+            &format!("BEGIN:VCALENDAR\n{}END:VCALENDAR\n", one_ex.repeat(26)),
+            &clock
+        ),
+        Err(Fault::TooLarge)
+    );
+    // Whole-file cap on skipped days across repeating events sharing a UID.
+    let many_repeats = "BEGIN:VEVENT\nUID:m\nDTSTART:20200101\nRRULE:FREQ=DAILY\nEND:VEVENT\n".repeat(120);
+    let many_changes: String = (0..600)
+        .map(|k| {
+            let d = day(2020, 1, 1).plus(k).date();
+            format!(
+                "BEGIN:VEVENT\nUID:m\nDTSTART:{:04}{:02}{:02}\nRECURRENCE-ID:{:04}{:02}{:02}\nEND:VEVENT\n",
+                d.year, d.month, d.day, d.year, d.month, d.day
+            )
+        })
+        .collect();
+    let bounded = read(
+        &format!("BEGIN:VCALENDAR\n{many_repeats}{many_changes}END:VCALENDAR\n"),
+        &clock,
+    );
+    assert_eq!(bounded, Err(Fault::TooLarge), "whole-file skip explosion is refused");
+}
+
+#[test]
+fn too_many_lines_or_parameters_are_refused() {
+    let many_lines = format!("BEGIN:VCALENDAR\n{}END:VCALENDAR\n", "a:\n".repeat(1_000_001));
+    assert_eq!(read(&many_lines, &clock), Err(Fault::TooLarge));
+    let many_params = format!("BEGIN:VCALENDAR\nA{}:b\nEND:VCALENDAR\n", ";a=".repeat(65));
+    assert_eq!(read(&many_params, &clock), Err(Fault::TooLarge));
+}
+
+#[test]
+fn taking_many_events_stays_fast() {
+    let d = day(2027, 1, 4);
+    let make = |prefix: &str, count: usize| Calendar {
+        events: (0..count)
+            .map(|k| Event::new(&format!("{prefix}{k}"), "t", When::days(d, d)))
+            .collect(),
+        ..Calendar::default()
+    };
+    let mut cal = make("a", 15_000);
+    let mut other = make("b", 15_000);
+    other.events.push(Event::new("a0", "updated", When::days(d, d)));
+    let start = std::time::Instant::now();
+    cal.take(other);
+    assert!(
+        start.elapsed() < std::time::Duration::from_millis(500),
+        "take was too slow: {:?}",
+        start.elapsed()
+    );
+    assert_eq!(cal.events.len(), 30_000);
+    assert_eq!(cal.find("a0").unwrap().title, "updated");
 }

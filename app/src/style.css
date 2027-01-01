@@ -125,13 +125,19 @@ button.row {
 button.row:hover { box-shadow: inset 5px 0 0 0 var(--strip), inset 0 0 0 1px var(--strip); }
 button.row:active { box-shadow: inset 0 0 0 2px var(--strip); }
 
-/* Compact inline colour dot and its popover. */
+/* Compact inline colour dot and its popover. Same 34 px visible height as entry.field, 44+ touch area. */
 menubutton.colour-dot > button {
-  min-width: 44px; min-height: 44px; padding: 8px; border-radius: 8px;
-  border: 1px solid var(--bx-edge); background: var(--bx-card); box-shadow: none;
+  min-width: 52px; min-height: 34px; margin: 0; padding: 0;
+  border: 5px solid transparent; border-radius: 13px;
+  background: var(--bx-raised); background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--bx-edge);
 }
-menubutton.colour-dot > button:hover { border-color: var(--strip); background: var(--bx-raised); }
-menubutton.colour-dot .dot { min-width: 18px; min-height: 18px; border-radius: 9px; background: var(--strip); }
+menubutton.colour-dot > button:hover { box-shadow: inset 0 0 0 2px var(--strip); background: var(--bx-card); }
+menubutton.colour-dot > button:active, menubutton.colour-dot > button:checked {
+  background: var(--bx-card); box-shadow: inset 0 0 0 2px var(--strip);
+}
+menubutton.colour-dot > button:focus-visible { outline: 2px solid var(--bx-text); outline-offset: -2px; }
+menubutton.colour-dot .dot { min-width: 16px; min-height: 16px; border-radius: 8px; background: var(--strip); }
 .colour-popover { padding: 8px; }
 .colours { margin: 0; } .colours flowboxchild { padding: 0; background: none; }
 button.colour {

@@ -1,5 +1,7 @@
 //! All events, and those of some days.
 
+use std::collections::HashMap;
+
 use crate::colour::Colour;
 use crate::day::{Day, Moment};
 use crate::event::{Event, When};
@@ -80,7 +82,18 @@ impl Calendar {
 
     /// Put in what another calendar has. Its labels count only for colours that have none here.
     pub fn take(&mut self, other: Self) {
-        other.events.into_iter().for_each(|event| self.put(event));
+        let mut index: HashMap<String, usize> = HashMap::with_capacity(self.events.len());
+        for (at, event) in self.events.iter().enumerate() {
+            index.entry(event.id.clone()).or_insert(at);
+        }
+        for event in other.events {
+            if let Some(&at) = index.get(&event.id) {
+                self.events[at] = event;
+            } else {
+                index.insert(event.id.clone(), self.events.len());
+                self.events.push(event);
+            }
+        }
         let mine = self.labels.iter_mut().zip(other.labels);
         mine.filter(|(mine, _)| mine.is_empty())
             .for_each(|(mine, label)| *mine = label);

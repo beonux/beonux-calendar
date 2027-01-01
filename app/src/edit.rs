@@ -107,7 +107,7 @@ impl Editor {
     fn build(self: &Rc<Self>) {
         let fields = gtk::Box::new(gtk::Orientation::Vertical, 5);
         fields.append(&self.mode_row);
-        let title_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let title_row = gtk::Box::new(gtk::Orientation::Horizontal, 5);
         title_row.append(&self.title);
         title_row.append(&self.colour.button);
         fields.append(&title_row);

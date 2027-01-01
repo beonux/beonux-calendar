@@ -38,7 +38,7 @@ pub use free::first_free;
 pub use lanes::{Lane, lanes};
 pub use lines::Fault;
 pub use plan::{Hours, Move, Plan, Why, places, plan};
-pub use read::{Clock, Zone, read};
+pub use read::{Clock, EVENTS, LARGEST, Zone, read};
 pub use region::first_weekday;
 pub use repeat::{End, Every, Repeat};
 pub use understand::{Tongue, Wish, understand};

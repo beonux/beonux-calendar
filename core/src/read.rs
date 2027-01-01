@@ -6,15 +6,17 @@ use crate::calendar::Calendar;
 use crate::colour::Colour;
 use crate::day::{Day, Moment};
 use crate::event::{Event, Task, Was, When};
-use crate::lines::{Fault, Line, lines, plain};
+use crate::lines::{Fault, Line, each_line, plain};
 use crate::repeat::{End, Every, MOST, Repeat};
 use crate::write::WEEKDAYS;
 
-/// The largest file in bytes, and the most events that are taken from one.
-const LARGEST: usize = 32 << 20;
-const EVENTS: usize = 50_000;
-/// The most days on which one event may be left out.
+/// The largest file in bytes.
+pub const LARGEST: usize = 32 << 20;
+/// The most events that a calendar may hold.
+pub const EVENTS: usize = 50_000;
+/// The most days on which one event may be left out, and the most across a whole file.
 const SKIPS: usize = 2_000;
+const ALL_SKIPS: usize = 50_000;
 
 /// Whose clock a moment of a file follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,21 +39,63 @@ pub fn read(text: &str, clock: Clock<'_>) -> Result<Calendar, Fault> {
     if text.len() > LARGEST {
         return Err(Fault::TooLarge);
     }
-    let all = lines(text.strip_prefix('\u{feff}').unwrap_or(text));
-    if !all.first().is_some_and(|line| line.is("BEGIN", "VCALENDAR")) {
-        return Err(Fault::Strange);
+    let mut reader = Reader::new(clock);
+    each_line(text.strip_prefix('\u{feff}').unwrap_or(text), |line| reader.take(line))?;
+    reader.finish()
+}
+
+struct Reader<'a> {
+    clock: Clock<'a>,
+    calendar: Calendar,
+    changed: Vec<(String, Day)>,
+    current: Option<Found<'a>>,
+    seen_first: bool,
+    seen_event: bool,
+}
+
+impl<'a> Reader<'a> {
+    fn new(clock: Clock<'a>) -> Self {
+        Self {
+            clock,
+            calendar: Calendar::default(),
+            changed: Vec::new(),
+            current: None,
+            seen_first: false,
+            seen_event: false,
+        }
     }
-    let mut calendar = Calendar::default();
-    // Times that differ from the others of their event. Their event may come later in the file.
-    let mut changed = Vec::new();
-    for lines in events(&all) {
-        let (event, instead) = Found::new(lines, clock).event(calendar.events.len());
-        let Some(event) = event else { continue };
-        if calendar.events.len() == EVENTS {
+
+    fn take(&mut self, line: Line) -> Result<(), Fault> {
+        if !self.seen_first {
+            self.seen_first = true;
+            return line.is("BEGIN", "VCALENDAR").then_some(()).ok_or(Fault::Strange);
+        }
+        if let Some(found) = self.current.as_mut() {
+            if line.is("END", "VEVENT") {
+                let done = self.current.take().expect("just checked");
+                return self.push(done);
+            }
+            found.feed(&line);
+        } else if line.is("BEGIN", "VEVENT") {
+            self.seen_event = true;
+            self.current = Some(Found::new(self.clock));
+        } else if !self.seen_event && line.name == "X-BEONUX-LABEL" {
+            let colour = line.about("COLOR").and_then(Colour::named);
+            colour
+                .iter()
+                .for_each(|colour| self.calendar.call(*colour, &plain(&line.value)));
+        }
+        Ok(())
+    }
+
+    fn push(&mut self, found: Found<'a>) -> Result<(), Fault> {
+        let (event, instead) = found.event(self.calendar.events.len());
+        let Some(event) = event else { return Ok(()) };
+        if self.calendar.events.len() == EVENTS {
             return Err(Fault::TooLarge);
         }
-        changed.extend(instead.map(|day| (event.id.clone(), day)));
-        calendar.events.push(match instead {
+        self.changed.extend(instead.map(|day| (event.id.clone(), day)));
+        self.calendar.events.push(match instead {
             Some(day) => Event {
                 id: format!("{}-{}", event.id, day.number()),
                 repeat: None,
@@ -59,46 +103,54 @@ pub fn read(text: &str, clock: Clock<'_>) -> Result<Calendar, Fault> {
             },
             None => event,
         });
+        Ok(())
     }
-    leave_out(&mut calendar, &changed);
-    labels(&all, &mut calendar);
-    Ok(calendar)
-}
 
-/// What the person calls each colour. These lines stand before all events.
-fn labels(all: &[Line], calendar: &mut Calendar) {
-    let head = all.iter().take_while(|line| !line.is("BEGIN", "VEVENT"));
-    for line in head.filter(|line| line.name == "X-BEONUX-LABEL") {
-        let colour = line.about("COLOR").and_then(Colour::named);
-        colour
-            .iter()
-            .for_each(|colour| calendar.call(*colour, &plain(&line.value)));
+    fn finish(mut self) -> Result<Calendar, Fault> {
+        if !self.seen_first {
+            return Err(Fault::Strange);
+        }
+        if let Some(found) = self.current.take() {
+            self.push(found)?;
+        }
+        leave_out(&mut self.calendar, &self.changed)?;
+        Ok(self.calendar)
     }
 }
 
-/// The lines of each event of a file.
-fn events(mut rest: &[Line]) -> Vec<&[Line]> {
-    let mut all = Vec::new();
-    while let Some(at) = rest.iter().position(|line| line.is("BEGIN", "VEVENT")) {
-        rest = &rest[at + 1..];
-        let end = rest.iter().position(|line| line.is("END", "VEVENT"));
-        let (event, after) = rest.split_at(end.unwrap_or(rest.len()));
-        all.push(event);
-        rest = after;
-    }
-    all
-}
-
-/// Events do not come back on the days for which the file has another time of them.
-fn leave_out(calendar: &mut Calendar, changed: &[(String, Day)]) {
+/// Repeating events do not come back on the days for which the file has another time of them.
+fn leave_out(calendar: &mut Calendar, changed: &[(String, Day)]) -> Result<(), Fault> {
     let mut names: HashMap<&str, Vec<Day>> = HashMap::new();
     for (id, day) in changed {
-        names.entry(id).or_default().push(*day);
+        let days = names.entry(id.as_str()).or_default();
+        if days.len() < SKIPS && !days.contains(day) {
+            days.push(*day);
+        }
     }
-    for event in &mut calendar.events {
-        let days = names.get(event.id.as_str()).into_iter().flatten();
-        event.skipped.extend(days.take(SKIPS));
+    let mut total: usize = calendar.events.iter().map(|event| event.skipped.len()).sum();
+    if total > ALL_SKIPS {
+        return Err(Fault::TooLarge);
     }
+    for event in calendar.events.iter_mut().filter(|event| event.repeat.is_some()) {
+        if let Some(days) = names.get(event.id.as_str()) {
+            skip_days(event, days, &mut total)?;
+        }
+    }
+    Ok(())
+}
+
+fn skip_days(event: &mut Event, days: &[Day], total: &mut usize) -> Result<(), Fault> {
+    for &day in days {
+        if event.skipped.len() >= SKIPS || event.skipped.contains(&day) {
+            continue;
+        }
+        *total += 1;
+        if *total > ALL_SKIPS {
+            return Err(Fault::TooLarge);
+        }
+        event.skipped.push(day);
+    }
+    Ok(())
 }
 
 /// What the lines of one event say.
@@ -114,6 +166,8 @@ struct Found<'a> {
     rule: Option<String>,
     /// A colour line that this calendar does not know. Only the last `COLOR` line counts.
     colour: Option<String>,
+    /// Nesting depth of subcomponents such as alarms.
+    inside: usize,
 }
 
 /// A day, or a minute of one.
@@ -133,9 +187,9 @@ impl Time {
 }
 
 impl<'a> Found<'a> {
-    fn new(lines: &[Line], clock: Clock<'a>) -> Self {
+    fn new(clock: Clock<'a>) -> Self {
         let empty = When::Days(Day::from_number(0), Day::from_number(0));
-        let mut found = Self {
+        Self {
             clock,
             event: Event::new("", "", empty),
             from: None,
@@ -144,17 +198,17 @@ impl<'a> Found<'a> {
             instead: None,
             rule: None,
             colour: None,
-        };
-        // Parts of an event, such as an alarm, have lines with the same names.
-        let mut inside = 0_usize;
-        for line in lines {
-            inside += usize::from(line.name == "BEGIN");
-            if inside > 0 || !found.take(line) {
-                found.event.other.push(line.all.clone());
-            }
-            inside = inside.saturating_sub(usize::from(line.name == "END"));
+            inside: 0,
         }
-        found
+    }
+
+    fn feed(&mut self, line: &Line) {
+        // Parts of an event, such as an alarm, have lines with the same names.
+        self.inside += usize::from(line.name == "BEGIN");
+        if self.inside > 0 || !self.take(line) {
+            self.event.other.push(line.all.clone());
+        }
+        self.inside = self.inside.saturating_sub(usize::from(line.name == "END"));
     }
 
     /// Whether this line is one that the calendar knows.
@@ -225,28 +279,23 @@ impl<'a> Found<'a> {
     }
 
     fn skip(&mut self, line: &Line) {
-        let days = line.value.split(',').filter_map(|one| self.time(line, one));
-        let left = SKIPS.saturating_sub(self.event.skipped.len());
-        let days: Vec<_> = days.map(Time::day).take(left).collect();
-        self.event.skipped.extend(days);
+        let clock = self.clock;
+        for one in line.value.split(',') {
+            if self.event.skipped.len() >= SKIPS {
+                break;
+            }
+            if let Some(day) = parse_time(clock, line, one)
+                .map(Time::day)
+                .filter(|day| !self.event.skipped.contains(day))
+            {
+                self.event.skipped.push(day);
+            }
+        }
     }
 
     /// A time as a line has it, on the wall of the person.
     fn time(&self, line: &Line, value: &str) -> Option<Time> {
-        let (date, time) = value.trim().split_at_checked(8)?;
-        let day = date_of(date)?;
-        let Some(clock) = time.strip_prefix(['T', 't']) else {
-            return time.is_empty().then_some(Time::Day(day));
-        };
-        let moment = Moment::new(day, minute_of(clock)?)?;
-        let zone = if clock.ends_with(['Z', 'z']) {
-            Some(Zone::World)
-        } else {
-            line.about("TZID").map(Zone::Place)
-        };
-        // A time of an unknown zone stays as it is written.
-        let here = zone.and_then(|zone| (self.clock)(zone, moment)).unwrap_or(moment);
-        Some(Time::Minute(here))
+        parse_time(self.clock, line, value)
     }
 
     /// When the event is, if the file says it.
@@ -284,6 +333,24 @@ impl<'a> Found<'a> {
         event.other.extend(self.colour);
         (Some(event), self.instead)
     }
+}
+
+/// A time as a line has it, on the wall of the person.
+fn parse_time(clock: Clock<'_>, line: &Line, value: &str) -> Option<Time> {
+    let (date, time) = value.trim().split_at_checked(8)?;
+    let day = date_of(date)?;
+    let Some(wall) = time.strip_prefix(['T', 't']) else {
+        return time.is_empty().then_some(Time::Day(day));
+    };
+    let moment = Moment::new(day, minute_of(wall)?)?;
+    let zone = if wall.ends_with(['Z', 'z']) {
+        Some(Zone::World)
+    } else {
+        line.about("TZID").map(Zone::Place)
+    };
+    // A time of an unknown zone stays as it is written.
+    let here = zone.and_then(|zone| clock(zone, moment)).unwrap_or(moment);
+    Some(Time::Minute(here))
 }
 
 /// A number of digits only. A sign before them is none.
@@ -407,7 +474,7 @@ fn last_day(value: &str, clock: Clock<'_>) -> Option<Day> {
         value: String::new(),
         all: String::new(),
     };
-    Found::new(&[], clock).time(&line, value).map(Time::day)
+    Found::new(clock).time(&line, value).map(Time::day)
 }
 
 /// Weekdays such as `MO,WE`, with the one of the first day among them.
