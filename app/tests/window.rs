@@ -14,6 +14,10 @@ fn main() {
 }
 
 #[cfg(target_os = "linux")]
+#[path = "support/reach.rs"]
+mod reach;
+
+#[cfg(target_os = "linux")]
 #[path = "support/seen.rs"]
 mod seen;
 #[cfg(target_os = "linux")]
@@ -29,6 +33,7 @@ mod linux {
     use gtk::prelude::*;
     use gtk::{gio, glib};
 
+    use crate::reach;
     use crate::seen::{Seen, all, kept, until};
     use crate::widths::{half, look, narrow};
 
@@ -70,6 +75,7 @@ mod linux {
             let seen = Seen(app.windows().remove(0));
             until("the window has its size", || seen.0.width() > 0);
             attempt(&seen);
+            reach::assert_that_each_control_is_reached(&seen.0);
             seen.0.close();
             until("the window is closed", || app.windows().is_empty());
             println!("ok    {name}");
@@ -77,6 +83,7 @@ mod linux {
         if only_widths {
             return;
         }
+        reach::assert_that_so_many_were_tried(100);
         damaged(&app);
         println!("ok    a damaged file is kept, and said");
         program();
