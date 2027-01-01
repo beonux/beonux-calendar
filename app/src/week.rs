@@ -342,6 +342,14 @@ fn text(shown: &Shown<'_>, on: Day) -> gtk::Box {
         .build();
     all.append(&name);
     all.append(&time);
+    let (from, to) = minutes(shown.when, on);
+    // So high is it with the usual letters. Larger ones need more.
+    let high = beonux_look::style::room(((to - from) * i64::from(HOUR) / 60) as i32);
+    if !shown.label.is_empty() && high >= HOUR {
+        let label = gtk::Label::builder().label(shown.label).xalign(0.0);
+        let label = label.ellipsize(gtk::pango::EllipsizeMode::End);
+        all.append(&label.css_classes(["time", "label"]).build());
+    }
     all
 }
 
@@ -351,7 +359,14 @@ fn button(text: &impl IsA<gtk::Widget>, shown: &Shown<'_>, on: Day, open: &Open)
         .css_classes(["piece"])
         .overflow(gtk::Overflow::Hidden)
         .build();
-    let about = format!("{}, {}", title(&shown.event.title), crate::words::time(shown.when, on));
+    crate::colour::paint(&button, shown.event.colour);
+    let about = [
+        &title(&shown.event.title),
+        &crate::words::time(shown.when, on),
+        shown.label,
+    ];
+    let about = about.map(str::to_owned).into_iter().filter(|part| !part.is_empty());
+    let about = about.collect::<Vec<_>>().join(", ");
     button.set_tooltip_text(Some(&about));
     button.update_property(&[Property::Label(&about), Property::Description(&say("Open this event"))]);
     let (id, first, open) = (shown.event.id.clone(), shown.when.touches().0, open.clone());

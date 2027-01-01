@@ -32,8 +32,8 @@ button.day:focus-visible, button.head:focus-visible, button.piece:focus-visible,
   outline: 2px solid var(--bx-text); outline-offset: -3px;
 }
 
-.event { padding: 1px 3px; border-radius: 3px; font-size: 11px; font-family: "Beonux Sans Caption", "Beonux Sans"; box-shadow: inset 2px 0 0 0 var(--bx-accent); padding-left: 5px; }
-label.event.whole { background: var(--bx-raised); box-shadow: inset 0 0 0 1px var(--bx-accent); font-weight: 600; }
+.event { padding: 1px 3px; border-radius: 3px; font-size: 11px; font-family: "Beonux Sans Caption", "Beonux Sans"; box-shadow: inset 2px 0 0 0 var(--strip); background: var(--ground); padding-left: 5px; }
+label.event.whole { box-shadow: inset 0 0 0 1px var(--strip); font-weight: 600; }
 
 /* The hours of a week. Half an hour has room for a finger. */
 button.head {
@@ -50,11 +50,13 @@ button.head .number { min-width: 1.382em; min-height: 1.382em; padding: 2px; bor
 }
 .now { min-height: 2px; background: var(--bx-accent); }
 button.piece {
-  min-width: 21px; min-height: 34px; padding: 3px; margin: 1px; border: 1px solid var(--bx-edge); border-radius: 8px; box-shadow: none;
-  background: var(--bx-raised); color: var(--bx-text); font-weight: 400;
+  min-width: 21px; min-height: 34px; padding: 3px; margin: 1px; border: 1px solid var(--ground); border-left-color: var(--strip); border-radius: 8px;
+  box-shadow: inset 3px 0 0 0 var(--strip); background: var(--ground); color: var(--bx-text); font-weight: 400;
 }
-button.piece:hover { box-shadow: inset 0 0 0 1px var(--bx-edge); }
-button.piece:active { background: var(--bx-card); border-color: var(--bx-accent); box-shadow: inset 0 0 0 1px var(--bx-accent); }
+/* The button has the strip and the ground of its event. */
+button.piece .event { box-shadow: none; background: none; }
+button.piece:hover { border-color: var(--strip); }
+button.piece:active { border-color: var(--strip); box-shadow: inset 0 0 0 2px var(--strip); }
 
 .panel { min-width: 233px; }
 /* A day of the small month is a square of 46, and of 43 in a window as wide as a quarter of a small screen. */
@@ -63,11 +65,23 @@ button.piece:active { background: var(--bx-card); border-color: var(--bx-accent)
 .small button.day.chosen { border-color: transparent; box-shadow: none; }
 .chosen-day { font-size: 18px; min-height: 34px; }
 button.row {
-  min-height: 34px; padding: 5px 8px; border: none; border-radius: 8px; background: var(--bx-card); color: var(--bx-text);
-  font-weight: 400; box-shadow: inset 3px 0 0 0 var(--bx-accent); padding-left: 13px;
+  min-height: 34px; padding: 5px 8px; border: none; border-radius: 8px; background: var(--ground); color: var(--bx-text);
+  font-weight: 400; box-shadow: inset 5px 0 0 0 var(--strip); padding-left: 13px;
 }
-button.row:hover { background: var(--bx-raised); }
-button.row:active { background: var(--bx-raised); box-shadow: inset 0 0 0 2px var(--bx-accent); }
+button.row:hover { box-shadow: inset 5px 0 0 0 var(--strip), inset 0 0 0 1px var(--strip); }
+button.row:active { box-shadow: inset 0 0 0 2px var(--strip); }
+
+/* A colour with its name. The chosen one has a ring and a tick too. */
+.colours { margin: 0; } .colours flowboxchild { padding: 0; background: none; }
+button.colour {
+  min-width: 34px; min-height: 44px; padding: 3px; border: none; border-radius: 8px; box-shadow: none; background: none; color: var(--bx-text);
+  font-size: 11px; font-weight: 400;
+}
+button.colour .dot { padding: 5px; border-radius: 13px; background: var(--strip); color: transparent; }
+button.colour:hover { background: var(--bx-raised); }
+button.colour:active, button.colour:checked { background: none; box-shadow: inset 0 0 0 2px var(--bx-text); }
+button.colour:checked { font-weight: 600; } button.colour:checked .dot { color: var(--bx-ink); }
+button.colour:focus-visible { outline: 2px solid var(--bx-accent); outline-offset: -5px; }
 
 textview.notes {
   min-height: 55px; margin: 5px 0; padding: 8px 13px; border: 1px solid var(--bx-edge); border-radius: 8px;
@@ -110,7 +124,7 @@ button.small-day.chosen { background: var(--bx-accent); color: var(--bx-ink); }
 .offer scrolledwindow > undershoot.bottom { background-image: linear-gradient(to top, var(--bx-card), alpha(var(--bx-card), 0)); }
 .offer scrolledwindow > undershoot.top { background-image: linear-gradient(to bottom, var(--bx-card), alpha(var(--bx-card), 0)); }
 /* Dashes say that it is not there yet, or not any more. */
-button.piece.new, button.row.new { border: 2px dashed var(--bx-accent); background: var(--bx-card); box-shadow: none; }
+button.piece.new, button.row.new { border: 2px dashed var(--strip); background: var(--bx-card); box-shadow: none; }
 button.piece.old, button.row.old { border: 1px dashed var(--bx-edge); background: none; box-shadow: none; color: var(--bx-quiet); }
 .done label { text-decoration: line-through; }
 .weekdays button:checked { background-color: var(--bx-accent); box-shadow: none; color: var(--bx-ink); font-weight: 600; }

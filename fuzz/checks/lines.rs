@@ -95,6 +95,7 @@ fn some(now: Moment, bytes: &[u8]) -> Calendar {
         .map(one);
     Calendar {
         events: events.collect(),
+        ..Calendar::default()
     }
 }
 

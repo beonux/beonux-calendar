@@ -179,6 +179,7 @@ pub fn line(shown: &Shown<'_>, on: Day) -> gtk::Label {
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build();
     line.add_css_class("event");
+    crate::colour::paint(&line, shown.event.colour);
     set_class(&line, "whole", matches!(shown.when, When::Days(..)));
     line
 }

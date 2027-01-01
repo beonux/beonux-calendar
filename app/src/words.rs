@@ -206,6 +206,7 @@ mod tests {
     fn texts() -> Vec<String> {
         let code = [
             include_str!("ask.rs"),
+            include_str!("colour.rs"),
             include_str!("day.rs"),
             include_str!("edit.rs"),
             include_str!("hours.rs"),
@@ -244,6 +245,14 @@ mod tests {
         named.for_each(|name| line(name));
         let with_gaps = [
             "All day",
+            "Indigo",
+            "Blue",
+            "Teal",
+            "Green",
+            "Yellow",
+            "Orange",
+            "Red",
+            "Pink",
             "Until {}",
             "From {}",
             "{} by {}. Calendar will find a time.",

@@ -53,7 +53,7 @@ impl List {
         empty(&self.list);
         let all = calendar.between(day, day);
         for shown in &all {
-            let row = self.row(shown.event, &time(shown.when, day), shown.when.touches().0);
+            let row = self.row(shown.event, shown.label, &time(shown.when, day), shown.when.touches().0);
             marks.mark(&row, shown.event);
         }
         if all.is_empty() {
@@ -69,7 +69,7 @@ impl List {
         // What comes next stands first, and then what is over, newest first.
         all.sort_by_key(|(day, _)| (*day < today, (day.number() - today.number()).abs()));
         for (day, event) in all.iter().take(100) {
-            self.row(event, &long_date(*day, today), *day);
+            self.row(event, calendar.label(event.colour), &long_date(*day, today), *day);
         }
         if all.is_empty() {
             self.say(&say("No event has these words."));
@@ -86,7 +86,7 @@ impl List {
         self.list.append(&label);
     }
 
-    fn row(&self, event: &Event, about: &str, first: Day) -> gtk::Button {
+    fn row(&self, event: &Event, label: &str, about: &str, first: Day) -> gtk::Button {
         let line = |text: &str, class: &str| {
             let line = gtk::Label::builder()
                 .label(text)
@@ -98,10 +98,11 @@ impl List {
         let parts = gtk::Box::new(gtk::Orientation::Vertical, 2);
         parts.append(&line(&title(&event.title), "name"));
         parts.append(&line(about, "quiet"));
-        if !event.place.is_empty() {
-            parts.append(&line(&event.place, "quiet"));
-        }
+        let more = [event.place.as_str(), label].into_iter();
+        more.filter(|text| !text.is_empty())
+            .for_each(|text| parts.append(&line(text, "quiet")));
         let button = gtk::Button::builder().child(&parts).css_classes(["row"]).build();
+        crate::colour::paint(&button, event.colour);
         let (id, open) = (event.id.clone(), self.open.clone());
         crate::keys::mark(&button, "list", &id, first);
         button.connect_clicked(move |_| open(&id, first));

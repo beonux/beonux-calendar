@@ -26,7 +26,15 @@ fn task(title: &str, from: Moment, hours: i64, due: Option<Moment>) -> Event {
 }
 
 fn planned(events: Vec<Event>, new: &[Event]) -> Plan {
-    plan(&Calendar { events }, new, Hours::default(), at(0, 8))
+    plan(
+        &Calendar {
+            events,
+            ..Calendar::default()
+        },
+        new,
+        Hours::default(),
+        at(0, 8),
+    )
 }
 
 /// The task of a line that somebody types on Monday at 8.
@@ -93,7 +101,10 @@ fn a_gap_of_just_the_right_length_is_filled() {
 #[test]
 fn what_lies_on_a_task_is_named_and_the_file_stays() {
     let events = vec![task("Report", at(1, 9), 2, None), fixed("Visit of Jo", at(1, 9), 1)];
-    let all = Calendar { events };
+    let all = Calendar {
+        events,
+        ..Calendar::default()
+    };
     let text = write(&all, at(0, 8));
     let plan = plan(&all, &[], Hours::default(), at(0, 8));
     let [one] = plan.moves.as_slice() else {

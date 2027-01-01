@@ -333,6 +333,12 @@ fn a_file_that_ends_too_early_gives_what_it_has() {
     assert_eq!(event.events[0].other, ["BEGIN:VALARM"]);
     let mut bell = Event::new("a\u{7}", "b", When::days(day(2026, 1, 1), day(2026, 1, 1)));
     bell.other.clear();
-    let text = write(&Calendar { events: vec![bell] }, at(day(2026, 1, 1), 0, 0));
+    let text = write(
+        &Calendar {
+            events: vec![bell],
+            ..Calendar::default()
+        },
+        at(day(2026, 1, 1), 0, 0),
+    );
     assert!(text.contains("UID:a\r\n"), "a sign that nobody types is left out");
 }

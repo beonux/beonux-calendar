@@ -28,6 +28,7 @@ fn task(title: &str, from: Moment, minutes: i64, due: Option<Moment>) -> Event {
 fn calendar(events: &[Event]) -> Calendar {
     Calendar {
         events: events.to_vec(),
+        ..Calendar::default()
     }
 }
 

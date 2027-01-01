@@ -33,9 +33,7 @@ impl Window {
     pub(super) fn take(self: &Rc<Self>) {
         let Some(new) = self.offered.take() else { return };
         let day = new.events[0].when.touches().0;
-        let kept = self
-            .store
-            .change(|calendar| new.events.into_iter().for_each(|event| calendar.put(event)));
+        let kept = self.store.change(|calendar| calendar.take(new));
         self.after(kept, &say("Added."), day);
     }
 

@@ -146,6 +146,7 @@ mod tests {
         };
         let calendar = Calendar {
             events: vec![task("letter", 9), task("report", 13), task("call", 16)],
+            ..Calendar::default()
         };
         let names = |told, now| {
             let due = due(&calendar, told, now).into_iter();

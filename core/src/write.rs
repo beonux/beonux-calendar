@@ -3,6 +3,7 @@
 use std::fmt::Write;
 
 use crate::calendar::Calendar;
+use crate::colour::Colour;
 use crate::day::{Day, Moment};
 use crate::event::{Event, Task, Was, When};
 use crate::lines::{escaped, fold};
@@ -18,11 +19,24 @@ pub fn write(calendar: &Calendar, now: Moment) -> String {
     for line in ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Beonux//Calendar//EN"] {
         fold(line, &mut text);
     }
+    for colour in Colour::ALL {
+        name(colour, calendar.label(colour), &mut text);
+    }
     for event in &calendar.events {
         one(event, now, &mut text);
     }
     fold("END:VCALENDAR", &mut text);
     text
+}
+
+/// What the person calls a colour. Other calendars leave this line out.
+fn name(colour: Colour, label: &str, into: &mut String) {
+    if !label.is_empty() {
+        fold(
+            &format!("X-BEONUX-LABEL;COLOR={}:{}", colour.name(), escaped(label)),
+            into,
+        );
+    }
 }
 
 fn one(event: &Event, now: Moment, into: &mut String) {
@@ -46,6 +60,9 @@ fn one(event: &Event, now: Moment, into: &mut String) {
     ];
     for (name, text) in texts.iter().filter(|(_, text)| !text.is_empty()) {
         line(&format!("{name}:{}", escaped(text)));
+    }
+    if event.colour != Colour::default() {
+        line(&format!("COLOR:{}", event.colour.name()));
     }
     event.task.iter().for_each(|task| line(&todo(*task)));
     kept(event).for_each(line);
@@ -86,8 +103,13 @@ fn kept(event: &Event) -> impl Iterator<Item = &str> {
     event.other.iter().map(String::as_str).filter(move |line| {
         let name = line.split([':', ';']).next().unwrap_or_default();
         inside += usize::from(name.eq_ignore_ascii_case("BEGIN"));
-        // A rule that was only kept gives way to the one that the person chose since.
-        let is_kept = inside > 0 || name != "RRULE" || event.repeat.is_none();
+        // A rule or a colour that was only kept gives way to the one that the person chose since.
+        let is_over = match name.to_ascii_uppercase().as_str() {
+            "RRULE" => event.repeat.is_some(),
+            "COLOR" => event.colour != Colour::default(),
+            _ => false,
+        };
+        let is_kept = inside > 0 || !is_over;
         inside = inside.saturating_sub(usize::from(name.eq_ignore_ascii_case("END")));
         is_kept
     })

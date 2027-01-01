@@ -17,6 +17,9 @@ fn main() {
 #[path = "support/card.rs"]
 mod card;
 #[cfg(target_os = "linux")]
+#[path = "support/colours.rs"]
+mod colours;
+#[cfg(target_os = "linux")]
 #[path = "support/plans.rs"]
 mod plans;
 #[cfg(target_os = "linux")]
@@ -47,6 +50,7 @@ mod linux {
     use gtk::{gio, glib};
 
     use crate::card;
+    use crate::colours;
     use crate::plans;
     use crate::reach;
     use crate::rounds;
@@ -56,7 +60,7 @@ mod linux {
 
     type Try = fn(&Seen);
 
-    const TRIES: [(&str, Try); 29] = [
+    const TRIES: [(&str, Try); 31] = [
         ("a card tells what begins", card::card),
         ("a typed line is understood before it is kept", plans::line),
         ("a task gets a time after a yes", plans::task),
@@ -66,6 +70,8 @@ mod linux {
         ("nothing drifts in twelve rounds", rounds::drift),
         ("a refused plan leaves nothing behind", rounds::refused),
         ("a line that is closed takes nothing with it", rounds::hushed),
+        ("an event gets a colour and a label", colours::choose),
+        ("colours fit on a small screen", colours::fit),
         ("today is chosen at the start", start),
         ("every button has room for a finger", room_for_a_finger),
         ("half of a small screen shows everything", half),

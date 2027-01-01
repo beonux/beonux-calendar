@@ -7,6 +7,7 @@
 mod ask;
 mod calls;
 mod card;
+mod colour;
 mod day;
 mod edit;
 mod high;
@@ -45,6 +46,7 @@ pub fn app() -> gtk::Application {
     app.connect_startup(|app| {
         glib::set_application_name(&words::say("Calendar"));
         beonux_look::style::install(include_str!("style.css"));
+        colour::install();
         for (action, keys) in window::KEYS {
             app.set_accels_for_action(action, keys);
         }

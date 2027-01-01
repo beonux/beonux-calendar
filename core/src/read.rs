@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use crate::calendar::Calendar;
+use crate::colour::Colour;
 use crate::day::{Day, Moment};
 use crate::event::{Event, Task, Was, When};
 use crate::lines::{Fault, Line, lines, plain};
@@ -60,7 +61,19 @@ pub fn read(text: &str, clock: Clock<'_>) -> Result<Calendar, Fault> {
         });
     }
     leave_out(&mut calendar, &changed);
+    labels(&all, &mut calendar);
     Ok(calendar)
+}
+
+/// What the person calls each colour. These lines stand before all events.
+fn labels(all: &[Line], calendar: &mut Calendar) {
+    let head = all.iter().take_while(|line| !line.is("BEGIN", "VEVENT"));
+    for line in head.filter(|line| line.name == "X-BEONUX-LABEL") {
+        let colour = line.about("COLOR").and_then(Colour::named);
+        colour
+            .iter()
+            .for_each(|colour| calendar.call(*colour, &plain(&line.value)));
+    }
 }
 
 /// The lines of each event of a file.
@@ -143,7 +156,7 @@ impl<'a> Found<'a> {
 
     /// Whether this line is one that the calendar knows.
     fn take(&mut self, line: &Line) -> bool {
-        self.take_text(line) || self.take_time(line) || self.take_task(line)
+        self.take_text(line) || self.take_time(line) || self.take_task(line) || self.take_colour(line)
     }
 
     /// Whether a plan may move it. A state that is not known stays in the file as it is.
@@ -168,6 +181,13 @@ impl<'a> Found<'a> {
             },
         });
         true
+    }
+
+    /// A colour that this calendar does not have stays in the file as it is.
+    fn take_colour(&mut self, line: &Line) -> bool {
+        let colour = Colour::named(&line.value).filter(|_| line.name == "COLOR");
+        colour.iter().for_each(|colour| self.event.colour = *colour);
+        colour.is_some()
     }
 
     fn take_text(&mut self, line: &Line) -> bool {

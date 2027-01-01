@@ -43,6 +43,7 @@ fn full() -> Calendar {
     };
     Calendar {
         events: (0..10_000).map(one).collect(),
+        ..Calendar::default()
     }
 }
 

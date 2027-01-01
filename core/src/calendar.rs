@@ -1,5 +1,6 @@
 //! All events, and those of some days.
 
+use crate::colour::Colour;
 use crate::day::{Day, Moment};
 use crate::event::{Event, When};
 
@@ -8,6 +9,8 @@ use crate::event::{Event, When};
 pub struct Calendar {
     /// The events, in no order.
     pub events: Vec<Event>,
+    /// What the person calls each colour, in the order of [`Colour::ALL`]. One without a label is empty.
+    pub labels: [String; 8],
 }
 
 /// One time that an event happens.
@@ -15,6 +18,8 @@ pub struct Calendar {
 pub struct Shown<'a> {
     /// The event.
     pub event: &'a Event,
+    /// The label of its colour, or nothing.
+    pub label: &'a str,
     /// When it is this time.
     pub when: When,
 }
@@ -38,10 +43,11 @@ impl Calendar {
             .events
             .iter()
             .flat_map(|event| {
-                event
-                    .between(first, last)
-                    .into_iter()
-                    .map(move |when| Shown { event, when })
+                event.between(first, last).into_iter().map(move |when| Shown {
+                    event,
+                    label: self.label(event.colour),
+                    when,
+                })
             })
             .collect();
         all.sort_by(|one, other| one.order().cmp(&other.order()));
@@ -59,6 +65,25 @@ impl Calendar {
             When::Days(..) => None,
         });
         times.filter(|(from, ..)| after < *from && *from <= until).collect()
+    }
+
+    /// What the person calls this colour.
+    #[must_use]
+    pub fn label(&self, colour: Colour) -> &str {
+        &self.labels[colour as usize]
+    }
+
+    /// Give this colour a label. All of its events have it then. An empty one takes it away.
+    pub fn call(&mut self, colour: Colour, label: &str) {
+        label.trim().clone_into(&mut self.labels[colour as usize]);
+    }
+
+    /// Put in what another calendar has. Its labels count only for colours that have none here.
+    pub fn take(&mut self, other: Self) {
+        other.events.into_iter().for_each(|event| self.put(event));
+        let mine = self.labels.iter_mut().zip(other.labels);
+        mine.filter(|(mine, _)| mine.is_empty())
+            .for_each(|(mine, label)| *mine = label);
     }
 
     /// The event with this name.
@@ -93,14 +118,14 @@ impl Calendar {
         }
     }
 
-    /// Events whose title, place or notes have this text, in capitals or not.
+    /// Events whose title, place, notes or label have this text, in capitals or not.
     pub fn search<'a>(&'a self, text: &str) -> impl Iterator<Item = &'a Event> {
         let wanted = text.trim().to_lowercase();
         let has = move |text: &str| text.to_lowercase().contains(&wanted);
         self.events.iter().filter(move |event| {
-            [&event.title, &event.place, &event.notes]
+            [&event.title, &event.place, &event.notes, self.label(event.colour)]
                 .into_iter()
-                .any(|text| has(text))
+                .any(&has)
         })
     }
 }

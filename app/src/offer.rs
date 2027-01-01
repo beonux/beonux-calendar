@@ -277,6 +277,7 @@ mod tests {
         let said = |events: &[Event], new: &[Event]| {
             let calendar = Calendar {
                 events: events.to_vec(),
+                ..Calendar::default()
             };
             let told = Proposal {
                 calendar: &calendar,

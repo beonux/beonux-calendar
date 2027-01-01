@@ -4,13 +4,14 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use beonux_calendar_core::{Day, End, Event, Every, Moment, Repeat, Task, Was, When};
+use beonux_calendar_core::{Calendar, Day, End, Event, Every, Moment, Repeat, Task, Was, When};
 use beonux_look::button::wrap;
 use beonux_look::choice::Choice;
 use beonux_look::{field, row};
 use gtk::accessible::Property;
 use gtk::prelude::*;
 
+use crate::colour::ColourFields;
 use crate::task::TaskFields;
 use crate::when::{DayField, TimeField};
 use crate::words::say;
@@ -33,6 +34,7 @@ pub struct Editor {
     /// Everything.
     pub all: gtk::Box,
     title: gtk::Entry,
+    colour: Rc<ColourFields>,
     whole: gtk::Switch,
     from: (Rc<DayField>, Rc<TimeField>),
     to: (Rc<DayField>, Rc<TimeField>),
@@ -69,6 +71,7 @@ impl Editor {
                 .css_classes(["editor"])
                 .build(),
             title: entry(&say("What is it?")),
+            colour: ColourFields::new(),
             whole: gtk::Switch::new(),
             from: moment(&say("First day"), &say("Beginning")),
             to: moment(&say("Last day"), &say("End")),
@@ -99,6 +102,7 @@ impl Editor {
     fn build(&self) {
         let fields = gtk::Box::new(gtk::Orientation::Vertical, 0);
         fields.append(&self.title);
+        fields.append(&self.colour.all);
         fields.append(&switch(&say("All day"), &self.whole));
         for (name, (day, time)) in [(say("From"), &self.from), (say("Until"), &self.to)] {
             fields.append(
@@ -228,9 +232,10 @@ impl Editor {
     }
 
     /// Fields for a new event, one hour long.
-    pub fn begin(self: &Rc<Self>, at: Moment) {
+    pub fn begin(self: &Rc<Self>, calendar: &Calendar, at: Moment) {
         self.was.replace(None);
         self.fill(
+            calendar,
             &Event::new("", "", When::times(at, at.plus(60))),
             When::times(at, at.plus(60)),
         );
@@ -238,10 +243,10 @@ impl Editor {
     }
 
     /// Fields for the time of this event that begins on a day.
-    pub fn open(self: &Rc<Self>, event: &Event, at: Day) {
+    pub fn open(self: &Rc<Self>, calendar: &Calendar, event: &Event, at: Day) {
         let first = event.when.touches().0;
         self.was.replace(Some((event.clone(), at)));
-        self.fill(event, event.when.plus(at.number() - first.number()));
+        self.fill(calendar, event, event.when.plus(at.number() - first.number()));
         let name = if event.repeat.is_some() {
             say("Delete All")
         } else {
@@ -251,7 +256,8 @@ impl Editor {
         self.delete.set_visible(true);
     }
 
-    fn fill(self: &Rc<Self>, event: &Event, when: When) {
+    fn fill(self: &Rc<Self>, calendar: &Calendar, event: &Event, when: When) {
+        self.colour.set(&calendar.labels, event.colour);
         self.title.set_text(&event.title);
         self.place.set_text(&event.place);
         self.notes.buffer().set_text(&event.notes);
@@ -284,6 +290,12 @@ impl Editor {
         self.was.borrow().clone()
     }
 
+    /// Put this event in, and call its colour as the person does.
+    pub fn put(&self, calendar: &mut Calendar, event: Event) {
+        calendar.call(event.colour, &self.colour.get().1);
+        calendar.put(event);
+    }
+
     fn when(&self) -> When {
         let (from, to) = self.moments();
         if self.whole.is_active() {
@@ -300,6 +312,7 @@ impl Editor {
 
     fn read_texts(&self, event: &mut Event) {
         event.title = self.title.text().trim().to_owned();
+        event.colour = self.colour.get().0;
         event.place = self.place.text().trim().to_owned();
         let notes = self.notes.buffer();
         let notes = notes.text(&notes.start_iter(), &notes.end_iter(), false);

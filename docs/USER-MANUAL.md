@@ -23,7 +23,9 @@ Above the line you read what was understood. Return keeps it. In French you can 
 
 ## Let a plan find the time
 
-A plan takes the first free time in your planning hours. It says where the task fits, and **Why?** shows the reason and up to three other times. When something lies on the time of a task, the plan names it. When there is no free time, **Why?** shows how long the task takes, when it is due and your planning hours.
+A plan takes the first free time in your planning hours. It says where the task fits, and **Why?** shows the reason and up to three other times.
+
+When something lies on the time of a task, the plan names it. When there is no free time, **Why?** shows how long the task takes, when it is due and your planning hours.
 
 Press **Accept**, or **Not Now**. Nothing has changed until you accept.
 
@@ -57,6 +59,14 @@ Press the **+** beside the line, or Ctrl and N. You can also press a free half h
 - **Repeat** is for each day, week, second week or year. Each month goes by the date or by the weekday. It can have a last day.
 - **Flexible (may be moved)** makes it a task. Then it can have a due date, and **Mark as done** ends it.
 
+## Colours and labels
+
+Each event has one of eight colours. A new one is indigo. Choose another below the title.
+
+A colour can have a label, such as `Work`. Type it below the colours. Every event with this colour then has this label, also those from before. Empty the field to take the label away.
+
+A plan that moves a task keeps its colour.
+
 ## Change or delete one
 
 Press the event. For one that repeats you choose: all of them, or only this one.
@@ -65,13 +75,13 @@ Nothing asks whether you are sure. **Undo**, or Ctrl and Z, takes the last chang
 
 ## Search
 
-Ctrl and F looks in titles, places and notes. What comes next stands first.
+Ctrl and F looks in titles, places, notes and labels. What comes next stands first.
 
 ## Calendar files
 
 Open a file that ends in `.ics`, such as an invitation in an email. Calendar says how many events it has, and adds them only when you press Add Them.
 
-Ctrl and S saves a copy of all your events as such a file. Other calendars can read it.
+Ctrl and S saves a copy of all your events as such a file. Other calendars can read it, and some of them show its colours. They do not show your labels.
 
 ## Keys
 

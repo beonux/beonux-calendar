@@ -136,10 +136,11 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | :--- | :--- | :--- |
 | Views | A day with its hours and a small month beside it, a week, or a month | Works in the tests |
 | Events | Hours or whole days, a place and notes, written beside the page and without a dialog | Works in the tests |
+| Colours | Eight, in light and dark. A colour can have a label, which all of its events share | Works in the tests |
 | A typed line | `lunch with Ana tuesday 13`, in English or French, by rules and without an AI | Works in the tests |
 | Plans | The first free time for a task, with the reason. Nothing moves before you accept | Works in the tests |
 | Repeating | Each day, week, second week, month or year, with a last day. One of them can change alone | Works in the tests |
-| Search | In titles, places and notes | Works in the tests |
+| Search | In titles, places, notes and labels | Works in the tests |
 | Calendar files | Files with the ending `.ics` can be added, after you say yes, and saved | Works in the tests |
 | Hands | Mouse, touch and keyboard, each control at least 44 by 44 pixels, a day 43 wide in a window below 308 | Works in the tests |
 | Narrow windows | Everything below each other, from 377 pixels on | Works in the tests |

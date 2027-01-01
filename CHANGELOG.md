@@ -13,6 +13,8 @@
 - A line at the foot understands `lunch with Ana tuesday 13` or `2 hours for the report by Friday`, in English and French.
 - An event can be a task. A plan gives it the first free time in your planning hours, and another one when its time is taken, is too late,
   or is over before the task is done. Only tasks move, and the last plan can be undone.
+- An event can have one of eight colours, each with a value for light and one for dark. A colour can have a label, such as "Work", and every
+  event of that colour has it. The search finds labels. Both are kept in the calendar file.
 - A card comes when a task begins. systemd starts it, so no program waits.
 - A plan never puts one task over another that has a good time, and looks through other orders before it says that there is no time. When it did not try every order, **Why?** says so. A plan that is undone gives back the calendar from before.
 - A plan names the event that lies on the time of a task. Without a free time, **Why?** shows the length, the deadline and the planning hours.

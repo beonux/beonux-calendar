@@ -34,9 +34,9 @@ Figure 1. The way of an event. The window gives it to the rules, keeps the whole
 ## The data
 
 - **Day** ([day.rs](../core/src/day.rs)): the number of days since 1 January 1970. A **Moment** is a day and one of its 1,440 minutes, as the clock on the wall shows them.
-- **Event** ([event.rs](../core/src/event.rs)): a title, a place, notes, when it is, how it comes back, and the days that are left out. Lines of a file that the app does not know stay with their event. An event can be a **Task**.
+- **Event** ([event.rs](../core/src/event.rs)): a title, a place, notes, a colour, when it is, how it comes back, and the days that are left out. Lines of a file that the app does not know stay with their event. An event can be a **Task**.
 - **Repeat** ([repeat.rs](../core/src/repeat.rs)): a rhythm, its step, and its end.
-- **Calendar** ([calendar.rs](../core/src/calendar.rs)): all events, in memory while the window is open.
+- **Calendar** ([calendar.rs](../core/src/calendar.rs)): all events, in memory while the window is open, and the label of each colour. The file keeps a colour as `COLOR` (RFC 7986), which other calendars know, and a label as a line of our own, `X-BEONUX-LABEL`. A colour with a name that Calendar does not know stays in the file.
 - **Plan** ([plan.rs](../core/src/plan.rs)): what would move, where to and why. It changes nothing until it is accepted ([accept.rs](../core/src/accept.rs)). What is free and what is taken is in [free.rs](../core/src/free.rs).
 - **Wish** ([understand.rs](../core/src/understand.rs)): what a typed line says, by rules and without an AI.
 

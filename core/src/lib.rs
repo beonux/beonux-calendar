@@ -17,6 +17,7 @@
 
 mod accept;
 mod calendar;
+mod colour;
 mod day;
 mod event;
 mod free;
@@ -30,6 +31,7 @@ mod understand;
 mod write;
 
 pub use calendar::{Calendar, Shown};
+pub use colour::Colour;
 pub use day::{Date, Day, Moment};
 pub use event::{Event, Task, Was, When};
 pub use free::first_free;

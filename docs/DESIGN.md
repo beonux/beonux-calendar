@@ -31,6 +31,14 @@ One line at the foot takes what a person types, such as "2 hours for the report 
 
 The end of an event moves with its beginning, so its length stays. A time can be typed as people write it, or moved by a quarter of an hour.
 
+## Colours and labels
+
+An event has one of eight colours. A colour is a label: a person may give it a name, and all events of that colour share it. So there is no page to manage labels, and an event has one label and not several.
+
+- Each colour has one value for the light look and one for the dark. Words on its ground have a contrast of at least 7 to 1, and its strip at least 3 to 1. A test in [colour.rs](../app/src/colour.rs) measures both.
+- Nobody has to tell colours apart. Each stands beside its name when it is chosen, the chosen one has a tick, and the label stands on the event where it has room.
+- An event stays indigo until somebody chooses. A plan that moves a task keeps its colour.
+
 ## The plan
 
 A plan belongs to a moment. It is made anew when the calendar changes, and again at the moment in which a person says yes. So nobody accepts a plan that no longer fits.
@@ -51,4 +59,4 @@ When a task begins, a small window says so. It makes no sound: what must not be 
 - An alert for an event that is no task, and any sound.
 - The windows that a task needs. To bring them back, Calendar would have to ask the window manager, and apps of Beonux talk to the desktop only through portals.
 - Tasks in several parts, and time for the way between two places.
-- A view of a year, and colours for events.
+- A view of a year.

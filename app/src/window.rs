@@ -258,7 +258,7 @@ impl Window {
 
     fn write_new(self: &Rc<Self>, at: Moment) {
         self.choose(at.day);
-        self.editor.begin(at);
+        self.store.with(|calendar| self.editor.begin(calendar, at));
         self.turn_side("event");
     }
 
@@ -268,7 +268,7 @@ impl Window {
             calendar
                 .find(id)
                 .into_iter()
-                .for_each(|event| self.editor.open(event, at))
+                .for_each(|event| self.editor.open(calendar, event, at))
         });
         self.turn_side("event");
     }
@@ -288,7 +288,7 @@ impl Window {
         let day = whole.map_or(when.touches().0, |(_, at)| next(&event, at));
         let kept = self.store.change(|calendar| {
             alone.iter().for_each(|(event, at)| calendar.skip(&event.id, *at));
-            calendar.put(event);
+            self.editor.put(calendar, event);
         });
         self.after(kept, &say("Saved."), day);
         self.week.reveal(when);

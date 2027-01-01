@@ -1,5 +1,6 @@
 //! One event.
 
+use crate::colour::Colour;
 use crate::day::{Day, Moment};
 use crate::repeat::{Every, Repeat};
 
@@ -79,6 +80,8 @@ pub struct Event {
     pub place: String,
     /// What a person wrote about it.
     pub notes: String,
+    /// Its colour, and with it the label that it has.
+    pub colour: Colour,
     /// When it is for the first time.
     pub when: When,
     /// Whether and how it comes back.
@@ -100,6 +103,7 @@ impl Event {
             title: title.to_owned(),
             place: String::new(),
             notes: String::new(),
+            colour: Colour::default(),
             when,
             repeat: None,
             skipped: Vec::new(),
