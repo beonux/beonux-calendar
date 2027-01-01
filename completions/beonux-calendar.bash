@@ -3,6 +3,6 @@
 _beonux_calendar() {
     COMPREPLY=()
     local word=${COMP_WORDS[COMP_CWORD]}
-    mapfile -t COMPREPLY < <(compgen -W 'list -h --help --help-all --help-gapplication' -- "$word")
+    mapfile -t COMPREPLY < <(compgen -W 'list due plan -h --help --help-all --help-gapplication' -- "$word")
 }
 complete -o default -F _beonux_calendar beonux-calendar

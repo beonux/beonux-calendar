@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 local -a commands=(
     'list:Write the events of these days as JSON'
+    'due:Show a card for what begins now'
+    'plan:Ask systemd to start that card when the next thing begins'
 )
 _arguments \
     '-h[Show the options]' \

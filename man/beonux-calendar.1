@@ -1,6 +1,6 @@
 .\" SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
 .\" SPDX-License-Identifier: GPL-3.0-or-later
-.TH BEONUX-CALENDAR 1 2026-12-31 "beonux-calendar 0.0.1" "User Commands"
+.TH BEONUX-CALENDAR 1 2027-01-01 "beonux-calendar 0.0.1" "User Commands"
 .SH NAME
 beonux-calendar \- see your days and write down what is on them
 .SH SYNOPSIS
@@ -10,8 +10,12 @@ beonux-calendar \- see your days and write down what is on them
 .br
 .B beonux-calendar list
 .RI [ FIRST " [" LAST ]]
+.br
+.B beonux-calendar due
+.br
+.B beonux-calendar plan
 .SH DESCRIPTION
-Calendar opens a window with a month or a week, and the events of the chosen day.
+Calendar opens a window with a day, a week or a month, and makes a plan for tasks.
 It offers to add the events of a
 .IR FILE ,
 which is a calendar file with the ending .ics.
@@ -23,6 +27,16 @@ A day is written as 2026\-12\-30.
 Without
 .I LAST
 it is one day, and without both it is today.
+.TP
+.B due
+Show a card for each task, and each event with windows, that has begun since the last time.
+What is over is not told any more.
+.TP
+.B plan
+Ask systemd to start
+.B beonux-calendar due
+when the next one begins.
+The window does this after each change, and a service after each sign-in.
 .SH OPTIONS
 .TP
 .BR \-h ", " \-\-help
@@ -45,6 +59,12 @@ Only this person can read it.
 .TP
 .I ~/.local/share/beonux-calendar/calendar-damaged.ics
 The file from before, when it could not be read.
+.TP
+.I ~/.config/beonux-calendar/rules
+The planning hours.
+.TP
+.I ~/.local/state/beonux-calendar/told
+Until when the cards were shown.
 .PP
 .B XDG_DATA_HOME
 names another folder in the place of
@@ -53,8 +73,15 @@ names another folder in the place of
 .TP
 .BR LC_ALL ", " LC_MESSAGES ", " LANG
 The first one that is set chooses English or French, the first day of the week and how times are written.
+.TP
+.B NIRI_SOCKET
+The line to the window manager of Beonux.
+Without it no windows can be kept with an event.
 .SH EXIT STATUS
-0 after the last window was closed or the days were written, 1 when an option is not known.
+0 after the last window was closed or the days were written.
+1 when an option is not known, or when
+.B plan
+cannot read the file with the events.
 .SH EXAMPLES
 .nf
 beonux-calendar list

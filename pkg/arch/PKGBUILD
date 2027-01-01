@@ -8,7 +8,7 @@ pkgdesc='A calendar that stays on this computer'
 arch=('x86_64' 'aarch64')
 url='https://github.com/beonux/beonux-calendar'
 license=('GPL-3.0-or-later' 'MIT OR Apache-2.0')
-depends=('gcc-libs' 'glib2' 'glibc' 'gtk4>=1:4.16' 'tzdata')
+depends=('gcc-libs' 'glib2' 'glibc' 'gtk4>=1:4.16' 'systemd' 'tzdata')
 makedepends=('cargo' 'python')
 # Cargo strips the programs.
 options=('!debug' '!lto')
@@ -38,6 +38,7 @@ check() {
 package() {
     _enter
     make install DESTDIR="$pkgdir" PREFIX=/usr
+    systemctl --root="$pkgdir" --global enable beonux-calendar.service
     # Most crates ask that their licence goes along with the program.
     python3 -I scripts/crate_licences.py > "$pkgdir/usr/share/licenses/$pkgname/crates.txt"
 }

@@ -9,6 +9,8 @@ app:
 install: app
 	@install -Dm0755 target/release/beonux-calendar "$(DESTDIR)$(PREFIX)/bin/beonux-calendar"
 	@install -Dm0644 share/org.beonux.Calendar.desktop "$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop"
+	@install -Dm0644 -t "$(DESTDIR)$(PREFIX)/lib/systemd/user" share/beonux-calendar.service
+	@sed -i 's|^ExecStart=/usr/bin/|ExecStart=$(PREFIX)/bin/|' "$(DESTDIR)$(PREFIX)/lib/systemd/user/beonux-calendar.service"
 	@install -Dm0644 man/beonux-calendar.1 "$(DESTDIR)$(PREFIX)/share/man/man1/beonux-calendar.1"
 	@install -Dm0644 -t "$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar" LICENSES/GPL-3.0-or-later.txt LICENSES/MIT.txt LICENSES/Apache-2.0.txt
 	@install -Dm0644 completions/beonux-calendar.bash "$(DESTDIR)$(PREFIX)/share/bash-completion/completions/beonux-calendar"
@@ -18,6 +20,7 @@ install: app
 uninstall:
 	@rm -f "$(DESTDIR)$(PREFIX)/bin/beonux-calendar" \
 		"$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop" \
+		"$(DESTDIR)$(PREFIX)/lib/systemd/user/beonux-calendar.service" \
 		"$(DESTDIR)$(PREFIX)/share/man/man1/beonux-calendar.1" \
 		"$(DESTDIR)$(PREFIX)/share/bash-completion/completions/beonux-calendar" \
 		"$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/beonux-calendar.fish" \
@@ -81,7 +84,7 @@ coverage:
 
 # Random files and rhythms. Needs cargo-fuzz and nightly Rust. `make check` replays what was found.
 fuzz:
-	@for target in files repeats; do \
+	@for target in files repeats lines answers; do \
 		cargo +nightly fuzz run -a $$target -- -max_total_time=20 -max_len=1500 -timeout=5 || exit 1; \
 	done
 

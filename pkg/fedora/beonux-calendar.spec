@@ -43,9 +43,16 @@ make install PREFIX=%{_prefix} DESTDIR=%{buildroot}
 # Most crates ask that their licence goes along with the program.
 python3 -I scripts/crate_licences.py > %{buildroot}%{_datadir}/licenses/%{name}/crates.txt
 
+%post
+%systemd_user_post beonux-calendar.service
+
+%preun
+%systemd_user_preun beonux-calendar.service
+
 %files
 %license %{_datadir}/licenses/%{name}
 %{_bindir}/beonux-calendar
+%{_userunitdir}/beonux-calendar.service
 %{_datadir}/applications/org.beonux.Calendar.desktop
 %{_datadir}/bash-completion/completions/beonux-calendar
 %{_datadir}/fish/vendor_completions.d/beonux-calendar.fish
