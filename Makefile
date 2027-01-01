@@ -12,6 +12,7 @@ install: app
 	@install -Dm0644 -t "$(DESTDIR)$(PREFIX)/lib/systemd/user" share/beonux-calendar.service
 	@sed -i 's|^ExecStart=/usr/bin/|ExecStart=$(PREFIX)/bin/|' "$(DESTDIR)$(PREFIX)/lib/systemd/user/beonux-calendar.service"
 	@install -Dm0644 man/beonux-calendar.1 "$(DESTDIR)$(PREFIX)/share/man/man1/beonux-calendar.1"
+	@install -Dm0644 docs/USER-MANUAL.md "$(DESTDIR)$(PREFIX)/share/doc/beonux-calendar/USER-MANUAL.md"
 	@install -Dm0644 -t "$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar" LICENSES/GPL-3.0-or-later.txt LICENSES/MIT.txt LICENSES/Apache-2.0.txt
 	@install -Dm0644 completions/beonux-calendar.bash "$(DESTDIR)$(PREFIX)/share/bash-completion/completions/beonux-calendar"
 	@install -Dm0644 completions/beonux-calendar.fish "$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/beonux-calendar.fish"
@@ -22,6 +23,7 @@ uninstall:
 		"$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop" \
 		"$(DESTDIR)$(PREFIX)/lib/systemd/user/beonux-calendar.service" \
 		"$(DESTDIR)$(PREFIX)/share/man/man1/beonux-calendar.1" \
+		"$(DESTDIR)$(PREFIX)/share/doc/beonux-calendar/USER-MANUAL.md" \
 		"$(DESTDIR)$(PREFIX)/share/bash-completion/completions/beonux-calendar" \
 		"$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/beonux-calendar.fish" \
 		"$(DESTDIR)$(PREFIX)/share/zsh/site-functions/_beonux-calendar"
@@ -30,6 +32,7 @@ uninstall:
 		"$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar/Apache-2.0.txt"
 	@# A folder goes only when it is empty: what somebody else put there stays.
 	@rmdir "$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar" 2>/dev/null || true
+	@rmdir "$(DESTDIR)$(PREFIX)/share/doc/beonux-calendar" 2>/dev/null || true
 
 # What is installed, the manual page against the help of the program, and that nothing is left behind.
 verify-install:

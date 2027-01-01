@@ -212,7 +212,8 @@ An event at 9:00 stays at 9:00 when you travel. A file from another time zone is
 | Ctrl and S | Keep the event |
 | Escape | Leave the event or the search |
 | Ctrl and O | Add the events of a calendar file |
-| Ctrl and W | Close the window |
+| F1 | Open Calendar User Guide |
+| Ctrl and W, or Ctrl and Q | Close the window |
 
 A time can be typed as `9`, `930`, `9:30`, `21h15` or `9.30 pm`.
 

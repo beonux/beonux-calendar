@@ -10,6 +10,7 @@ WANTED = {
     "usr/lib/systemd/user/beonux-calendar.service",
     "usr/share/applications/org.beonux.Calendar.desktop",
     "usr/share/bash-completion/completions/beonux-calendar",
+    "usr/share/doc/beonux-calendar/USER-MANUAL.md",
     "usr/share/fish/vendor_completions.d/beonux-calendar.fish",
     "usr/share/licenses/beonux-calendar/Apache-2.0.txt",
     "usr/share/licenses/beonux-calendar/GPL-3.0-or-later.txt",

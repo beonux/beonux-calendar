@@ -15,6 +15,7 @@ use beonux_calendar_core::{Calendar, Day, Event, Moment};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
+use crate::app_menu::{self, AppInfo};
 use crate::ask::Ask;
 use crate::day::List;
 use crate::edit::Editor;
@@ -26,13 +27,13 @@ use crate::store::Store;
 use crate::week::{Add, Marks, Open, Week};
 use crate::words::{full_date, month, now, say};
 use crate::year::Year;
-use bar::{Bar, bar, date_popover};
+use bar::{Bar, about_words, bar, date_popover};
 use note::Note;
 use pages::{VIEWS, View, beside, body, framed, search, stack};
 use plan::{Question, Waiting};
 
 /// The keys of each action.
-pub const KEYS: [(&str, &[&str]); 15] = [
+pub const KEYS: [(&str, &[&str]); 17] = [
     ("win.line", &["<Control>l", "<Control>k"]),
     ("win.new", &["<Control>n"]),
     ("win.today", &["<Control>t"]),
@@ -47,7 +48,9 @@ pub const KEYS: [(&str, &[&str]); 15] = [
     ("win.open", &["<Control>o"]),
     ("win.save", &["<Control>s"]),
     ("win.cancel", &["Escape"]),
-    ("window.close", &["<Control>w", "<Control>q"]),
+    ("win.guide", &["F1"]),
+    ("window.close", &["<Control>w"]),
+    ("app.quit", &["<Control>q"]),
 ];
 
 /// Below this width the days take the space at the edges. A quarter of a screen of 1280 points is 304 wide.
@@ -59,7 +62,7 @@ const SIZE: (i32, i32) = (987, 610);
 type Does = fn(&Rc<Window>);
 
 /// What each action does.
-const DOES: [(&str, Does); 23] = [
+const DOES: [(&str, Does); 25] = [
     ("new", |this| this.write_new(at_a_good_hour(this.chosen.get()))),
     ("today", |this| this.choose(now().day)),
     ("back", |this| this.turn(-1)),
@@ -87,6 +90,19 @@ const DOES: [(&str, Does); 23] = [
     ("not-now", Window::not_now),
     ("plan-back", Window::plan_back),
     ("planning", Window::open_planning),
+    ("guide", |_| app_menu::open_guide("beonux-calendar")),
+    ("about", |this| {
+        let (title, summary, guide, about, quit, close) = about_words();
+        let info = AppInfo {
+            title: &title,
+            summary: &summary,
+            guide_label: &guide,
+            about_label: &about,
+            quit_label: &quit,
+            close_label: &close,
+        };
+        app_menu::show_about(&this.window, &info);
+    }),
 ];
 
 /// Everything in one window.

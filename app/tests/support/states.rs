@@ -10,13 +10,68 @@ use std::time::Duration;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
-use crate::seen::{Seen, kept, until};
+use crate::reach;
+use crate::seen::{Seen, all, kept, until};
 
-/// Run all three edge-state checks: fresh start, unreadable files, and power-cut leftover.
+/// Run all edge-state checks plus the universal `b` app menu check.
 pub fn check(app: &gtk::Application) {
+    app_menu_check(app);
     first_start();
     power_cut_leftover(app);
     unreadable_files(app);
+}
+
+fn app_menu_check(app: &gtk::Application) {
+    let _ = fs::remove_file(kept());
+    app.activate();
+    let seen = Seen(app.windows().remove(0));
+    until("the window has its size", || seen.0.width() > 0);
+    let bee = seen
+        .parts::<gtk::MenuButton>()
+        .into_iter()
+        .find(|btn| btn.has_css_class("bee"))
+        .expect("the b app menu button");
+    bee.popup();
+    let list = bee.popover().unwrap().child().unwrap();
+    until("the app menu opens", || !labels_in(&list).is_empty());
+    let names = labels_in(&list);
+    for expected in ["Calendar User Guide", "About Calendar", "Quit Calendar"] {
+        assert!(names.iter().any(|n| n == expected), "missing {expected} in {names:?}");
+    }
+    bee.popdown();
+    seen.act("about");
+    until("the about window opens", || toplevel("About Calendar").is_some());
+    let dialog = toplevel("About Calendar").unwrap();
+    until("the about window has its size", || dialog.width() > 0);
+    assert!(labels_in(dialog.upcast_ref()).iter().any(|t| t.contains("Prodigy")));
+    reach::assert_that_each_control_is_reached(&dialog);
+    close_button(&dialog).emit_clicked();
+    until("the about window closes", || toplevel("About Calendar").is_none());
+    seen.0.close();
+    until("the window is closed", || app.windows().is_empty());
+}
+
+fn labels_in(root: &gtk::Widget) -> Vec<String> {
+    all(root)
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+        .map(|l| l.label().into())
+        .collect()
+}
+
+fn toplevel(title: &str) -> Option<gtk::Window> {
+    gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Window>().ok())
+        .find(|w| w.title().is_some_and(|t| t == title) && w.is_visible())
+}
+
+fn close_button(dialog: &gtk::Window) -> gtk::Button {
+    all(dialog.upcast_ref())
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Button>().ok())
+        .find(|b| b.label().is_some_and(|l| l == "Close"))
+        .unwrap()
 }
 
 fn fresh_home(name: &str) -> PathBuf {

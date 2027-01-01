@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod app_menu;
 mod ask;
 mod calls;
 mod card;
@@ -45,6 +46,12 @@ pub fn app() -> gtk::Application {
            beonux-calendar due                   Show a card for what begins now\n  \
            beonux-calendar plan                  Ask systemd to start that card when the next thing begins",
     ));
+    let quit = gio::SimpleAction::new("quit", None);
+    let weak = app.downgrade();
+    quit.connect_activate(move |_, _| {
+        weak.upgrade().iter().for_each(|app| app.quit());
+    });
+    app.add_action(&quit);
     app.connect_startup(|app| {
         glib::set_application_name(&words::say("Calendar"));
         beonux_look::style::install(include_str!("style.css"));
