@@ -55,12 +55,12 @@ mod linux {
     use crate::reach;
     use crate::rounds;
     use crate::seen::{Seen, all, kept, until};
-    use crate::views::{keys, open_day, saved, squares, stays, week};
+    use crate::views::{keys, open_day, saved, squares, stays, touch_swipe, week};
     use crate::widths::{half, look, narrow};
 
     type Try = fn(&Seen);
 
-    const TRIES: [(&str, Try); 31] = [
+    const TRIES: [(&str, Try); 33] = [
         ("a card tells what begins", card::card),
         ("a typed line is understood before it is kept", plans::line),
         ("a task gets a time after a yes", plans::task),
@@ -72,6 +72,8 @@ mod linux {
         ("a line that is closed takes nothing with it", rounds::hushed),
         ("an event gets a colour and a label", colours::choose),
         ("colours fit on a small screen", colours::fit),
+        ("pages and plans show colours in light and dark", colours::pages),
+        ("a finger swipe over hours or year does not open an event", touch_swipe),
         ("today is chosen at the start", start),
         ("every button has room for a finger", room_for_a_finger),
         ("half of a small screen shows everything", half),
@@ -164,90 +166,92 @@ mod linux {
 
     fn start(seen: &Seen) {
         let now = glib::DateTime::now_local().unwrap();
-        assert_eq!(seen.of_class::<gtk::Button>("day").len(), 42);
-        let today = &seen.of_class::<gtk::Button>("today")[0];
-        assert!(today.has_css_class("chosen"));
-        assert_eq!(seen.text("title"), now.format("%B %Y").unwrap());
-        assert!(
-            seen.text("chosen-day")
-                .ends_with(now.format("%-d %B").unwrap().as_str())
-        );
+        let wanted = now.format("%-d %B %Y").unwrap();
+        assert_eq!(seen.text("title"), wanted.as_str());
+        assert_eq!(seen.of_class::<gtk::ToggleButton>("segment").len(), 4);
         seen.assert_that_headings_are_told();
-        assert!(seen.texts("quiet").contains(&"Nothing on this day.".to_owned()));
-        // The keys go through the pages, and a shorter month has its last day.
-        let (day, title) = (seen.text("chosen-day"), seen.text("title"));
+        // Date popover opens the 42-day mini-month on demand.
+        let anchor = seen.of_class::<gtk::MenuButton>("date-anchor").remove(0);
+        anchor.popup();
+        let pop = anchor.popover().unwrap().child().unwrap();
+        until("the date popover has 42 days", || {
+            all(&pop)
+                .into_iter()
+                .filter_map(|p| p.downcast::<gtk::Button>().ok())
+                .filter(|b| b.has_css_class("day"))
+                .count()
+                == 42
+        });
+        anchor.popdown();
+        let title = seen.text("title");
         seen.act("on");
+        assert_ne!(seen.text("title"), title);
         seen.act("back");
-        assert_eq!(seen.text("chosen-day"), day, "one day on, and back");
         assert_eq!(seen.text("title"), title);
+        seen.act("year");
+        assert_eq!(seen.of_class::<gtk::Button>("year-month-head").len(), 12);
+        seen.act("on");
+        assert!(seen.text("title").ends_with(&(now.year() + 1).to_string()));
+        seen.act("today");
         seen.act("month");
         (0..12).for_each(|_| seen.act("on"));
-        assert_eq!(
-            seen.text("title"),
-            format!("{} {}", now.format("%B").unwrap(), now.year() + 1)
-        );
-        seen.act("back");
-        assert_ne!(seen.text("title"), now.format("%B %Y").unwrap());
+        assert!(seen.text("title").ends_with(&(now.year() + 1).to_string()));
         seen.act("today");
-        assert_eq!(seen.text("title"), now.format("%B %Y").unwrap());
+        assert_eq!(seen.text("title"), wanted.as_str());
         assert!(!kept().exists(), "looking writes nothing");
     }
 
     fn room_for_a_finger(seen: &Seen) {
-        for page in ["day", "month", "week"] {
+        for page in ["day", "week", "month", "year"] {
             seen.view(page);
             look(seen, page);
         }
         seen.view("new");
         look(seen, "editor");
-        assert!(
-            seen.0.width() <= 987 && seen.0.height() <= 610,
-            "{} x {}",
-            seen.0.width(),
-            seen.0.height()
-        );
+        assert!(seen.0.width() <= 987 && seen.0.height() <= 610);
     }
 
     fn life(seen: &Seen) {
         seen.add("Dentist", 0);
         assert_eq!(seen.note(), "Saved.");
-        assert_eq!(seen.rows(), ["Dentist | 09:00 – 10:00"]);
+        assert!(seen.piece("Dentist").tooltip_text().unwrap().contains("09:00 – 10:00"));
         assert_eq!(seen.in_month(), ["09:00 Dentist"]);
-        let text = fs::read_to_string(kept()).unwrap();
-        assert!(text.contains("SUMMARY:Dentist"), "{text}");
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        assert!(fs::read_to_string(kept()).unwrap().contains("SUMMARY:Dentist"));
+        seen.open_event("Dentist");
         assert_eq!(seen.entry("Beginning").text(), "09:00");
         seen.write("End", "11.30");
         seen.entry("Place").set_text("High Street 1");
         seen.press("Done");
-        assert_eq!(seen.rows(), ["Dentist | 09:00 – 11:30 | High Street 1"]);
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        assert!(seen.piece("Dentist").tooltip_text().unwrap().contains("09:00 – 11:30"));
+        assert!(fs::read_to_string(kept()).unwrap().contains("LOCATION:High Street 1"));
+        seen.open_event("Dentist");
         seen.press("Delete Event");
-        assert_eq!((seen.rows().len(), seen.note().as_str()), (0, "Deleted."));
-        assert!(seen.in_month().is_empty());
-        // Nothing is kept of an event that nobody finished.
+        assert_eq!(seen.note(), "Deleted.");
+        assert!(seen.of_class::<gtk::Button>("piece").is_empty() && seen.in_month().is_empty());
         seen.act("new");
         seen.entry("What is it?").set_text("Never mind");
         seen.act("cancel");
-        assert!(seen.rows().is_empty());
+        assert!(seen.of_class::<gtk::Button>("piece").is_empty());
     }
 
     fn undo(seen: &Seen) {
         seen.add("Dentist", 0);
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Dentist");
         seen.press("Delete Event");
         seen.press("Undo");
-        assert_eq!((seen.rows().len(), seen.note().as_str()), (1, "Taken back."));
+        assert_eq!(seen.note(), "Taken back.");
+        assert_eq!(seen.of_class::<gtk::Button>("piece").len(), 1);
         assert!(fs::read_to_string(kept()).unwrap().contains("Dentist"));
-        // An event without words is still one that a person can press.
         seen.add("", 0);
-        assert!(seen.rows().iter().any(|row| row.starts_with("Event without a title")));
+        assert!(seen.piece("Event without a title").is_visible());
     }
 
     fn hours(seen: &Seen) {
         seen.act("new");
         seen.write("Beginning", "9");
         assert_eq!(seen.entry("End").text(), "10:00");
+        seen.press("2 h");
+        assert_eq!(seen.entry("End").text(), "11:00", "quick duration chip");
         seen.write("End", "1030");
         seen.write("Beginning", "13:10");
         assert_eq!(seen.entry("End").text(), "14:40", "it stays as long as it was");
@@ -282,7 +286,7 @@ mod linux {
         );
         seen.entry("What is it?").set_text("Trip");
         seen.press("Done");
-        assert!(seen.rows()[0].starts_with("Trip | All day"));
+        assert!(seen.piece("Trip").tooltip_text().unwrap().contains("All day"));
     }
 
     fn one(seen: &Seen) {
@@ -290,48 +294,42 @@ mod linux {
         seen.add("Class", 2);
         let all_of_them = seen.days_with("Class");
         assert!(all_of_them > 1);
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Class");
         // The key asks, as both buttons are possible.
         seen.entry("What is it?").emit_activate();
         assert!(seen.note().starts_with("Choose whether"));
         seen.write("Beginning", "15");
         seen.press("Change Only This One");
-        assert_eq!(seen.rows(), ["Class | 15:00 – 16:00"]);
+        assert!(seen.piece("Class").tooltip_text().unwrap().contains("15:00 – 16:00"));
         assert_eq!(seen.days_with("Class"), all_of_them);
         assert_eq!(
             seen.in_month().iter().filter(|text| text.starts_with("15:00")).count(),
             1
         );
         // The one that changed is an event of its own now.
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Class");
         seen.press("Delete Event");
         assert_eq!(seen.days_with("Class"), all_of_them - 1);
-        assert!(seen.rows().is_empty());
+        assert!(seen.of_class::<gtk::Button>("piece").is_empty());
     }
 
     fn many(seen: &Seen) {
         seen.act("on");
-        // In the middle of a month, so that the next day is on the same page. On a 31st it is not.
+        seen.act("month");
         seen.of_class::<gtk::Button>("day")[10].emit_clicked();
         seen.add("Run", 1);
         let all_of_them = seen.days_with("Run");
         assert!(all_of_them > 7);
-        let next = seen
-            .of_class::<gtk::Button>("day")
-            .iter()
-            .position(|day| day.has_css_class("chosen"))
-            .unwrap()
-            + 1;
-        seen.of_class::<gtk::Button>("day")[next].emit_clicked();
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.act("on");
+        seen.open_event("Run");
         seen.press("Delete Only This One");
         assert_eq!(seen.days_with("Run"), all_of_them - 1);
         seen.act("undo");
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Run");
         seen.entry("What is it?").set_text("Swim");
         seen.press("Change All");
         assert_eq!((seen.days_with("Run"), seen.days_with("Swim")), (0, all_of_them));
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Swim");
         seen.press("Delete All");
         assert_eq!(seen.days_with("Swim"), 0);
     }
@@ -339,7 +337,7 @@ mod linux {
     fn rhythm(seen: &Seen) {
         seen.act("on");
         seen.add("Pills", 1);
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Pills");
         assert_eq!(seen.repeats(None), (1, 7), "no line for a rhythm of its own");
         seen.parts::<gtk::Switch>()[1].set_active(true);
         let last = seen.day("Last time on");
@@ -351,7 +349,7 @@ mod linux {
         let before = seen.days_with("Pills");
         fs::write(kept(), text.replace("FREQ=DAILY", "FREQ=DAILY;INTERVAL=5")).unwrap();
         until("the change is seen", || seen.days_with("Pills") < before);
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Pills");
         assert_eq!(seen.repeats(None), (7, 8));
         seen.press("Change All");
         assert!(fs::read_to_string(kept()).unwrap().contains("INTERVAL=5"));
@@ -359,33 +357,38 @@ mod linux {
 
     fn dates(seen: &Seen) {
         seen.act("new");
-        let first = seen.day("First day");
-        let shown = first.label().unwrap();
+        let (first, shown) = (seen.day("First day"), seen.day("First day").label().unwrap());
         first.popup();
         let buttons = || {
-            let parts = all(first.popover().unwrap().upcast_ref()).into_iter();
-            let buttons = parts.filter_map(|part| part.downcast::<gtk::Button>().ok());
-            buttons.collect::<Vec<_>>()
+            all(first.popover().unwrap().upcast_ref())
+                .into_iter()
+                .filter_map(|p| p.downcast::<gtk::Button>().ok())
+                .collect::<Vec<_>>()
         };
         let days = || {
-            let mut days = buttons();
             seen.assert_that_headings_are_told();
-            days.retain(|part| part.has_css_class("small-day"));
-            days
+            buttons()
+                .into_iter()
+                .filter(|p| p.has_css_class("small-day"))
+                .collect::<Vec<_>>()
         };
         until("the month is open", || days().len() == 42 && days()[0].width() > 0);
         for day in days() {
             let place = day.compute_bounds(&day.parent().unwrap()).unwrap();
             assert!(place.width() >= 44.0 && place.height() >= 44.0, "{place:?}");
         }
-        let is_on = |button: &gtk::Button| button.tooltip_text().is_some_and(|name| name == "Next month");
-        buttons().into_iter().find(is_on).unwrap().emit_clicked();
+        buttons()
+            .into_iter()
+            .find(|b| b.tooltip_text().is_some_and(|n| n == "Next month"))
+            .unwrap()
+            .emit_clicked();
         days()[10].emit_clicked();
         assert_ne!(first.label().unwrap(), shown);
+        seen.more();
         assert_eq!(first.label(), seen.day("Last day").label(), "the end goes with it");
         seen.entry("What is it?").set_text("Later");
         seen.press("Done");
-        assert!(seen.rows()[0].starts_with("Later"), "the page goes to the new event");
+        assert!(seen.piece("Later").is_visible(), "the page goes to the new event");
     }
 
     fn search(seen: &Seen) {
@@ -437,9 +440,9 @@ mod linux {
         new.press("Add Them");
         assert_eq!(
             (new.note().as_str(), new.text("title").as_str()),
-            ("Added.", "March 2027")
+            ("Added.", "1 March 2027")
         );
-        assert_eq!(new.rows(), ["Match | All day"]);
+        assert!(new.piece("Match").is_visible());
         fs::write(&sent, "no calendar").unwrap();
         app.open(&[gio::File::for_path(&sent)], "");
         until("it says so", || {
@@ -461,7 +464,9 @@ mod linux {
         fs::write(&new, text.replace("Dentist", "Doctor")).unwrap();
         fs::rename(new, kept()).unwrap();
         until("the window has the new title", || {
-            seen.rows().iter().any(|row| row.starts_with("Doctor"))
+            seen.of_class::<gtk::Button>("piece")
+                .iter()
+                .any(|piece| piece.tooltip_text().is_some_and(|text| text.starts_with("Doctor")))
         });
     }
 
@@ -475,7 +480,7 @@ mod linux {
             "no calendar at all"
         );
         seen.add("Dentist", 0);
-        assert_eq!(seen.rows().len(), 1);
+        assert_eq!(seen.of_class::<gtk::Button>("piece").len(), 1);
         seen.0.close();
         until("the window is closed", || app.windows().is_empty());
     }

@@ -103,12 +103,8 @@ fn kept(event: &Event) -> impl Iterator<Item = &str> {
     event.other.iter().map(String::as_str).filter(move |line| {
         let name = line.split([':', ';']).next().unwrap_or_default();
         inside += usize::from(name.eq_ignore_ascii_case("BEGIN"));
-        // A rule or a colour that was only kept gives way to the one that the person chose since.
-        let is_over = match name.to_ascii_uppercase().as_str() {
-            "RRULE" => event.repeat.is_some(),
-            "COLOR" => event.colour != Colour::default(),
-            _ => false,
-        };
+        // A rule that was only kept gives way to the one that the person chose since.
+        let is_over = name.eq_ignore_ascii_case("RRULE") && event.repeat.is_some();
         let is_kept = inside > 0 || !is_over;
         inside = inside.saturating_sub(usize::from(name.eq_ignore_ascii_case("END")));
         is_kept

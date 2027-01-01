@@ -6,11 +6,13 @@ Calendar shows what is on your days, and finds the time for what you have to do.
 
 ## Look around
 
-Calendar opens with today: its hours at the left, and a small month at the right. A line under a number says that something is on that day. Press a day to see it. In a narrow window the day stands below the month, as a list.
+Calendar opens with today as a full-bleed day grid. The top bar shows the full chosen date beside the `b` logo. Press the date to open a mini-month and jump to any day. Press **+** beside the date to create an event.
 
-Ctrl and 1 shows a day, Ctrl and 2 a week, and Ctrl and 3 a month. The week and the month have the whole window. Press a day in them to open it. Page Up and Page Down go back and forward, and Ctrl and T comes back to today.
+Switch between **Day**, **Week**, **Month** and **Year** from the top bar. You can also press Ctrl and 1, 2, 3 or 4. When not typing, press D, W, M or Y.
 
-A day begins at seven in the morning. Today shows the hour it is now. Scroll up for the hours before.
+In Year view, press a month to open it. Press any day in Week, Month or Year view to open that day. Page Up and Page Down move back and forward. Ctrl and T (or T) returns to today.
+
+A day begins at seven in the morning. Today shows the hour it is now. Scroll up for earlier hours.
 
 ## Type what you want to do
 
@@ -25,7 +27,7 @@ Above the line you read what was understood. Return keeps it. In French you can 
 
 A plan takes the first free time in your planning hours. It says where the task fits, and **Why?** shows the reason and up to three other times.
 
-When something lies on the time of a task, the plan names it. When there is no free time, **Why?** shows how long the task takes, when it is due and your planning hours.
+When something lies on the time of a task, the plan names it. Without free time, **Why?** shows its length, deadline and planning hours.
 
 Press **Accept**, or **Not Now**. Nothing has changed until you accept.
 
@@ -51,19 +53,20 @@ After a sleep, and after you sign in, the card comes for what still goes on.
 
 ## Write an event
 
-Press the **+** beside the line, or Ctrl and N. You can also press a free half hour in a day or a week. In the small month, press a day twice. Write what it is, and press Done.
+Press **+** beside the date, or Ctrl and N (or N). Click or tap a free half hour in a day or week. With a mouse, drag across hours to pick a length. Write a title, such as `Lunch tomorrow 13:00`, and press Done or Return.
 
-- **A time** can be typed: `9`, `930`, `9:30`, `21h15` or `9.30 pm`. The two buttons beside it move it by a quarter of an hour.
+- **Event | Task** switches between a fixed event and a flexible task.
+- **Colour dot** beside the title opens the eight colours and their shared label.
+- **A time** can be typed: `9`, `930`, `9:30`, `21h15` or `9.30 pm`. The buttons step by fifteen minutes, and the chips (`30 min`, `1 h`, `2 h`) set the length.
 - **The end** moves with the beginning, so the event stays as long as it was.
 - **All day** is for whole days, such as a trip.
-- **Repeat** is for each day, week, second week or year. Each month goes by the date or by the weekday. It can have a last day.
-- **Flexible (may be moved)** makes it a task. Then it can have a due date, and **Mark as done** ends it.
+- **More options** opens **Repeat** (daily, weekly, monthly or yearly, with an optional end date) and **Notes**.
 
 ## Colours and labels
 
-Each event has one of eight colours. A new one is indigo. Choose another below the title.
+Each event has one of eight colours. A new one is indigo. Press the colour dot beside the title to choose another.
 
-A colour can have a label, such as `Work`. Type it below the colours. Every event with this colour then has this label, also those from before. Empty the field to take the label away.
+A colour can have a label, such as `Work`. Type it inside the colour popover. Every event with this colour then has this label, also those from before. Empty the field to take the label away.
 
 A plan that moves a task keeps its colour.
 
@@ -91,7 +94,7 @@ Ctrl and S saves a copy of all your events as such a file. Other calendars can r
 | Ctrl+N | New event |
 | Ctrl+T | Today |
 | Page Up, Page Down | Back, forward |
-| Ctrl+1, Ctrl+2, Ctrl+3 | Day, week, month |
+| Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4 | Day, week, month, year (or D, W, M, Y) |
 | Ctrl+F | Search |
 | Ctrl+Z | Take the last change back |
 | Ctrl+O | Open a calendar file |

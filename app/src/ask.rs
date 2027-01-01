@@ -5,7 +5,6 @@
 use std::rc::Rc;
 
 use beonux_calendar_core::{Day, Moment, When, Wish, understand};
-use beonux_look::button::round;
 use beonux_look::field;
 use gtk::prelude::*;
 
@@ -22,7 +21,7 @@ pub struct Ask {
 }
 
 impl Ask {
-    /// An empty line.
+    /// An empty, whisper-quiet centered command pill.
     pub fn new() -> Rc<Self> {
         let entry = field::field(
             &say("Example: 2 hours for the report by Friday"),
@@ -42,11 +41,11 @@ impl Ask {
             .valign(gtk::Align::Center)
             .visible(false)
             .build();
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        // Whoever would rather fill in fields has them here.
-        let fields = round("list-add-symbolic", &say("New Event"));
-        fields.set_action_name(Some("win.new"));
-        row.append(&fields);
+        let row = gtk::Box::builder()
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(8)
+            .css_classes(["ask-pill"])
+            .build();
         row.append(&entry);
         row.append(&add);
         let all = gtk::Box::builder()

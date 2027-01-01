@@ -10,6 +10,7 @@ mod card;
 mod colour;
 mod day;
 mod edit;
+mod edit_parts;
 mod high;
 mod hours;
 mod keys;
@@ -23,6 +24,7 @@ mod week;
 mod when;
 mod window;
 mod words;
+mod year;
 
 use gtk::prelude::*;
 use gtk::{gio, glib};

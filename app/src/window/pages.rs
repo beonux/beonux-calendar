@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Which page is shown, and what stands beside it: a day with the small month, a week, or a month. The last two have
-//! the whole width, until an event is written or a search is open.
+//! Which page is shown: a full-bleed day, a week, a month, or a year. The side panel appears only when editing,
+//! searching, or setting planning hours.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -17,34 +17,57 @@ const PRESS: Duration = Duration::from_millis(400);
 /// What the window shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum View {
-    /// The hours of one day.
+    /// The hours of one day, full bleed.
     Day,
     /// Seven days, or three in a narrow window.
     Week,
     /// Six weeks.
     Month,
+    /// Twelve months of the year.
+    Year,
+}
+
+impl View {
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Day => "Day",
+            Self::Week => "Week",
+            Self::Month => "Month",
+            Self::Year => "Year",
+        }
+    }
 }
 
 /// Each page, and its action.
-pub(super) const VIEWS: [(&str, View); 3] = [("day", View::Day), ("week", View::Week), ("month", View::Month)];
+pub(super) const VIEWS: [(&str, View); 4] = [
+    ("day", View::Day),
+    ("week", View::Week),
+    ("month", View::Month),
+    ("year", View::Year),
+];
 
 impl Window {
     /// Show this page.
     pub(super) fn view(self: &Rc<Self>, view: View) {
         self.view.set(view);
+        self.bar.set_view_name(view.name());
         for (name, other) in VIEWS {
             self.window.change_action_state(name, &(other == view).to_variant());
         }
-        // A day and a week are the same page with another number of days.
-        let page = if view == View::Month { "month" } else { "week" };
+        let page = match view {
+            View::Day | View::Week => "week",
+            View::Month => "month",
+            View::Year => "year",
+        };
         self.page.set_visible_child_name(page);
         self.arrange();
         self.show();
     }
 
-    /// A day of the week or of the large month is pressed: show it alone.
+    /// A day of the week, month or year is pressed: show it alone.
     pub(super) fn open_day(self: &Rc<Self>, day: Day) {
         self.chosen.set(day);
+        self.bar.popdown_date();
         self.side.set_visible_child_name("day");
         self.view(View::Day);
         // The second press of two would go to whatever is there now.
@@ -55,27 +78,29 @@ impl Window {
         });
     }
 
+    /// A month of the year is pressed: open Month view on it.
+    pub(super) fn open_month(self: &Rc<Self>, day: Day) {
+        self.chosen.set(day);
+        self.side.set_visible_child_name("day");
+        self.view(View::Month);
+    }
+
     /// Go so many pages on.
     pub(super) fn turn(self: &Rc<Self>, pages: i64) {
         let chosen = self.chosen.get();
-        let day = if self.view.get() == View::Month {
-            // A shorter month has its last day instead.
-            let first = chosen.month_start().plus_months(pages).unwrap_or(chosen);
-            let after = first.plus_months(1).unwrap_or(first.plus(31));
-            first.plus(i64::from(chosen.date().day) - 1).min(after.plus(-1))
-        } else {
-            chosen.plus(pages * self.week.days())
+        let day = match self.view.get() {
+            View::Month => shift_months(chosen, pages),
+            View::Year => shift_months(chosen, pages * 12),
+            View::Day | View::Week => chosen.plus(pages * self.week.days()),
         };
         self.choose(day);
     }
 
-    /// Something else stands beside the page, or nothing. What fits is measured anew.
+    /// Something stands beside the page only while editing, searching, or setting planning hours.
     pub(super) fn arrange(self: &Rc<Self>) {
-        let (writes, searches) = (self.has_fields(), self.search.is_visible());
+        let (writes, searches) = (self.has_fields(), self.search.get_visible());
         let is_day = self.view.get() == View::Day;
-        self.beside.set_visible(is_day || writes || searches);
-        // The fields need the height.
-        self.small.all.set_visible(is_day && !searches && !writes);
+        self.beside.set_visible(writes || searches);
         self.week.take(if is_day { 1 } else { 7 });
         self.least.set(None);
         if self.window.width() > 0 {
@@ -88,28 +113,26 @@ impl Window {
         self.side.visible_child_name().is_some_and(|name| name != "day")
     }
 
-    /// The least width in which all stands beside each other. It counts while it does, and is kept after that.
+    /// The least width in which the page and the inspector stand beside each other.
     fn least(&self) -> i32 {
         if self.least.get().is_none() {
             self.lay(gtk::Orientation::Horizontal);
         }
         if self.both.orientation() == gtk::Orientation::Horizontal {
             let room = self.both.measure(gtk::Orientation::Horizontal, -1).0;
-            self.least.set(Some(room));
+            self.least.set(Some(room.max(600)));
         }
-        self.least.get().unwrap_or_default()
+        self.least.get().unwrap_or(600)
     }
 
     /// Put the parts beside or below each other.
     fn lay(&self, side: gtk::Orientation) {
         let is_narrow = side == gtk::Orientation::Vertical;
-        let is_day = self.view.get() == View::Day;
+        let showing_side = self.has_fields() || self.search.get_visible();
         self.both.set_orientation(side);
-        // In a narrow window the small month with its list is the day, and an event that is written has all the room.
-        self.page.set_visible(!is_narrow || !(is_day || self.has_fields()));
-        self.list
-            .head
-            .set_visible(is_narrow || !is_day || self.search.is_visible());
+        // In a narrow window an open inspector or search takes the full window.
+        self.page.set_visible(!is_narrow || !showing_side);
+        self.list.head.set_visible(self.search.get_visible());
     }
 
     /// The window has this width now.
@@ -138,4 +161,74 @@ impl Window {
             self.show();
         }
     }
+}
+
+/// Shift a day by `months`, clamping to the last day of a shorter month.
+fn shift_months(chosen: Day, months: i64) -> Day {
+    let first = chosen.month_start().plus_months(months).unwrap_or(chosen);
+    let after = first.plus_months(1).unwrap_or(first.plus(31));
+    first.plus(i64::from(chosen.date().day) - 1).min(after.plus(-1))
+}
+
+/// Pages of which one is seen.
+pub(super) fn stack(pages: &[(&str, &gtk::Box)]) -> gtk::Stack {
+    let stack = gtk::Stack::builder().vhomogeneous(false).hhomogeneous(false).build();
+    for (name, page) in pages {
+        stack.add_named(*page, Some(name));
+    }
+    stack
+}
+
+/// The page, and what stands beside it.
+pub(super) fn body(page: &gtk::Stack, beside: &gtk::ScrolledWindow) -> gtk::Box {
+    let body = gtk::Box::builder().spacing(13).vexpand(true);
+    let body = body.css_classes(["body"]).build();
+    body.append(page);
+    body.append(beside);
+    body
+}
+
+/// The field of the search. It comes when somebody asks for it.
+pub(super) fn search() -> gtk::SearchEntry {
+    let search = gtk::SearchEntry::builder().placeholder_text(crate::words::say("Search"));
+    search.css_classes(["field"]).visible(false).build()
+}
+
+/// What stands beside the page while editing, searching, or setting planning hours.
+pub(super) fn beside(search: &gtk::SearchEntry, side: &gtk::Stack) -> gtk::ScrolledWindow {
+    let beside = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .css_classes(["beside"])
+        .build();
+    beside.append(search);
+    beside.append(side);
+    gtk::ScrolledWindow::builder()
+        .child(&beside)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .hexpand(false)
+        .build()
+}
+
+/// The window around its parts.
+pub(super) fn framed(app: &gtk::Application, parts: &[&gtk::Box]) -> gtk::ApplicationWindow {
+    let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    for part in parts {
+        all.append(*part);
+    }
+    let room = gtk::ScrolledWindow::builder()
+        .child(&all)
+        .hscrollbar_policy(gtk::PolicyType::External)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .build();
+    gtk::ApplicationWindow::builder()
+        .application(app)
+        .title(crate::words::say("Calendar"))
+        .default_width(super::SIZE.0)
+        .default_height(super::SIZE.1)
+        .decorated(false)
+        .child(&room)
+        .css_classes(["beonux"])
+        .build()
 }

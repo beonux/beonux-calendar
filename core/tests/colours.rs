@@ -84,10 +84,24 @@ fn a_colour_of_another_calendar_stays_in_its_file() {
     assert!(file(&calendar).contains("COLOR:turquoise"));
     calendar.events[0].colour = Colour::Green;
     let text = file(&calendar);
-    assert!(text.contains("COLOR:green") && !text.contains("turquoise"), "{text}");
+    assert!(
+        text.contains("COLOR:green") && text.contains("COLOR:turquoise"),
+        "{text}"
+    );
     let known = again(&format!("{begin}color: Yellow\n{end}"));
     assert_eq!(known.events[0].colour, Colour::Yellow);
     assert_eq!(Colour::named("turquoise"), None);
+    // Two COLOR lines keep the last one, and a part such as an alarm keeps its own.
+    let two = again(&format!(
+        "{begin}COLOR:blue\nCOLOR:plum\nBEGIN:VALARM\nCOLOR:gold\nEND:VALARM\n{end}"
+    ));
+    assert_eq!(two.events[0].colour, Colour::Indigo);
+    assert_eq!(again(&file(&two)), two);
+    let known_last = again(&format!(
+        "{begin}COLOR:plum\nCOLOR:blue\nBEGIN:VALARM\nCOLOR:gold\nEND:VALARM\n{end}"
+    ));
+    assert_eq!(known_last.events[0].colour, Colour::Blue);
+    assert_eq!(again(&file(&known_last)), known_last);
 }
 
 #[test]

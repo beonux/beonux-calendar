@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The eight colours of events, and the fields in which a person chooses one and gives it a name.
+//! The eight colours of events, and a compact colour dot that opens the picker and shared label.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -66,10 +66,11 @@ pub fn paint(widget: &impl IsA<gtk::Widget>, colour: Colour) {
     widget.add_css_class(colour.name());
 }
 
-/// The fields for the colour of an event and its label.
+/// A compact inline colour dot whose popover holds the eight colours and the shared label.
 pub struct ColourFields {
-    /// Everything.
-    pub all: gtk::Box,
+    /// The compact dot button beside the title field.
+    pub button: gtk::MenuButton,
+    dot: gtk::Box,
     colours: Vec<gtk::ToggleButton>,
     label: gtk::Entry,
     /// The label of each colour, as the calendar has it or as it was typed since.
@@ -78,57 +79,70 @@ pub struct ColourFields {
 }
 
 impl ColourFields {
-    /// Fields with the first colour chosen.
+    /// A dot button with the first colour chosen.
     pub fn new() -> Rc<Self> {
         let label = field::field(&say("Label"), &say("Label"));
         label.set_hexpand(true);
+        let colours: Vec<_> = SEEN.iter().zip(Colour::ALL).map(swatch).collect();
+        let dot = gtk::Box::builder()
+            .css_classes(["dot"])
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .build();
+        let content = build_popover_body(&colours, &label);
+        let popover = gtk::Popover::builder()
+            .child(&content)
+            .has_arrow(false)
+            .css_classes(["lines", "colour-popover"])
+            .build();
+        let button = gtk::MenuButton::builder()
+            .child(&dot)
+            .popover(&popover)
+            .css_classes(["colour-dot"])
+            .valign(gtk::Align::Center)
+            .build();
+        button.set_tooltip_text(Some(&say("Change colour")));
+        button.update_property(&[Property::Label(&say("Change colour"))]);
         let this = Rc::new(Self {
-            all: gtk::Box::new(gtk::Orientation::Vertical, 0),
-            colours: SEEN.iter().zip(Colour::ALL).map(button).collect(),
+            button,
+            dot,
+            colours,
             label,
             labels: RefCell::default(),
             chosen: Cell::new(0),
         });
-        this.build();
-        for (at, button) in this.colours.iter().enumerate() {
-            let weak = Rc::downgrade(&this);
+        this.paint_dot(Colour::default());
+        this.bind_signals();
+        this
+    }
+
+    fn bind_signals(self: &Rc<Self>) {
+        for (at, button) in self.colours.iter().enumerate() {
+            let weak = Rc::downgrade(self);
             button.connect_toggled(move |button| {
                 let chosen = weak.upgrade().filter(|_| button.is_active());
                 chosen.iter().for_each(|this| this.turn(at));
             });
         }
-        this.label.connect_activate(|label| {
-            // As in the field for the title.
+        let weak = Rc::downgrade(self);
+        self.label.connect_activate(move |label| {
+            if let Some(this) = weak.upgrade() {
+                this.button.popdown();
+            }
             let _ = label.activate_action("win.enter", None);
         });
-        this
     }
 
-    fn build(&self) {
-        let quiet = |text: String| {
-            let label = gtk::Label::builder().label(text).xalign(0.0).wrap(true);
-            label.css_classes(["quiet"]).build()
-        };
-        let colours = gtk::FlowBox::builder()
-            .homogeneous(true)
-            .min_children_per_line(2)
-            .max_children_per_line(4)
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["colours"])
-            .build();
-        colours.update_property(&[Property::Label(&say("Colour"))]);
-        for button in &self.colours {
-            button.set_group(self.colours.first().filter(|first| *first != button));
-            // The button itself takes the keys, and not the place around it.
-            let place = gtk::FlowBoxChild::builder().child(button).focusable(false).build();
-            colours.append(&place);
+    fn paint_dot(&self, colour: Colour) {
+        for one in Colour::ALL {
+            self.dot.remove_css_class(one.name());
+            self.button.remove_css_class(one.name());
         }
-        self.all.append(&quiet(say("Colour")));
-        self.all.append(&colours);
-        self.all.append(&quiet(say("Label")));
-        self.all.append(&self.label);
-        self.all
-            .append(&quiet(say("Every event with this colour has this label.")));
+        paint(&self.dot, colour);
+        paint(&self.button, colour);
+        let name = say(SEEN[colour as usize].0);
+        self.button
+            .set_tooltip_text(Some(&format!("{} ({})", say("Change colour"), name)));
     }
 
     /// Another colour has another label. What was typed for the one before is not lost.
@@ -138,6 +152,7 @@ impl ColourFields {
         let mut labels = self.labels.borrow_mut();
         labels[before] = typed;
         self.label.set_text(&labels[at]);
+        self.paint_dot(Colour::ALL[at]);
     }
 
     /// Show this colour, and what the person calls each of them.
@@ -147,6 +162,7 @@ impl ColourFields {
         self.labels.replace(labels.clone());
         self.label.set_text(&labels[at]);
         self.colours[at].set_active(true);
+        self.paint_dot(colour);
     }
 
     /// The colour that is chosen, and its label.
@@ -155,8 +171,37 @@ impl ColourFields {
     }
 }
 
+fn build_popover_body(colours: &[gtk::ToggleButton], label: &gtk::Entry) -> gtk::Box {
+    let quiet = |text: String| {
+        let label = gtk::Label::builder().label(text).xalign(0.0).wrap(true);
+        label.css_classes(["quiet"]).build()
+    };
+    let grid = gtk::Grid::builder()
+        .column_homogeneous(true)
+        .row_homogeneous(true)
+        .column_spacing(2)
+        .row_spacing(2)
+        .css_classes(["colours"])
+        .build();
+    grid.update_property(&[Property::Label(&say("Colour"))]);
+    for (at, button) in colours.iter().enumerate() {
+        button.set_group(colours.first().filter(|first| *first != button));
+        grid.attach(button, (at % 4) as i32, (at / 4) as i32, 1, 1);
+    }
+    let body = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(5)
+        .build();
+    body.append(&quiet(say("Colour")));
+    body.append(&grid);
+    body.append(&quiet(say("Label")));
+    body.append(label);
+    body.append(&quiet(say("Every event with this colour has this label.")));
+    body
+}
+
 /// A colour with its name below it. The chosen one has a tick, so nobody has to tell colours apart.
-fn button(((name, _), colour): (&(&str, Seen), Colour)) -> gtk::ToggleButton {
+fn swatch(((name, _), colour): (&(&str, Seen), Colour)) -> gtk::ToggleButton {
     let dot = gtk::Image::builder()
         .icon_name(beonux_look::symbol::known("emblem-ok-symbolic"))
         .pixel_size(13)

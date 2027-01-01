@@ -152,9 +152,27 @@ impl Seen {
         self.act("new");
         self.entry("Beginning").set_text("9");
         self.entry("Beginning").emit_activate();
-        self.repeats(Some(repeat));
+        if repeat > 0 {
+            self.more();
+            self.repeats(Some(repeat));
+        }
         self.entry("What is it?").set_text(title);
         self.press("Done");
+    }
+
+    /// Expand the "More options" disclosure inside the event inspector if it is closed.
+    pub fn more(&self) {
+        let toggle = self.of_class::<gtk::ToggleButton>("more-toggle").remove(0);
+        if !toggle.is_active() {
+            toggle.set_active(true);
+            let end = Instant::now() + Duration::from_millis(120);
+            until("more options are open", || Instant::now() > end);
+        }
+    }
+
+    /// Open an event on the current day or week hours by its title.
+    pub fn open_event(&self, title: &str) {
+        self.piece(title).emit_clicked();
     }
 
     /// The rows of the chosen day: title, and when it is.

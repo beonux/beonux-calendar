@@ -112,6 +112,8 @@ struct Found<'a> {
     /// The day of the time that this one stands for.
     instead: Option<Day>,
     rule: Option<String>,
+    /// A colour line that this calendar does not know. Only the last `COLOR` line counts.
+    colour: Option<String>,
 }
 
 /// A day, or a minute of one.
@@ -141,6 +143,7 @@ impl<'a> Found<'a> {
             long: None,
             instead: None,
             rule: None,
+            colour: None,
         };
         // Parts of an event, such as an alarm, have lines with the same names.
         let mut inside = 0_usize;
@@ -185,9 +188,13 @@ impl<'a> Found<'a> {
 
     /// A colour that this calendar does not have stays in the file as it is.
     fn take_colour(&mut self, line: &Line) -> bool {
-        let colour = Colour::named(&line.value).filter(|_| line.name == "COLOR");
-        colour.iter().for_each(|colour| self.event.colour = *colour);
-        colour.is_some()
+        if line.name != "COLOR" {
+            return false;
+        }
+        let colour = Colour::named(&line.value);
+        self.event.colour = colour.unwrap_or_default();
+        self.colour = colour.is_none().then(|| line.all.clone());
+        true
     }
 
     fn take_text(&mut self, line: &Line) -> bool {
@@ -274,6 +281,7 @@ impl<'a> Found<'a> {
             let strange = event.repeat.is_none().then(|| format!("RRULE:{text}"));
             event.other.extend(strange);
         }
+        event.other.extend(self.colour);
         (Some(event), self.instead)
     }
 }

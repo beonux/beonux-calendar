@@ -134,8 +134,8 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 
 | Area | Capability | Status |
 | :--- | :--- | :--- |
-| Views | A day with its hours and a small month beside it, a week, or a month | Works in the tests |
-| Events | Hours or whole days, a place and notes, written beside the page and without a dialog | Works in the tests |
+| Views | Full-bleed day, week, month and twelve-month year, with a labelled top-bar switcher and date jumper | Works in the tests |
+| Events | Compact inspector with Event/Task mode, inline colour dot, duration chips, place, and More options | Works in the tests |
 | Colours | Eight, in light and dark. A colour can have a label, which all of its events share | Works in the tests |
 | A typed line | `lunch with Ana tuesday 13`, in English or French, by rules and without an AI | Works in the tests |
 | Plans | The first free time for a task, with the reason. Nothing moves before you accept | Works in the tests |
@@ -202,12 +202,12 @@ An event at 9:00 stays at 9:00 when you travel. A file from another time zone is
 
 | Keys | What they do |
 | :--- | :--- |
-| Ctrl and L | Type what you want to do |
-| Ctrl and N | Write a new event |
-| Ctrl and T | Go to today |
-| Page Up, Page Down | The day, week or month before and after |
-| Ctrl and 1, 2 or 3 | Day, week, month |
-| Ctrl and F | Search |
+| Ctrl and L, or Ctrl and K | Type what you want to do |
+| Ctrl and N (or N) | Write a new event |
+| Ctrl and T (or T) | Go to today |
+| Page Up, Page Down | The day, week, month or year before and after |
+| Ctrl and 1, 2, 3 or 4 (or D, W, M, Y) | Day, week, month, year |
+| Ctrl and F (or /) | Search |
 | Ctrl and Z | Take the last change back |
 | Ctrl and S | Keep the event |
 | Escape | Leave the event or the search |

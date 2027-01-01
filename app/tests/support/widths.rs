@@ -177,24 +177,22 @@ fn no_empty_line(seen: &Seen, about: &str) {
 fn each_width(seen: &Seen, letters: &str) {
     for (width, page) in [
         (987, "day"),
+        (987, "year"),
         (770, "day"),
         (770, "month"),
         (612, "day"),
         (612, "week"),
         (612, "month"),
+        (612, "year"),
         (302, "month"),
         (302, "week"),
         (302, "day"),
+        (302, "year"),
     ] {
         seen.0.set_default_size(width, 610);
         until("the window has this width", || seen.0.width() == width);
         seen.view(page);
-        let is_wide = || seen.of_class::<gtk::Box>("body")[0].orientation() == gtk::Orientation::Horizontal;
-        // With large letters a wide window may have its parts below each other too.
-        until("the parts stand as the width allows", || {
-            is_wide() == (width > 302) || (width > 302 && !letters.is_empty())
-        });
-        let end = Instant::now() + Duration::from_millis(100);
+        let end = Instant::now() + Duration::from_millis(120);
         until("the parts have their places", || Instant::now() > end);
         look(seen, &format!("{page} at {width}{letters}"));
         keeps_shapes(seen);
@@ -205,7 +203,7 @@ fn each_width(seen: &Seen, letters: &str) {
     }
 }
 
-/// The ground of a number is a circle, and no time is cut off at its end.
+/// The ground of a number is a circle, no time is cut off, and the full date is whole on wide and medium screens.
 fn keeps_shapes(seen: &Seen) {
     for number in seen.of_class::<gtk::Label>("number") {
         let (wide, high) = (number.width(), number.height());
@@ -213,6 +211,10 @@ fn keeps_shapes(seen: &Seen) {
     }
     for time in seen.of_class::<gtk::Label>("time") {
         assert!(!time.layout().is_ellipsized(), "{}", time.label());
+    }
+    if seen.0.width() >= 612 {
+        let title = &seen.of_class::<gtk::Label>("title")[0];
+        assert!(!title.layout().is_ellipsized(), "full date cut off: {}", title.label());
     }
 }
 
@@ -235,6 +237,8 @@ pub fn narrow(seen: &Seen) {
     let shown = seen.texts("number");
     seen.act("on");
     assert_ne!(seen.texts("number"), shown);
+    seen.view("year");
+    look(seen, "narrow year");
     seen.act("new");
     let end = Instant::now() + Duration::from_millis(100);
     until("the fields have the whole window", || Instant::now() > end);

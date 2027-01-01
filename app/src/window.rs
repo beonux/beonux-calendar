@@ -24,15 +24,16 @@ use crate::offer::Offer;
 use crate::rules::{self, Rules};
 use crate::store::Store;
 use crate::week::{Add, Marks, Open, Week};
-use crate::words::{month, now, say};
-use bar::{Bar, bar};
+use crate::words::{full_date, month, now, say};
+use crate::year::Year;
+use bar::{Bar, bar, date_popover};
 use note::Note;
-use pages::{VIEWS, View};
+use pages::{VIEWS, View, beside, body, framed, search, stack};
 use plan::{Question, Waiting};
 
 /// The keys of each action.
-pub const KEYS: [(&str, &[&str]); 14] = [
-    ("win.line", &["<Control>l"]),
+pub const KEYS: [(&str, &[&str]); 15] = [
+    ("win.line", &["<Control>l", "<Control>k"]),
     ("win.new", &["<Control>n"]),
     ("win.today", &["<Control>t"]),
     ("win.back", &["Page_Up"]),
@@ -40,6 +41,7 @@ pub const KEYS: [(&str, &[&str]); 14] = [
     ("win.day", &["<Control>1"]),
     ("win.week", &["<Control>2"]),
     ("win.month", &["<Control>3"]),
+    ("win.year", &["<Control>4"]),
     ("win.search", &["<Control>f"]),
     ("win.undo", &["<Control>z"]),
     ("win.open", &["<Control>o"]),
@@ -94,9 +96,14 @@ pub struct Window {
     chosen: Cell<Day>,
     view: Cell<View>,
     title: gtk::Label,
+    /// The month heading inside the date-jumper popover.
+    jump_head: gtk::Label,
+    /// Which month is shown inside the date-jumper popover.
+    jump_month: Cell<Day>,
     page: gtk::Stack,
-    /// The month as a page, and the small one beside a day.
+    /// The month as a page, the year as a page, and the small month inside the date popover.
     month: Rc<Month>,
+    year: Year,
     small: Rc<Month>,
     week: Week,
     /// How many days the page has, as it was drawn last.
@@ -138,18 +145,11 @@ impl Window {
     }
 
     fn build(app: &gtk::Application, weak: &Weak<Self>) -> Self {
-        let choose = hears(weak, Self::choose);
-        let open_day = hears(weak, Self::open_day);
-        let on = weak.clone();
-        let open: Open = Rc::new(move |id, at| on.upgrade().iter().for_each(|this| this.edit(id, at)));
-        let add: Add = Rc::new(hears(weak, Self::write_new));
-        let new = add.clone();
-        let on_day = move |day| new(at_a_good_hour(day));
+        let (open, add) = (open_handler(weak), add_handler(weak));
+        let (month, year, small, week) = build_views(weak, &open, &add);
+        let (jump_popover, jump_head) = date_popover(&small.all, hears(weak, Self::step_jump_month));
         let title = gtk::Label::builder().css_classes(["title"]).xalign(0.0).build();
-        let month = Month::new(false, open_day.clone(), |_| {});
-        let small = Month::new(true, choose, on_day);
-        let week = Week::new(open_day, open.clone(), &add);
-        let page = stack(&[("week", &week.all), ("month", &month.all)]);
+        let page = stack(&[("week", &week.all), ("month", &month.all), ("year", &year.all)]);
         page.set_hexpand(true);
         page.set_vexpand(true);
         let (list, editor) = (List::new(open), Editor::new());
@@ -157,19 +157,23 @@ impl Window {
         let side = stack(&[("day", &list.all), ("event", &editor.all), ("planning", &planning.all)]);
         side.add_css_class("panel");
         let search = search();
-        let beside = beside(&search, &small.all, &side);
+        let beside = beside(&search, &side);
         let both = body(&page, &beside);
         let (note, offer) = (Note::new(), Offer::new());
-        let bar = bar(&title);
+        let bar = bar(&title, &jump_popover);
         let window = framed(app, &[&bar.all, &both, &offer.all, &note.all, &ask.all]);
+        let today = now().day;
         Self {
             window,
             store: Store::of_person(),
-            chosen: Cell::new(now().day),
+            chosen: Cell::new(today),
             view: Cell::new(View::Day),
             title,
+            jump_head,
+            jump_month: Cell::new(today),
             page,
             month,
+            year,
             small,
             week,
             shown: Cell::default(),
@@ -213,21 +217,23 @@ impl Window {
 
     fn draw(&self) {
         let (chosen, now) = (self.chosen.get(), now());
-        self.title.set_label(&month(chosen));
+        self.title.set_label(&full_date(chosen));
         let (calendar, marks) = self.store.with(|calendar| self.preview(calendar));
-        if self.view.get() == View::Month {
-            self.month.show(&calendar, chosen, now.day);
-        } else {
-            self.week.show(&calendar, &marks, chosen, now);
+        match self.view.get() {
+            View::Month => self.month.show(&calendar, chosen, now.day),
+            View::Year => self.year.show(&calendar, chosen, now.day),
+            View::Day | View::Week => self.week.show(&calendar, &marks, chosen, now),
         }
-        self.small.show(&calendar, chosen, now.day);
+        let jump = self.jump_month.get();
+        self.jump_head.set_label(&month(jump));
+        self.small.show(&calendar, jump, now.day);
         self.list_events(&calendar, &marks, now.day);
     }
 
     /// The events of the chosen day, or those with the words of the search.
     fn list_events(&self, calendar: &Calendar, marks: &Marks, today: Day) {
         let words = self.search.text();
-        if self.search.is_visible() && !words.trim().is_empty() {
+        if self.search.get_visible() && !words.trim().is_empty() {
             self.list.found(calendar, &words, today);
         } else {
             self.list.show(calendar, marks, self.chosen.get(), today);
@@ -236,7 +242,24 @@ impl Window {
 
     fn choose(self: &Rc<Self>, day: Day) {
         self.chosen.set(day);
+        self.jump_month.set(day);
         self.turn_side("day");
+        self.show();
+    }
+
+    fn choose_from_popover(self: &Rc<Self>, day: Day) {
+        self.bar.popdown_date();
+        self.choose(day);
+    }
+
+    fn step_jump_month(self: &Rc<Self>, months: i64) {
+        let next = self
+            .jump_month
+            .get()
+            .month_start()
+            .plus_months(months)
+            .unwrap_or_else(|| self.jump_month.get());
+        self.jump_month.set(next);
         self.show();
     }
 
@@ -257,8 +280,13 @@ impl Window {
     }
 
     fn write_new(self: &Rc<Self>, at: Moment) {
-        self.choose(at.day);
-        self.store.with(|calendar| self.editor.begin(calendar, at));
+        self.write_span(at, at.plus(60));
+    }
+
+    fn write_span(self: &Rc<Self>, from: Moment, to: Moment) {
+        self.bar.popdown_date();
+        self.choose(from.day);
+        self.store.with(|calendar| self.editor.begin_span(calendar, from, to));
         self.turn_side("event");
     }
 
@@ -349,14 +377,14 @@ impl Window {
             self.focus(self.chosen.get());
         } else if self.waiting.borrow().is_some() {
             self.not_now();
-        } else if self.search.is_visible() {
+        } else if self.search.get_visible() {
             self.search();
         }
         self.note.all.set_visible(false);
     }
 
     fn search(self: &Rc<Self>) {
-        let on = !self.search.is_visible();
+        let on = !self.search.get_visible();
         self.search.set_visible(on);
         self.search.set_text("");
         self.turn_side("day");
@@ -406,71 +434,30 @@ fn hears<T: Copy + 'static>(weak: &Weak<Window>, does: fn(&Rc<Window>, T)) -> im
     move |what| weak.upgrade().iter().for_each(|this| does(this, what))
 }
 
-/// Pages of which one is seen.
-fn stack(pages: &[(&str, &gtk::Box)]) -> gtk::Stack {
-    let stack = gtk::Stack::builder().vhomogeneous(false).hhomogeneous(false).build();
-    for (name, page) in pages {
-        stack.add_named(*page, Some(name));
-    }
-    stack
+fn open_handler(weak: &Weak<Window>) -> Open {
+    let on = weak.clone();
+    Rc::new(move |id, at| on.upgrade().iter().for_each(|this| this.edit(id, at)))
 }
 
-/// The page, and what stands beside it.
-fn body(page: &gtk::Stack, beside: &gtk::ScrolledWindow) -> gtk::Box {
-    let body = gtk::Box::builder().spacing(13).vexpand(true);
-    let body = body.css_classes(["body"]).build();
-    body.append(page);
-    body.append(beside);
-    body
+fn add_handler(weak: &Weak<Window>) -> Add {
+    let on = weak.clone();
+    Rc::new(move |from, to| on.upgrade().iter().for_each(|this| this.write_span(from, to)))
 }
 
-/// The field of the search. It comes when somebody asks for it.
-fn search() -> gtk::SearchEntry {
-    let search = gtk::SearchEntry::builder().placeholder_text(say("Search"));
-    search.css_classes(["field"]).visible(false).build()
-}
-
-/// What stands beside the page: the small month, and the chosen day or the fields of an event.
-fn beside(search: &gtk::SearchEntry, month: &gtk::Box, side: &gtk::Stack) -> gtk::ScrolledWindow {
-    let beside = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .css_classes(["beside"])
-        .build();
-    beside.append(search);
-    beside.append(month);
-    beside.append(side);
-    // With the largest letters it may be higher than the window. The line at the foot stays in sight.
-    gtk::ScrolledWindow::builder()
-        .child(&beside)
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        // The page has all the room that is left.
-        .hexpand(false)
-        .build()
-}
-
-/// The window around its parts.
-fn framed(app: &gtk::Application, parts: &[&gtk::Box]) -> gtk::ApplicationWindow {
-    let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    for part in parts {
-        all.append(*part);
-    }
-    // It lets the window become narrower than its parts, which then stand below each other.
-    let room = gtk::ScrolledWindow::builder()
-        .child(&all)
-        .hscrollbar_policy(gtk::PolicyType::External)
-        .vscrollbar_policy(gtk::PolicyType::Never)
-        .build();
-    gtk::ApplicationWindow::builder()
-        .application(app)
-        .title(say("Calendar"))
-        .default_width(SIZE.0)
-        .default_height(SIZE.1)
-        .decorated(false)
-        .child(&room)
-        .css_classes(["beonux"])
-        .build()
+fn build_views(weak: &Weak<Window>, open: &Open, add: &Add) -> (Rc<Month>, Year, Rc<Month>, Week) {
+    let choose = hears(weak, Window::choose_from_popover);
+    let open_day = hears(weak, Window::open_day);
+    let open_month = hears(weak, Window::open_month);
+    let new = add.clone();
+    let on_day = move |day| {
+        let from = at_a_good_hour(day);
+        new(from, from.plus(60));
+    };
+    let month = Month::new(false, open_day.clone(), |_| {});
+    let year = Year::new(open_month, open_day.clone());
+    let small = Month::new(true, choose, on_day);
+    let week = Week::new(open_day, open.clone(), add);
+    (month, year, small, week)
 }
 
 /// The day on which this event begins next, from this day on.

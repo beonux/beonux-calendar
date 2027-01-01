@@ -83,7 +83,7 @@ pub fn saved(seen: &Seen) {
     }
 }
 
-/// A day of the small month is a square, and one of the large month no longer than the golden ratio.
+/// A day of the large month is no longer than the golden ratio, and the year shows all twelve months.
 pub fn squares(seen: &Seen) {
     seen.0.set_default_size(770, 680);
     until("it has its size in the row", || {
@@ -95,10 +95,8 @@ pub fn squares(seen: &Seen) {
             .collect::<Vec<_>>()
     };
     seen.view("day");
-    let small = days();
-    assert!(small.iter().all(|(wide, high)| (wide - high).abs() <= 1.0), "{small:?}");
     let pages = &seen.of_class::<gtk::Box>("week")[0];
-    assert!(pages.width() > 377, "the day has more room than the month");
+    assert!(pages.width() > 600, "full-bleed day view uses the full width");
     seen.view("month");
     let large = days();
     assert!(
@@ -107,6 +105,8 @@ pub fn squares(seen: &Seen) {
             .all(|(wide, high)| (0.618..=1.618).contains(&(wide / high))),
         "{large:?}"
     );
+    seen.view("year");
+    assert_eq!(seen.of_class::<gtk::Button>("year-month-head").len(), 12);
 }
 
 pub fn open_day(seen: &Seen) {
@@ -117,12 +117,16 @@ pub fn open_day(seen: &Seen) {
         let number = Seen::number(other);
         other.emit_clicked();
         assert!(seen.of_class::<gtk::Button>("head").is_empty(), "one day alone");
-        let small = seen.of_class::<gtk::Button>("chosen");
-        assert_eq!(small.iter().map(Seen::number).collect::<Vec<_>>(), [number]);
+        assert!(seen.text("title").contains(&number), "{}", seen.text("title"));
         let body = &seen.of_class::<gtk::Box>("body")[0];
         assert!(!body.can_target(), "a second press goes nowhere");
         until("the next press counts again", || body.can_target());
     }
+    seen.view("year");
+    let june = seen.of_class::<gtk::Button>("year-month-head").remove(5);
+    june.emit_clicked();
+    assert_eq!(seen.of_class::<gtk::Button>("day").len(), 42);
+    assert!(seen.text("title").contains("June"), "{}", seen.text("title"));
 }
 
 /// The hours stay where they are when fields close and when the menu does. A pressed event gives the keys to its title.
@@ -157,10 +161,67 @@ pub fn stays(seen: &Seen) {
     }
 }
 
-/// An event that is drawn anew keeps the keys, in the hours and in the list.
+/// A finger swipe over the hours or year scrolls instead of opening an event or day; a tap still works.
+pub fn touch_swipe(seen: &Seen) {
+    seen.view("day");
+    let hours = seen.of_class::<gtk::Box>("hours")[0].parent().unwrap();
+    let tap = hours
+        .observe_controllers()
+        .into_iter()
+        .filter_map(|item| item.ok()?.downcast::<gtk::GestureClick>().ok())
+        .find(|c| c.is_touch_only())
+        .expect("hours must have a touch-only click gesture for finger taps");
+    tap.emit_by_name::<()>("pressed", &[&1_i32, &40.0_f64, &80.0_f64]);
+    tap.emit_by_name::<()>("released", &[&1_i32, &40.0_f64, &260.0_f64]);
+    assert!(seen.of_class::<gtk::Box>("editor").is_empty());
+    tap.emit_by_name::<()>("pressed", &[&1_i32, &40.0_f64, &80.0_f64]);
+    tap.emit_by_name::<()>("released", &[&1_i32, &40.0_f64, &82.0_f64]);
+    assert!(!seen.of_class::<gtk::Box>("editor").is_empty());
+    seen.act("cancel");
+    check_year_and_month_touch(seen);
+}
+
+fn check_year_and_month_touch(seen: &Seen) {
+    seen.view("year");
+    let year_grid = seen.of_class::<gtk::Grid>("year-days").remove(0);
+    let year_click = year_grid
+        .observe_controllers()
+        .into_iter()
+        .filter_map(|item| item.ok()?.downcast::<gtk::GestureClick>().ok())
+        .next()
+        .expect("year month grid has a click gesture");
+    year_click.emit_by_name::<()>("pressed", &[&1_i32, &40.0_f64, &60.0_f64]);
+    year_click.emit_by_name::<()>("released", &[&1_i32, &40.0_f64, &200.0_f64]);
+    assert_eq!(seen.of_class::<gtk::Button>("year-month-head").len(), 12);
+    seen.view("month");
+    let month = seen.of_class::<gtk::Grid>("month").remove(0);
+    assert_no_drag(&month);
+    let anchor = seen.of_class::<gtk::MenuButton>("date-anchor").remove(0);
+    anchor.popup();
+    let pop = anchor.popover().unwrap().child().unwrap();
+    until("small month is open", || pop.is_visible());
+    let small = crate::seen::all(&pop)
+        .into_iter()
+        .filter_map(|p| p.downcast::<gtk::Grid>().ok())
+        .find(|g| g.has_css_class("month"))
+        .unwrap();
+    assert_no_drag(&small);
+    anchor.popdown();
+}
+
+fn assert_no_drag(grid: &gtk::Grid) {
+    let drags = grid
+        .observe_controllers()
+        .into_iter()
+        .filter_map(|item| item.ok()?.downcast::<gtk::GestureDrag>().ok())
+        .count();
+    assert_eq!(drags, 0);
+}
+
+/// An event that is drawn anew keeps the keys, in the week and day hours.
 pub fn keys(seen: &Seen) {
     seen.add("Dentist", 0);
-    for (page, class) in [("week", "piece"), ("day", "piece"), ("day", "row")] {
+    for (page, class) in [("week", "piece"), ("day", "piece")] {
         seen.view(page);
         let event = || seen.of_class::<gtk::Button>(class).into_iter().next();
         until("the event is seen", || event().is_some_and(|event| event.width() > 0));

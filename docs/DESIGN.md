@@ -19,17 +19,15 @@ A person says what they have to do and by when. Calendar finds the time and says
 
 ## The window
 
-It is 987 by 610 points at first, the golden ratio, and every distance is a golden step. The chosen day is the largest part, with its hours. Beside it stands a small month, whose days are squares of 46 points, and below that what is on the day, with its place. The same column turns into the fields of an event.
+It is 987 by 610 points at first, the golden ratio, and every distance is a golden step. The top bar shows the full chosen date beside the `b` logo (opening a mini-month on click), the `+` button right beside it, a labelled `Day | Week | Month | Year` switcher (collapsing to a menu in narrow windows), navigation, and search.
 
-A week and a month have the whole window, so a day of the month is nearly a square too. It has room for as many events as fit, and says how many more there are. A press on a day opens it. The column comes back while an event is written or a search is open.
+Every view has the whole window so the grid stays calm and distraction-free. A day and a week show their hours with hairline rules, and begin at seven at first; on a page with today, now and the next hour are in sight too. Events at the same time stand beside each other. Clicking a free half hour begins a 1-hour event, and dragging spans any duration in quarter-hour steps.
 
-A day and a week show their hours, and begin at seven at first. On a page with today, now and the next hour are in sight too. Events at the same time stand beside each other. A press on a free half hour begins an event there.
+A month shows six weeks of square-proportioned days, and a year shows all twelve months with subtle colour marks. Pressing a month opens it, and pressing a day opens it.
 
-Where the hours and the small month do not fit beside each other, the day is a list under the month, a week shows three days, and the fields of an event take the whole window.
+The side inspector appears only when writing an event, searching, or setting planning hours. A new event starts with four calm essentials — `Event | Task`, title with an inline colour dot popover, compact date/time with quick duration chips, and place — while repeat rules and notes stay tucked behind **More options**. Typing natural language in the title or in the centered command pill at the foot shows what was understood before anything is kept.
 
-One line at the foot takes what a person types, such as "2 hours for the report by Friday". Above it stands what was understood, before anything is kept.
-
-The end of an event moves with its beginning, so its length stays. A time can be typed as people write it, or moved by a quarter of an hour.
+The end of an event moves with its beginning, so its length stays. A time can be typed as people write it, moved by a quarter of an hour, or set with a quick duration chip.
 
 ## Colours and labels
 
@@ -59,4 +57,3 @@ When a task begins, a small window says so. It makes no sound: what must not be 
 - An alert for an event that is no task, and any sound.
 - The windows that a task needs. To bring them back, Calendar would have to ask the window manager, and apps of Beonux talk to the desktop only through portals.
 - Tasks in several parts, and time for the way between two places.
-- A view of a year.

@@ -10,6 +10,10 @@
 
 ### Changes
 
+- The top bar shows the full chosen date beside the b logo, with **+** right beside it. Press the date to open a mini-month and jump to any day.
+- A labelled **Day | Week | Month | Year** switcher replaces the three view icons, collapsing to a menu in narrow windows. **Year** shows all twelve months with subtle colour marks.
+- Creating an event starts with four calm essentials: **Event | Task**, title (with live natural-language parsing) and an inline colour dot popover, compact date and time with quick duration chips, and place. **Repeat** and **Notes** sit behind **More options**.
+- Every view uses the full window with hairline gridlines and a centered command pill at the foot. Dragging with a mouse across hours spans any length; swiping with a finger scrolls cleanly without opening the form.
 - A line at the foot understands `lunch with Ana tuesday 13` or `2 hours for the report by Friday`, in English and French.
 - An event can be a task. A plan gives it the first free time in your planning hours, and another one when its time is taken, is too late,
   or is over before the task is done. Only tasks move, and the last plan can be undone.

@@ -91,6 +91,16 @@ pub fn month(day: Day) -> String {
     format!("{} {}", say(MONTHS[date.month as usize - 1]), date.year)
 }
 
+/// `1 January 2027`, or `January 1, 2027` where people write it like this.
+pub fn full_date(day: Day) -> String {
+    let year = day.date().year;
+    if !LANGUAGE.is_other() && region().starts_with("en_US") {
+        format!("{}, {year}", date(day))
+    } else {
+        format!("{} {year}", date(day))
+    }
+}
+
 /// The day of the week, such as `Wednesday`.
 pub fn weekday(day: Day) -> String {
     say(WEEKDAYS[day.weekday() as usize])
@@ -209,6 +219,7 @@ mod tests {
             include_str!("colour.rs"),
             include_str!("day.rs"),
             include_str!("edit.rs"),
+            include_str!("edit_parts.rs"),
             include_str!("hours.rs"),
             include_str!("lib.rs"),
             include_str!("month.rs"),
@@ -222,6 +233,7 @@ mod tests {
             include_str!("window/files.rs"),
             include_str!("window/note.rs"),
             include_str!("window/plan.rs"),
+            include_str!("year.rs"),
         ];
         let said = |code: &str| -> Vec<String> {
             let pieces = code.split("say(\"").skip(1);
@@ -329,5 +341,6 @@ mod tests {
         assert_eq!(long_date(day, day), "Wednesday 30 December");
         assert_eq!(long_date(day.plus(2), day), "Friday 1 January 2027");
         assert_eq!(month(day), "December 2026");
+        assert_eq!(full_date(day.plus(2)), "1 January 2027");
     }
 }
