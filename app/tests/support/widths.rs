@@ -94,10 +94,22 @@ fn each_width(seen: &Seen, letters: &str) {
         let end = Instant::now() + Duration::from_millis(100);
         until("the parts have their places", || Instant::now() > end);
         look(seen, &format!("{page} at {width}{letters}"));
+        keeps_shapes(seen);
         shoot(seen, &format!("{width}-{page}{letters}"));
         seen.view("new");
         look(seen, &format!("an event beside {page} at {width}{letters}"));
         seen.act("cancel");
+    }
+}
+
+/// The ground of a number is a circle, and no time is cut off at its end.
+fn keeps_shapes(seen: &Seen) {
+    for number in seen.of_class::<gtk::Label>("number") {
+        let (wide, high) = (number.width(), number.height());
+        assert!((wide - high).abs() <= 1, "{} is {wide} x {high}", number.label());
+    }
+    for time in seen.of_class::<gtk::Label>("time") {
+        assert!(!time.layout().is_ellipsized(), "{}", time.label());
     }
 }
 

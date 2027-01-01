@@ -324,24 +324,34 @@ fn minutes(when: When, day: Day) -> (i64, i64) {
     }
 }
 
-/// An event between its hours.
-fn text(shown: &Shown<'_>, on: Day) -> gtk::Label {
-    let label = gtk::Label::builder()
-        .label(format!(
-            "{}\n{}",
-            title(&shown.event.title),
-            crate::words::time(shown.when, on)
-        ))
+/// An event between its hours. In a narrow day its end goes below its beginning, and is not cut off.
+fn text(shown: &Shown<'_>, on: Day) -> gtk::Box {
+    let all = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes(["event"])
+        .build();
+    let name = gtk::Label::builder()
+        .label(title(&shown.event.title))
         .xalign(0.0)
-        .yalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build();
-    label.add_css_class("event");
-    label
+    let time = gtk::Label::builder()
+        .label(crate::words::time(shown.when, on))
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["time"])
+        .build();
+    all.append(&name);
+    all.append(&time);
+    all
 }
 
-fn button(label: &gtk::Label, shown: &Shown<'_>, on: Day, open: &Open) -> gtk::Button {
-    let button = gtk::Button::builder().child(label).css_classes(["piece"]).build();
+fn button(text: &impl IsA<gtk::Widget>, shown: &Shown<'_>, on: Day, open: &Open) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .child(text)
+        .css_classes(["piece"])
+        .overflow(gtk::Overflow::Hidden)
+        .build();
     let about = format!("{}, {}", title(&shown.event.title), crate::words::time(shown.when, on));
     button.set_tooltip_text(Some(&about));
     button.update_property(&[Property::Label(&about), Property::Description(&say("Open this event"))]);

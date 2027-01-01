@@ -8,7 +8,8 @@ button.day {
   min-width: 34px; min-height: 34px; padding: 5px; border: 1px solid var(--bx-rim); border-radius: 8px; margin: 1px;
   box-shadow: none; background: var(--bx-card); color: var(--bx-text); font-weight: 400;
 }
-button.day .number { min-width: 21px; min-height: 21px; padding: 2px; border-radius: 13px; font-size: 13px; font-weight: 600; font-feature-settings: "tnum"; }
+/* The ground of a number grows with its letters, and stays a circle. */
+button.day .number { min-width: 1.618em; min-height: 1.618em; padding: 2px; border-radius: 1.618em; font-size: 13px; font-weight: 600; font-feature-settings: "tnum"; }
 button.day.other { background: none; }
 button.day.other .number { color: var(--bx-quiet); font-weight: 400; }
 button.day:hover { border-color: var(--bx-edge); }
@@ -22,7 +23,7 @@ button.day:focus-visible, button.head:focus-visible, button.piece:focus-visible,
   outline: 2px solid var(--bx-text); outline-offset: -3px;
 }
 
-label.event { padding: 1px 3px; border-radius: 3px; font-size: 11px; font-family: "Beonux Sans Caption", "Beonux Sans"; box-shadow: inset 2px 0 0 0 var(--bx-accent); padding-left: 5px; }
+.event { padding: 1px 3px; border-radius: 3px; font-size: 11px; font-family: "Beonux Sans Caption", "Beonux Sans"; box-shadow: inset 2px 0 0 0 var(--bx-accent); padding-left: 5px; }
 label.event.whole { background: var(--bx-raised); box-shadow: inset 0 0 0 1px var(--bx-accent); font-weight: 600; }
 
 /* The hours of a week. Half an hour has room for a finger. */
@@ -31,7 +32,7 @@ button.head {
 }
 button.head:hover { background: var(--bx-raised); }
 button.head:active { background: var(--bx-raised); box-shadow: inset 0 0 0 2px var(--bx-accent); }
-button.head .number { min-width: 21px; min-height: 21px; padding: 2px; border-radius: 13px; font-weight: 600; font-feature-settings: "tnum"; }
+button.head .number { min-width: 1.382em; min-height: 1.382em; padding: 2px; border-radius: 1.618em; font-weight: 600; font-feature-settings: "tnum"; }
 .wholes { padding: 0 1px 3px 1px; }
 .hour { min-width: 55px; }
 .hours {
@@ -49,7 +50,6 @@ button.piece:active { background: var(--bx-card); border-color: var(--bx-accent)
 .panel { min-width: 233px; }
 /* A day of the small month is a square of 46, and of 43 in a window as wide as a quarter of a small screen. */
 .small button.day { margin: 0; border-color: transparent; background: none; }
-.small button.day .number { min-width: 21px; }
 .small button.day:hover { border-color: var(--bx-edge); }
 .small button.day.chosen { border-color: transparent; box-shadow: none; }
 .chosen-day { font-size: 18px; min-height: 34px; }
