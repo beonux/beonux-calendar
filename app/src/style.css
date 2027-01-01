@@ -80,5 +80,7 @@ button.small-day.chosen { background: var(--bx-accent); color: var(--bx-ink); }
 .slim .bar { padding: 5px; }
 .slim .bar box { border-spacing: 2px; }
 .slim .bar button.plain { padding: 5px; }
-.slim button.day { min-width: 31px; margin: 0; }
+.slim button.day { min-width: 31px; margin: 0; padding: 5px 2px; }
+.slim button.head { padding: 5px 1px; }
+.slim button.head box { border-spacing: 2px; }
 .slim .beside { margin: 0 8px 8px 8px; }

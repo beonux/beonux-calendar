@@ -14,6 +14,6 @@ fn main() -> glib::ExitCode {
             println!("{answer}");
             glib::ExitCode::SUCCESS
         }
-        None => beonux_look::portal::run(&beonux_calendar::app()),
+        None => beonux_look::portal::run(beonux_calendar::app),
     }
 }

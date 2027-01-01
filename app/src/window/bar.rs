@@ -16,6 +16,9 @@ pub struct Bar {
     search: gtk::Button,
 }
 
+/// The room at each side of the bar in the narrowest window, as the style sheet has it.
+const EDGE: i32 = 5;
+
 /// The bar above the page.
 pub fn bar(title: &gtk::Label) -> Bar {
     let bar = gtk::Box::builder().css_classes(["bar"]).spacing(5).build();
@@ -25,29 +28,34 @@ pub fn bar(title: &gtk::Label) -> Bar {
     );
     first.set_hexpand(true);
     first.append(&menu());
+    // In a narrow window with large letters the month and the year stand below each other.
+    title.set_wrap(true);
     first.append(title);
     bar.append(&first);
     bar.append(&second);
-    let press = |button: &gtk::Button, action: &str| {
+    let [steps, pages] = [(), ()].map(|()| gtk::Box::new(gtk::Orientation::Horizontal, 5));
+    second.append(&steps);
+    second.append(&pages);
+    let press = |row: &gtk::Box, button: &gtk::Button, action: &str| {
         button.set_action_name(Some(action));
-        second.append(button);
+        row.append(button);
     };
-    press(&round("go-previous-symbolic", &say("Back")), "win.back");
+    press(&steps, &round("go-previous-symbolic", &say("Back")), "win.back");
     let today = gtk::Button::builder()
         .label(say("Today"))
         .css_classes(["plain"])
         .valign(gtk::Align::Center)
         .build();
-    press(&today, "win.today");
-    press(&round("go-next-symbolic", &say("Forward")), "win.on");
+    press(&steps, &today, "win.today");
+    press(&steps, &round("go-next-symbolic", &say("Forward")), "win.on");
     for (symbol, name, action) in [
         ("view-grid-symbolic", say("Month"), "win.month"),
         ("view-dual-symbolic", say("Week"), "win.week"),
     ] {
-        press(toggle(symbol, &name).upcast_ref(), action);
+        press(&pages, toggle(symbol, &name).upcast_ref(), action);
     }
     let search = round("search-symbolic", &say("Search"));
-    press(&search, "win.search");
+    press(&second, &search, "win.search");
     Bar {
         all: bar,
         rows: [first, second],
@@ -58,12 +66,18 @@ pub fn bar(title: &gtk::Label) -> Bar {
 impl Bar {
     /// Where the window is narrow, the name of the month and the buttons are two rows. The search then stands beside
     /// the name, because the buttons need the whole width.
-    pub fn turn(&self, side: gtk::Orientation) {
+    pub fn turn(&self, side: gtk::Orientation, width: i32) {
         if self.all.orientation() != side {
             self.all.set_orientation(side);
             let is_narrow = side == gtk::Orientation::Vertical;
             self.rows[usize::from(is_narrow)].remove(&self.search);
             self.rows[usize::from(!is_narrow)].append(&self.search);
+        }
+        // With large letters and long words the two pages get a row of their own.
+        let second = &self.rows[1];
+        second.set_orientation(gtk::Orientation::Horizontal);
+        if second.measure(gtk::Orientation::Horizontal, -1).0 + 2 * EDGE > width {
+            second.set_orientation(gtk::Orientation::Vertical);
         }
     }
 }

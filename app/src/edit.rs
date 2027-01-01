@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use beonux_calendar_core::{Day, End, Event, Every, Moment, Repeat, When};
+use beonux_look::button::wrap;
 use beonux_look::choice::Choice;
 use beonux_look::{field, row};
 use gtk::accessible::Property;
@@ -357,11 +358,13 @@ fn repeat(choice: usize, first: Day, last: Option<Day>) -> Option<Repeat> {
 }
 
 fn action(name: &str, action: &str, class: &str) -> gtk::Button {
-    gtk::Button::builder()
+    let button = gtk::Button::builder()
         .label(name)
         .action_name(action)
         .css_classes([class])
-        .build()
+        .build();
+    wrap(&button);
+    button
 }
 
 /// The list for how an event comes back.

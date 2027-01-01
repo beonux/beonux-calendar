@@ -221,7 +221,7 @@ impl Window {
             gtk::Orientation::Horizontal
         };
         self.both.set_orientation(side);
-        self.bar.turn(side);
+        self.bar.turn(side, width);
         if width < SLIM {
             self.window.add_css_class("slim");
         } else {

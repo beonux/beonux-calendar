@@ -2,6 +2,7 @@
 //! The chosen day beside the page, with everything that is on it. The same list shows what a search has found.
 
 use beonux_calendar_core::{Calendar, Day, Event, When};
+use beonux_look::button::wrap;
 use gtk::prelude::*;
 
 use crate::month::{empty, title};
@@ -37,6 +38,7 @@ impl List {
             .css_classes(["main"])
             .action_name("win.new")
             .build();
+        wrap(&add);
         let all = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(8)

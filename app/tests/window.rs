@@ -148,7 +148,9 @@ mod linux {
         seen.add("Dentist", 0);
         assert_eq!(seen.note(), "Saved.");
         assert_eq!(seen.rows(), ["Dentist | 09:00 – 10:00"]);
-        assert_eq!(seen.texts("event"), ["09:00 Dentist"]);
+        until("the event stands in its day", || {
+            seen.texts("event") == ["09:00 Dentist"]
+        });
         let text = fs::read_to_string(kept()).unwrap();
         assert!(text.contains("SUMMARY:Dentist"), "{text}");
         seen.of_class::<gtk::Button>("row")[0].emit_clicked();

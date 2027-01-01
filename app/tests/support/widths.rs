@@ -9,8 +9,15 @@ use crate::seen::{Seen, until};
 
 /// Every button is large enough, and nothing is cut off.
 pub fn look(seen: &Seen, page: &str) {
-    until("all have their size", || {
-        seen.parts::<gtk::Button>().iter().all(|button| button.width() > 0)
+    let fits = |button: &gtk::Button| {
+        let place = button.compute_bounds(&seen.0);
+        let right = place.map_or(f32::MAX, |place| place.x() + place.width());
+        button.width() > 0 && right <= seen.0.width() as f32
+    };
+    // GTK gives the places a little later than the width. What is still cut off after a second stays so.
+    let end = Instant::now() + Duration::from_secs(1);
+    until("all have their places", || {
+        seen.parts::<gtk::Button>().iter().all(fits) || Instant::now() > end
     });
     for button in seen.parts::<gtk::Button>() {
         let place = button.compute_bounds(&seen.0).unwrap();
@@ -39,19 +46,32 @@ fn shoot(seen: &Seen, name: &str) {
         return;
     };
     let (width, height) = (f64::from(seen.0.width()), f64::from(seen.0.height()));
-    let snapshot = gtk::Snapshot::new();
-    snapshot.scale(2.0, 2.0);
-    gtk::WidgetPaintable::new(Some(&seen.0)).snapshot(&snapshot, width, height);
     // GTK gives nothing while it draws.
-    let Some(node) = snapshot.to_node() else { return };
-    let texture = seen.0.renderer().unwrap().render_texture(node, None);
+    let node = std::cell::OnceCell::new();
+    until("the window is drawn", || {
+        let snapshot = gtk::Snapshot::new();
+        snapshot.scale(2.0, 2.0);
+        gtk::WidgetPaintable::new(Some(&seen.0)).snapshot(&snapshot, width, height);
+        snapshot.to_node().is_some_and(|drawn| node.set(drawn).is_ok())
+    });
+    let texture = seen.0.renderer().unwrap().render_texture(node.get().unwrap(), None);
     let language = std::env::var("LC_ALL").unwrap_or_default();
     let file = format!("{}-{name}.png", language.get(..2).unwrap_or("en"));
     texture.save_to_png(std::path::Path::new(&folder).join(file)).unwrap();
 }
 
-/// Half of a screen of 1280 points is 612 wide. This was once cut off.
+/// Half of a screen of 1280 points is 612 wide. This was once cut off. All fits with the usual letters and with the
+/// largest that System Settings offers.
 pub fn half(seen: &Seen) {
+    let settings = gtk::Settings::default().unwrap();
+    let usual = settings.gtk_xft_dpi();
+    each_width(seen, "");
+    settings.set_gtk_xft_dpi(usual * 3 / 2);
+    each_width(seen, "-large");
+    settings.set_gtk_xft_dpi(usual);
+}
+
+fn each_width(seen: &Seen, letters: &str) {
     for (width, page) in [
         (987, "month"),
         (612, "month"),
@@ -63,12 +83,15 @@ pub fn half(seen: &Seen) {
         seen.0.set_default_size(width, 610);
         until("the window has this width", || seen.0.width() == width);
         seen.act(page);
+        let is_wide = || seen.of_class::<gtk::Box>("body")[0].orientation() == gtk::Orientation::Horizontal;
+        // With large letters a wide window may have its parts below each other too.
+        until("the parts stand as the width allows", || {
+            is_wide() == (width == 987) || (width == 987 && !letters.is_empty())
+        });
         let end = Instant::now() + Duration::from_millis(100);
         until("the parts have their places", || Instant::now() > end);
-        look(seen, &format!("{page} at {width}"));
-        shoot(seen, &format!("{width}-{page}"));
-        let is_wide = seen.of_class::<gtk::Box>("body")[0].orientation() == gtk::Orientation::Horizontal;
-        assert_eq!(is_wide, width == 987, "{page} at {width}");
+        look(seen, &format!("{page} at {width}{letters}"));
+        shoot(seen, &format!("{width}-{page}{letters}"));
     }
 }
 
