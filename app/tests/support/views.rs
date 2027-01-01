@@ -51,6 +51,22 @@ pub fn week(seen: &Seen) {
     assert_eq!(seen.of_class::<gtk::Button>("day").len(), 42);
 }
 
+/// The line that says "Saved." takes height away, and the event of a late hour is still seen whole.
+pub fn saved(seen: &Seen) {
+    for (title, hour) in [("Lunch", "13"), ("Supper", "22"), ("Swim", "6")] {
+        seen.act("new");
+        seen.write("Beginning", hour);
+        seen.entry("What is it?").set_text(title);
+        seen.press("Done");
+        let mut hours = seen.parts::<gtk::ScrolledWindow>();
+        hours.retain(|part| part.vadjustment().upper() > 2_000.0);
+        until(title, || {
+            let place = seen.piece(title).compute_bounds(&hours[0]).unwrap();
+            place.height() > 80.0 && place.y() >= 0.0 && place.y() + place.height() <= hours[0].height() as f32
+        });
+    }
+}
+
 /// A day of the small month is a square, and one of the large month no longer than the golden ratio.
 pub fn squares(seen: &Seen) {
     seen.0.set_default_size(770, 680);

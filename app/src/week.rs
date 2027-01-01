@@ -14,6 +14,8 @@ use crate::words::{clock, long_date, say, week_begins, weekday};
 
 /// The height of an hour, so that half of one has room for a finger.
 const HOUR: i32 = 89;
+/// So much is seen above and below an event that was just written.
+const AROUND: f64 = 8.0;
 /// The shortest event is drawn as long as this, in minutes.
 const LEAST: i64 = 30;
 
@@ -141,6 +143,25 @@ impl Week {
                 let place = place.clone();
                 gtk::glib::idle_add_local_once(move || place.set_value(f64::from(7 * HOUR)));
             }
+        });
+    }
+
+    /// Bring what was just written into sight, whole. The line that says so takes height away first.
+    pub fn reveal(&self, when: When) {
+        // What lasts whole days stands above the hours, and is always seen.
+        if matches!(when, When::Days(..)) || !self.scroll.is_mapped() {
+            return;
+        }
+        let (from, to) = minutes(when, when.touches().0);
+        let [from, to] = [from, to.max(from + LEAST)].map(|minute| minute as f64 * f64::from(HOUR) / 60.0);
+        let is_laid = Cell::new(false);
+        self.scroll.add_tick_callback(move |scroll, _| {
+            // The first call comes before the page has its new height.
+            if !is_laid.replace(true) {
+                return gtk::glib::ControlFlow::Continue;
+            }
+            scroll.vadjustment().clamp_page(from - AROUND, to + AROUND);
+            gtk::glib::ControlFlow::Break
         });
     }
 }

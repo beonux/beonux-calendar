@@ -10,6 +10,7 @@
 
 ### Changes
 
+- An event that was just saved is seen whole. The line that says so covered a part of it at a late hour.
 - Calendar opens with a day: its hours at the left, and a small month with square days at the right. Ctrl and 1, 2 and 3 show a day,
   a week and a month. A week and a month have the whole window, and a press on a day in them opens it.
 - The window comes also when you open the app at the moment in which it ends. Nothing came then.

@@ -293,12 +293,14 @@ impl Window {
             .as_ref()
             .map_or_else(|| glib::uuid_string_random().into(), |(event, _)| event.id.clone());
         let event = self.editor.read(&id, all);
-        let day = whole.map_or(event.when.touches().0, |(_, at)| next(&event, at));
+        let when = event.when;
+        let day = whole.map_or(when.touches().0, |(_, at)| next(&event, at));
         let kept = self.store.change(|calendar| {
             alone.iter().for_each(|(event, at)| calendar.skip(&event.id, *at));
             calendar.put(event);
         });
         self.after(kept, &say("Saved."), day);
+        self.week.reveal(when);
     }
 
     fn delete(self: &Rc<Self>, all: bool) {

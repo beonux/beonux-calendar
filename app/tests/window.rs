@@ -38,7 +38,7 @@ mod linux {
 
     use crate::reach;
     use crate::seen::{Seen, all, kept, until};
-    use crate::views::{open_day, squares, week};
+    use crate::views::{open_day, saved, squares, week};
     use crate::widths::{half, look, narrow};
 
     type Try = fn(&Seen);
@@ -52,7 +52,7 @@ mod linux {
         let app = beonux_calendar::app();
         app.set_flags(app.flags() | gio::ApplicationFlags::NON_UNIQUE);
         app.register(gio::Cancellable::NONE).unwrap();
-        let tries: [(&str, Try); 17] = [
+        let tries: [(&str, Try); 18] = [
             ("today is chosen at the start", start),
             ("every button has room for a finger", room_for_a_finger),
             ("half of a small screen shows everything", half),
@@ -65,6 +65,7 @@ mod linux {
             ("another rhythm has a last day", rhythm),
             ("a day is chosen from a month", dates),
             ("a week shows its hours", week),
+            ("an event is seen whole when it is saved", saved),
             ("the days of a month are nearly square", squares),
             ("a pressed day of a month or a week opens", open_day),
             ("an event is found by its words", search),
