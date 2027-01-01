@@ -200,3 +200,19 @@ pub fn hours(seen: &Seen) {
     seen.press("Close");
     fs::remove_file(rules).unwrap();
 }
+
+/// Hours that cannot be saved do not count, and the fields show the ones that do.
+pub fn unsaved_hours(seen: &Seen) {
+    let folder = gtk::glib::user_config_dir().join("beonux-calendar/rules");
+    fs::create_dir_all(&folder).unwrap();
+    seen.act("planning");
+    assert!(seen.texts("quiet").iter().any(|text| text == "Starts at"));
+    seen.write("Starts at", "20:00");
+    assert_eq!(seen.note(), "Couldn’t save your planning hours. Please try again.");
+    assert_eq!(seen.entry("Starts at").text(), "09:00");
+    seen.press("Done");
+    seen.write(LINE, "1 hour for the slides");
+    assert!(!offer(seen).unwrap().contains("20:00"));
+    seen.press("Not Now");
+    fs::remove_dir(folder).unwrap();
+}

@@ -242,10 +242,14 @@ impl Window {
     /// Keep what that page says.
     pub(super) fn keep_rules(self: &Rc<Self>) {
         let rules = self.planning.read();
-        if rules == self.rules.replace(rules) {
+        let old = self.rules.replace(rules);
+        if rules == old {
             return;
         }
         if rules.keep(&rules::file()).is_err() {
+            // What is not saved does not count either.
+            self.rules.set(old);
+            self.planning.show(old);
             self.note
                 .say(&say("Couldn’t save your planning hours. Please try again."), None);
         }

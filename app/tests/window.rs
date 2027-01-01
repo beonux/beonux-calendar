@@ -51,12 +51,13 @@ mod linux {
 
     type Try = fn(&Seen);
 
-    const TRIES: [(&str, Try); 25] = [
+    const TRIES: [(&str, Try); 26] = [
         ("a card tells what begins", card::card),
         ("a typed line is understood before it is kept", plans::line),
         ("a task gets a time after a yes", plans::task),
         ("a task that lost its time moves after a yes", plans::moved),
         ("a plan keeps to the hours of the person", plans::hours),
+        ("hours that cannot be saved do not count", plans::unsaved_hours),
         ("today is chosen at the start", start),
         ("every button has room for a finger", room_for_a_finger),
         ("half of a small screen shows everything", half),

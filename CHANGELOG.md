@@ -15,6 +15,8 @@
   or is over before the task is done. Only tasks move, and the last plan can be undone.
 - A card comes when a task begins. systemd starts it, so no program waits.
 - A plan never puts one task over another that has a good time, and looks through other orders before it says that there is no time. A plan that is undone gives back the calendar from before.
+- Planning hours that cannot be saved do not count, and the fields show the old ones again. Their two fields are called "Starts at" and
+  "Ends at", as a screen reader reads them.
 - The hours stay where they are when the fields of an event close. They moved up a little each time. An event that you reached with the keys
   keeps them when the page is drawn anew, which happens once a minute.
 - Who only looks at the days, such as the top bar, leaves a damaged file where it is. The window says so now in each case.
