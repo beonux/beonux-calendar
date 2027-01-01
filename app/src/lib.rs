@@ -9,6 +9,7 @@ mod calls;
 mod card;
 mod day;
 mod edit;
+mod high;
 mod hours;
 mod keys;
 mod month;

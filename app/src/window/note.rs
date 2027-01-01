@@ -20,7 +20,7 @@ impl Note {
         let text = gtk::Label::builder().xalign(0.0).wrap(true).hexpand(true).build();
         let button = gtk::Button::builder().css_classes(["plain"]).build();
         let close = round("window-close-symbolic", &say("Close this line"));
-        close.set_action_name(Some("win.cancel"));
+        close.set_action_name(Some("win.hush"));
         let all = gtk::Box::builder()
             .spacing(8)
             .css_classes(["note"])

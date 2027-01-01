@@ -17,6 +17,7 @@
 - A plan never puts one task over another that has a good time, and looks through other orders before it says that there is no time. When it did not try every order, **Why?** says so. A plan that is undone gives back the calendar from before.
 - A plan names the event that lies on the time of a task. Without a free time, **Why?** shows the length, the deadline and the planning hours.
 - The hours fade out where the page goes on, and a line parts them from a plan. In a small window the reasons of a plan scroll, and the line at the foot stays in sight.
+- The cross beside "Saved." closes only that line. Before, it also refused a plan and closed the fields of an event.
 - A plan for a task of an odd length, such as 50 minutes, begins at a quarter of an hour.
 - Planning hours that cannot be saved do not count, and the fields show the old ones again. Their two fields are called "Starts at" and
   "Ends at", as a screen reader reads them.

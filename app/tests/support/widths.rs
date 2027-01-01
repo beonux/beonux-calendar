@@ -154,10 +154,24 @@ fn plans_fit(seen: &Seen, letters: &str) {
 fn stands_below_the_days(seen: &Seen, about: &str) {
     let place = |class: &str| seen.of_class::<gtk::Box>(class)[0].compute_bounds(&seen.0).unwrap();
     let (days, card, line) = (place("body"), place("offer"), place("ask"));
+    no_empty_line(seen, about);
     assert!(days.y() + days.height() <= card.y(), "{about}: {days:?} {card:?}");
     assert!(card.y() + card.height() <= line.y(), "{about}: {card:?} {line:?}");
     assert!(line.y() + line.height() <= seen.0.height() as f32, "{about}: {line:?}");
     assert!(days.height() > 89.0, "{about}: an hour is seen: {days:?}");
+}
+
+/// Where all words have room, the buttons come right after them.
+fn no_empty_line(seen: &Seen, about: &str) {
+    let card: gtk::Widget = seen.of_class::<gtk::Box>("offer")[0].clone().upcast();
+    let parts = crate::seen::all(&card);
+    let scroll = parts
+        .into_iter()
+        .find_map(|part| part.downcast::<gtk::ScrolledWindow>().ok())
+        .unwrap();
+    let words = scroll.child().and_then(|port| port.first_child()).unwrap();
+    let room = scroll.height() - words.measure(gtk::Orientation::Vertical, words.width()).1;
+    assert!(room <= 0, "{about}: {room} points are empty under the words");
 }
 
 fn each_width(seen: &Seen, letters: &str) {

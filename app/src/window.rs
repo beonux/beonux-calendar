@@ -57,7 +57,7 @@ const SIZE: (i32, i32) = (987, 610);
 type Does = fn(&Rc<Window>);
 
 /// What each action does.
-const DOES: [(&str, Does); 22] = [
+const DOES: [(&str, Does); 23] = [
     ("new", |this| this.write_new(at_a_good_hour(this.chosen.get()))),
     ("today", |this| this.choose(now().day)),
     ("back", |this| this.turn(-1)),
@@ -68,6 +68,8 @@ const DOES: [(&str, Does); 22] = [
     ("open", Window::open_file),
     ("copy", Window::save_copy),
     ("cancel", Window::cancel),
+    // Only the line that says what was done. A plan and open fields stay.
+    ("hush", |this| this.note.all.set_visible(false)),
     ("save-all", |this| this.save(true)),
     ("save-one", |this| this.save(false)),
     ("delete-all", |this| this.delete(true)),

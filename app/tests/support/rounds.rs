@@ -93,6 +93,23 @@ fn clock(at: Moment) -> String {
     format!("{:02}:{:02}", at.minute / 60, at.minute % 60)
 }
 
+/// The line that says "Saved." goes away alone: a plan waits on, and fields keep what was typed.
+pub fn hushed(seen: &Seen) {
+    seen.act("week");
+    seen.write(LINE, "1 hour for the letter");
+    seen.press("Accept");
+    seen.write(LINE, "2 hours for the slides");
+    seen.press("Close this line");
+    seen.press("Not Now");
+    seen.act("undo");
+    until("it is undone", || events().events.is_empty());
+    seen.act("new");
+    seen.entry("What is it?").set_text("Dentist");
+    seen.press("Close this line");
+    assert_eq!(seen.entry("What is it?").text(), "Dentist");
+    seen.press("Cancel");
+}
+
 /// A no changes no letter of the file, and there is nothing to undo.
 pub fn refused(seen: &Seen) {
     seen.add("Dentist", 0);

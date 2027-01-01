@@ -56,7 +56,7 @@ mod linux {
 
     type Try = fn(&Seen);
 
-    const TRIES: [(&str, Try); 28] = [
+    const TRIES: [(&str, Try); 29] = [
         ("a card tells what begins", card::card),
         ("a typed line is understood before it is kept", plans::line),
         ("a task gets a time after a yes", plans::task),
@@ -65,6 +65,7 @@ mod linux {
         ("hours that cannot be saved do not count", plans::unsaved_hours),
         ("nothing drifts in twelve rounds", rounds::drift),
         ("a refused plan leaves nothing behind", rounds::refused),
+        ("a line that is closed takes nothing with it", rounds::hushed),
         ("today is chosen at the start", start),
         ("every button has room for a finger", room_for_a_finger),
         ("half of a small screen shows everything", half),

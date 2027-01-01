@@ -7,6 +7,7 @@ use beonux_look::button::wrap;
 use gtk::prelude::*;
 
 use crate::ask::{length, moment, until};
+use crate::high;
 use crate::month::{empty, title};
 use crate::words::{clock, colon, say, short};
 
@@ -39,12 +40,7 @@ impl Offer {
         words.append(&text);
         words.append(&room);
         // In a small window the words scroll. The buttons, the days and the line at the foot stay in sight.
-        let words = gtk::ScrolledWindow::builder()
-            .child(&words)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            .min_content_height(21)
-            .build();
+        let words = high::scroll(&words);
         let why = gtk::ToggleButton::builder()
             .label(say("Why?"))
             .css_classes(["plain"])
