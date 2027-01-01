@@ -17,20 +17,26 @@
 
 mod calendar;
 mod day;
+pub mod desk;
 mod event;
+pub mod json;
 mod lanes;
 mod lines;
+mod plan;
 mod read;
 mod region;
 mod repeat;
+mod understand;
 mod write;
 
 pub use calendar::{Calendar, Shown};
 pub use day::{Date, Day, Moment};
-pub use event::{Event, When};
+pub use event::{Event, Task, When};
 pub use lanes::{Lane, lanes};
 pub use lines::Fault;
+pub use plan::{Hours, Move, Plan, Why, first_free, places, plan};
 pub use read::{Clock, Zone, read};
 pub use region::first_weekday;
 pub use repeat::{End, Every, Repeat};
+pub use understand::{Tongue, Wish, understand};
 pub use write::write;

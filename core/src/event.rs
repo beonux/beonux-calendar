@@ -1,6 +1,7 @@
 //! One event.
 
 use crate::day::{Day, Moment};
+use crate::desk::Spot;
 use crate::repeat::{Every, Repeat};
 
 /// When an event is.
@@ -48,6 +49,17 @@ impl When {
     }
 }
 
+/// What makes an event a task: a plan may give it another time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Task {
+    /// It has to be over at this moment.
+    pub due: Option<Moment>,
+    /// The person has done it.
+    pub is_done: bool,
+    /// Where it began before the last plan that was accepted, so that it can go back.
+    pub was: Option<Moment>,
+}
+
 /// One event of the calendar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Event {
@@ -65,6 +77,10 @@ pub struct Event {
     pub repeat: Option<Repeat>,
     /// Days on which it does not come back.
     pub skipped: Vec<Day>,
+    /// Whether a plan may move it, and until when it has to be done.
+    pub task: Option<Task>,
+    /// The windows that come back when it begins, from left to right.
+    pub desk: Vec<Spot>,
     /// Lines of its file that this calendar does not know. They are kept as they are.
     pub other: Vec<String>,
 }
@@ -81,8 +97,28 @@ impl Event {
             when,
             repeat: None,
             skipped: Vec::new(),
+            task: None,
+            desk: Vec::new(),
             other: Vec::new(),
         }
+    }
+
+    /// Whether other people are invited, as its file says. What they see never moves by itself.
+    #[must_use]
+    pub fn has_others(&self) -> bool {
+        let is_guest = |line: &String| {
+            let name = line.split([':', ';']).next().unwrap_or_default();
+            name.eq_ignore_ascii_case("ATTENDEE")
+        };
+        self.other.iter().any(is_guest)
+    }
+
+    /// Whether the person is told when it begins: it is something to do, or its windows come back.
+    #[must_use]
+    pub fn calls(&self) -> bool {
+        let is_open = self.task.is_some_and(|task| !task.is_done);
+        let is_done = self.task.is_some_and(|task| task.is_done);
+        is_open || !is_done && !self.desk.is_empty()
     }
 
     /// Give every time new days or hours. A person saw the time that begins on `at`, and gave it this one.

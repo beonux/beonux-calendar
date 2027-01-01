@@ -8,7 +8,9 @@ use std::hint::black_box;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use beonux_calendar_core::{Calendar, Day, End, Event, Every, Moment, Repeat, When, lanes, read, write};
+use beonux_calendar_core::{
+    Calendar, Day, End, Event, Every, Hours, Moment, Repeat, Task, Tongue, When, lanes, plan, read, understand, write,
+};
 
 /// The fastest of five rounds, so that another program does not count.
 fn is_fast(name: &str, limit: f64, mut work: impl FnMut()) -> bool {
@@ -75,6 +77,24 @@ fn rules(from: Day, to: Day) -> bool {
     beside && longest
 }
 
+/// Whether a plan is there before anybody waits: 200 tasks between 10,000 events.
+fn plans(calendar: &Calendar, now: Moment) -> bool {
+    let task = |number: i64| {
+        let mut event = Event::new(&format!("t{number}"), "Letter", When::times(now, now.plus(45)));
+        event.task = Some(Task::default());
+        event
+    };
+    let tasks: Vec<_> = (0..200).map(task).collect();
+    let planned = is_fast("a plan for 200 tasks", 15.0, || {
+        black_box(plan(calendar, &tasks, Hours::default(), now));
+    });
+    let line = "two hours for the slides before friday";
+    let understood = is_fast("a typed line", 0.1, || {
+        black_box(understand(black_box(line), now, Tongue::English));
+    });
+    planned && understood
+}
+
 fn main() -> ExitCode {
     let calendar = full();
     let page = Day::new(2026, 12, 30).expect("a day").month_page(0);
@@ -87,6 +107,7 @@ fn main() -> ExitCode {
         }),
         files(&calendar, Moment::new(page[0], 0).expect("midnight")),
         rules(page[0], page[41]),
+        plans(&calendar, Moment::new(page[0], 480).expect("a moment")),
     ];
     if good.iter().all(|one| *one) {
         ExitCode::SUCCESS

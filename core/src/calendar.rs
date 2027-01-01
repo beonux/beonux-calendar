@@ -1,6 +1,6 @@
 //! All events, and those of some days.
 
-use crate::day::Day;
+use crate::day::{Day, Moment};
 use crate::event::{Event, When};
 
 /// All events of a person.
@@ -46,6 +46,19 @@ impl Calendar {
             .collect();
         all.sort_by(|one, other| one.order().cmp(&other.order()));
         all
+    }
+
+    /// What the person is told of from one moment until another: when it begins, and when it ends. The moment `after`
+    /// itself does not count, and `until` does.
+    #[must_use]
+    pub fn calls(&self, after: Moment, until: Moment) -> Vec<(Moment, Moment, &Event)> {
+        let shown = self.between(after.day, until.day).into_iter();
+        let calls = shown.filter(|shown| shown.event.calls());
+        let times = calls.filter_map(|shown| match shown.when {
+            When::Times(from, to) => Some((from, to, shown.event)),
+            When::Days(..) => None,
+        });
+        times.filter(|(from, ..)| after < *from && *from <= until).collect()
     }
 
     /// The event with this name.

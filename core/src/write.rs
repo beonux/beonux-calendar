@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use crate::calendar::Calendar;
 use crate::day::{Day, Moment};
-use crate::event::{Event, When};
+use crate::event::{Event, Task, When};
 use crate::lines::{escaped, fold};
 use crate::repeat::{End, Every, Repeat};
 
@@ -47,8 +47,23 @@ fn one(event: &Event, now: Moment, into: &mut String) {
     for (name, text) in texts.iter().filter(|(_, text)| !text.is_empty()) {
         line(&format!("{name}:{}", escaped(text)));
     }
+    event.task.iter().for_each(|task| line(&todo(*task)));
+    for spot in &event.desk {
+        line(&format!("X-BEONUX-WINDOW;WIDTH={}:{}", spot.width, escaped(&spot.app)));
+    }
     kept(event).for_each(line);
     fold("END:VEVENT", into);
+}
+
+/// What makes an event a task. Other calendars keep this line, and do not show it.
+fn todo(task: Task) -> String {
+    let about = |name, at: Option<Moment>| at.map_or_else(String::new, |at| format!(";{name}={}", moment(at)));
+    let state = if task.is_done { "DONE" } else { "OPEN" };
+    format!(
+        "X-BEONUX-TASK{}{}:{state}",
+        about("DUE", task.due),
+        about("WAS", task.was)
+    )
 }
 
 /// When an event begins, and when it is over. A file names the day after the last one.
