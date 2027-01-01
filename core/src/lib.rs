@@ -15,11 +15,10 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod accept;
 mod calendar;
 mod day;
-pub mod desk;
 mod event;
-pub mod json;
 mod lanes;
 mod lines;
 mod plan;
@@ -31,7 +30,7 @@ mod write;
 
 pub use calendar::{Calendar, Shown};
 pub use day::{Date, Day, Moment};
-pub use event::{Event, Task, When};
+pub use event::{Event, Task, Was, When};
 pub use lanes::{Lane, lanes};
 pub use lines::Fault;
 pub use plan::{Hours, Move, Plan, Why, first_free, places, plan};

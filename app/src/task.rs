@@ -31,17 +31,17 @@ impl TaskFields {
             may_move: gtk::Switch::new(),
             more: column(),
             has_due: gtk::Switch::new(),
-            day: DayField::new(&say("Day on which it is due")),
-            time: TimeField::new(&say("Time at which it is due")),
+            day: DayField::new(&say("Due date")),
+            time: TimeField::new(&say("Due time")),
             is_done: gtk::Switch::new(),
         });
-        this.all.append(&switch(&say("A plan may move it"), &this.may_move));
+        this.all
+            .append(&switch(&say("Flexible (may be moved)"), &this.may_move));
         this.all.append(&this.more);
-        this.more
-            .append(&switch(&say("It has to be done by a day"), &this.has_due));
+        this.more.append(&switch(&say("Has a due date"), &this.has_due));
         this.more.append(&this.day.button);
         this.more.append(&this.time.all);
-        this.more.append(&switch(&say("I have done it"), &this.is_done));
+        this.more.append(&switch(&say("Mark as done"), &this.is_done));
         for part in [&this.may_move, &this.has_due] {
             let weak = Rc::downgrade(&this);
             part.connect_active_notify(move |_| weak.upgrade().iter().for_each(|this| this.shows()));

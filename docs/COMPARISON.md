@@ -6,7 +6,7 @@ Calendar reads and writes ordinary calendar files (`.ics`). So the way in is the
 
 ## What does not come along
 
-- **Reminders.** Calendar makes no sound. A silent card comes when a task or an event with windows begins.
+- **Reminders.** Calendar makes no sound. A silent card comes when a task begins.
 - **The connection.** What you change later in the old calendar does not appear here.
 - **Invitations.** An event comes with its title, time, place and notes. Nobody is told that you added it.
 - **A rhythm that has no name here**, such as each third Tuesday and Friday. It stays in the file, and the window shows it once.

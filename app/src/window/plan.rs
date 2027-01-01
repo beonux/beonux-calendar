@@ -4,17 +4,16 @@
 
 use std::rc::Rc;
 
-use beonux_calendar_core::{Calendar, Event, Moment, Plan, Task, When, Wish, places, plan};
+use beonux_calendar_core::{Calendar, Event, Plan, Task, When, Wish, places, plan};
 use gtk::glib;
 use gtk::prelude::WidgetExt;
 
 use super::Window;
 use crate::calls;
-use crate::desktop;
 use crate::month::title;
 use crate::rules::{self, Rules};
 use crate::week::Marks;
-use crate::words::{now, say};
+use crate::words::{begin, now, say};
 
 /// So many other times are offered.
 const OTHERS: usize = 3;
@@ -33,13 +32,6 @@ pub(super) struct Waiting {
     about: Calendar,
 }
 
-fn begin(when: When) -> Moment {
-    match when {
-        When::Times(from, _) => from,
-        When::Days(first, _) => Moment { day: first, minute: 0 },
-    }
-}
-
 /// The next times for a plan that moves one thing.
 fn others(calendar: &Calendar, new: &[Event], plan: &Plan, rules: Rules) -> Vec<When> {
     let [one] = plan.moves.as_slice() else {
@@ -52,7 +44,10 @@ fn others(calendar: &Calendar, new: &[Event], plan: &Plan, rules: Rules) -> Vec<
         when: one.to,
         ..event.clone()
     });
-    let all = there.map(|event| places(calendar, &event, rules.hours, now(), OTHERS + 1));
+    // What is new does not begin before the time that the person has typed.
+    let typed = new.iter().find(|event| event.id == one.id);
+    let first = typed.map_or(now(), |event| begin(event.when).max(now()));
+    let all = there.map(|event| places(calendar, &event, rules.hours, first, OTHERS + 1));
     let all = all.into_iter().flatten().filter(|when| *when != one.to);
     all.take(OTHERS).collect()
 }
@@ -174,6 +169,7 @@ impl Window {
             let old = waits.plan.moves.first_mut().zip(waits.others.get_mut(at));
             old.into_iter()
                 .for_each(|(one, other)| std::mem::swap(&mut one.to, other));
+            waits.others.sort_by_key(|when| begin(*when).minutes());
         }
         self.show_plan(true);
     }
@@ -202,7 +198,7 @@ impl Window {
         if !self.is_fresh() {
             self.look_again();
             self.note
-                .say(&say("Your calendar has changed. This is a new plan."), None);
+                .say(&say("Your calendar changed. Here is an updated plan."), None);
             return;
         }
         let Some(waits) = self.waiting.borrow().clone() else {
@@ -220,19 +216,21 @@ impl Window {
             self.offer.hide();
             self.ask.wait(false);
         }
-        self.after(kept, &say("Planned."), begin(first).day);
+        self.after(kept, &say("Scheduled."), begin(first).day);
         self.week.reveal(first);
     }
 
     /// Take the last plan back, also days after it.
     pub(super) fn plan_back(self: &Rc<Self>) {
         let back = self.store.with(|calendar| calendar.before_the_plan(now()));
-        let Some((_, first)) = back.first() else {
-            self.note.say(&say("There is no plan to take back."), None);
+        let Some((_, first)) = back.first().cloned() else {
+            self.note.say(&say("There is no plan to undo."), None);
             return;
         };
+        // What came with the plan goes away, and the page stays where it is.
+        let day = first.map_or_else(|| self.chosen.get(), |first| begin(first).day);
         let kept = self.store.change(|calendar| calendar.take_plan_back(now()));
-        self.after(kept, &say("The last plan is taken back."), begin(*first).day);
+        self.after(kept, &say("Last plan undone."), day);
     }
 
     /// Where a person says when something may be planned.
@@ -249,19 +247,9 @@ impl Window {
         }
         if rules.keep(&rules::file()).is_err() {
             self.note
-                .say(&say("Your planning hours could not be saved. Try again."), None);
+                .say(&say("Couldn’t save your planning hours. Please try again."), None);
         }
         self.check();
-    }
-
-    /// Bring the windows of the event back whose fields are open.
-    pub(super) fn open_windows(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        desktop::bring_back(self.editor.desk(), move |missing| {
-            let this = weak.upgrade().filter(|_| !missing.is_empty());
-            this.iter()
-                .for_each(|this| this.note.say(&desktop::did_not_open(&missing), None));
-        });
     }
 
     /// The events as the plan would have them, with their old places.

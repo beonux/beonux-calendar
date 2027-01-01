@@ -36,8 +36,8 @@ impl Planning {
     pub fn new() -> Rc<Self> {
         let this = Rc::new(Self {
             all: gtk::Box::new(gtk::Orientation::Vertical, 8),
-            from: TimeField::new(&say("Planning begins at")),
-            to: TimeField::new(&say("Planning ends at")),
+            from: TimeField::new(&say("Starts at")),
+            to: TimeField::new(&say("Ends at")),
             days: days(),
             free: gtk::Switch::new(),
             is_shown: Cell::new(false),
@@ -57,9 +57,7 @@ impl Planning {
         };
         let fields = gtk::Box::new(gtk::Orientation::Vertical, 5);
         fields.append(&head);
-        fields.append(&text(&say(
-            "A plan uses only these hours. What has a fixed time never moves.",
-        )));
+        fields.append(&text(&say("Plans only use these hours. Fixed events never move.")));
         for (name, field) in [(say("From"), &self.from), (say("Until"), &self.to)] {
             fields.append(&text(&name));
             fields.append(&field.all);
@@ -74,7 +72,7 @@ impl Planning {
             week.attach(day, at as i32 % ROW, at as i32 / ROW, 1, 1);
         }
         fields.append(&week);
-        fields.append(&switch(&say("Move my tasks without asking"), &self.free));
+        fields.append(&switch(&say("Move my tasks automatically"), &self.free));
         let room = gtk::ScrolledWindow::builder()
             .child(&fields)
             .hscrollbar_policy(gtk::PolicyType::Never)

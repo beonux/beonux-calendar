@@ -107,7 +107,7 @@ fn menu() -> gtk::MenuButton {
     let (new, undo, back, hours, open, copy) = (
         say("New Event"),
         say("Undo"),
-        say("Take the Last Plan Back"),
+        say("Undo Last Plan"),
         say("Planning Hours"),
         say("Open a Calendar File"),
         say("Save a Copy"),

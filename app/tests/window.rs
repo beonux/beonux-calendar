@@ -14,8 +14,8 @@ fn main() {
 }
 
 #[cfg(target_os = "linux")]
-#[path = "support/desk.rs"]
-mod desk;
+#[path = "support/card.rs"]
+mod card;
 #[cfg(target_os = "linux")]
 #[path = "support/plans.rs"]
 mod plans;
@@ -42,18 +42,17 @@ mod linux {
     use gtk::prelude::*;
     use gtk::{gio, glib};
 
-    use crate::desk;
+    use crate::card;
     use crate::plans;
     use crate::reach;
     use crate::seen::{Seen, all, kept, until};
-    use crate::views::{open_day, saved, squares, week};
+    use crate::views::{keys, open_day, saved, squares, stays, week};
     use crate::widths::{half, look, narrow};
 
     type Try = fn(&Seen);
 
-    const TRIES: [(&str, Try); 24] = [
-        ("the windows of an event come back", desk::windows),
-        ("a card tells what begins", desk::card),
+    const TRIES: [(&str, Try); 25] = [
+        ("a card tells what begins", card::card),
         ("a typed line is understood before it is kept", plans::line),
         ("a task gets a time after a yes", plans::task),
         ("a task that lost its time moves after a yes", plans::moved),
@@ -71,6 +70,8 @@ mod linux {
         ("a day is chosen from a month", dates),
         ("a week shows its hours", week),
         ("an event is seen whole when it is saved", saved),
+        ("the hours stay when fields close", stays),
+        ("an event drawn anew keeps the keys", keys),
         ("the days of a month are nearly square", squares),
         ("a pressed day of a month or a week opens", open_day),
         ("an event is found by its words", search),
@@ -84,7 +85,6 @@ mod linux {
         }
         let work = glib::MainContext::default();
         let _owner = work.acquire().unwrap();
-        desk::open();
         let app = beonux_calendar::app();
         app.set_flags(app.flags() | gio::ApplicationFlags::NON_UNIQUE);
         app.register(gio::Cancellable::NONE).unwrap();
@@ -119,7 +119,7 @@ mod linux {
     fn with_a_home_of_its_own() -> i32 {
         let home = std::env::temp_dir().join(format!("beonux-calendar-window-{}", std::process::id()));
         let path = std::env::var("PATH").unwrap_or_default();
-        desk::prepare(&home);
+        card::prepare(&home);
         let start = |word: &str, language: Option<&str>| {
             let mut again = Command::new(std::env::current_exe().unwrap());
             again
@@ -127,8 +127,7 @@ mod linux {
                 .env("XDG_DATA_HOME", &home)
                 .env("XDG_CONFIG_HOME", home.join("config"))
                 .env("XDG_STATE_HOME", home.join("state"))
-                // Neither the windows nor the timers of the person who tests.
-                .env("NIRI_SOCKET", home.join("desktop"))
+                // Not the timers of the person who tests.
                 .env("PATH", format!("{}:{path}", home.join("bin").display()))
                 .env("TZ", "Europe/London");
             if let Some(language) = language {

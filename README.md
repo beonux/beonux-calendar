@@ -138,14 +138,13 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | Events | Hours or whole days, a place and notes, written beside the page and without a dialog | Works in the tests |
 | A typed line | `lunch with Ana tuesday 13`, in English or French, by rules and without an AI | Works in the tests |
 | Plans | The first free time for a task, with the reason. Nothing moves before you accept | Works in the tests |
-| Windows | An event brings back the apps that stood beside Calendar, with their widths. Only with the window manager of Beonux | Works in the tests |
 | Repeating | Each day, week, second week, month or year, with a last day. One of them can change alone | Works in the tests |
 | Search | In titles, places and notes | Works in the tests |
 | Calendar files | Files with the ending `.ics` can be added, after you say yes, and saved | Works in the tests |
 | Hands | Mouse, touch and keyboard, each control at least 44 by 44 pixels, a day 43 wide in a window below 308 | Works in the tests |
 | Narrow windows | Everything below each other, from 377 pixels on | Works in the tests |
 | Languages | English and French, and the first day of the week as in your region | Works in the tests |
-| A card | It says when a task begins, or an event with windows, without a sound | Works in the tests |
+| A card | It says when a task begins, without a sound | Works in the tests |
 | In Beonux | From the launcher and the top bar | Works in the test images |
 
 ---
@@ -165,7 +164,7 @@ Calendar keeps one calendar on one computer. For accounts, reminders with a soun
 | Write it | 12.7 milliseconds | 150 milliseconds | Apple computer, 30 December 2026 |
 | Search in it | 0.6 milliseconds | 60 milliseconds | Apple computer, 30 December 2026 |
 | Place 1,000 events that overlap | 7 microseconds | 10,000 microseconds | Apple computer, 30 December 2026 |
-| A plan for 200 tasks | 1.1 milliseconds | 15 milliseconds | PC with a Ryzen processor, 1 January 2027 |
+| A plan for 200 tasks | 5.5 milliseconds | 15 milliseconds | PC with a Ryzen processor, 1 January 2027 |
 | Understand a typed line | 1 microsecond | 100 microseconds | PC with a Ryzen processor, 1 January 2027 |
 
 `make bench` fails when a limit is passed. Nobody has measured the memory of the window yet.
@@ -176,11 +175,7 @@ Calendar keeps one calendar on one computer. For accounts, reminders with a soun
 
 ### Say what you have to do, and it finds the time
 
-A task has a length and a day on which it is due. Calendar proposes the first free time within your planning hours, and says why. When something takes that time later, it proposes another one. You accept each plan or refuse it, and the last one can be taken back days later.
-
-### Your windows come back
-
-Keep the windows that stand beside Calendar with a task. When it begins, a card offers to bring them back on an empty desktop. Calendar keeps the names of the apps and their widths, and no titles.
+A task has a length and a day on which it is due. Calendar proposes the first free time within your planning hours, and says why. When something takes that time later, it proposes another one. You accept each plan or refuse it, and the last one can be undone days later.
 
 ### Your events are one file
 
@@ -246,7 +241,7 @@ assert_eq!(class.between(monday, monday.plus(6)).len(), 7);
 ## When not to use beonux-calendar
 
 - **On more than one device.** Nothing is sent to a phone or to another computer.
-- **To be reminded with a sound.** A card comes without one, and only for tasks and for events with windows.
+- **To be reminded with a sound.** A card comes without one, and only for tasks.
 - **To invite other people.** It sends no mail and knows no accounts.
 - **For work that cannot wait.** It is in preparation.
 
@@ -262,7 +257,7 @@ assert_eq!(class.between(monday, monday.plus(6)).len(), 7);
 
 ## Security
 
-The app never uses the internet. From outside it takes a calendar file, which somebody else may have written, and from the window manager which windows are open. The [threat model](docs/THREAT_MODEL.md) says what such a file could do, and what stops it.
+The app never uses the internet. From outside it takes a calendar file, which somebody else may have written. The [threat model](docs/THREAT_MODEL.md) says what such a file could do, and what stops it.
 
 Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 

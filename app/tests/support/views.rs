@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The three pages: a day, a week and a month.
 
+use std::fs;
+
 use gtk::prelude::*;
 
-use crate::seen::{Seen, until};
+use crate::seen::{Seen, kept, until};
 
 /// Seven is the first hour, unless now or the next hour would be out of sight.
 fn begins_well(hours: &gtk::Adjustment) -> bool {
@@ -120,5 +122,57 @@ pub fn open_day(seen: &Seen) {
         let body = &seen.of_class::<gtk::Box>("body")[0];
         assert!(!body.can_target(), "a second press goes nowhere");
         until("the next press counts again", || body.can_target());
+    }
+}
+
+/// The hours stay where they are when fields close and when the menu does. A pressed event gives the keys to its title.
+pub fn stays(seen: &Seen) {
+    seen.add("Dentist", 0);
+    seen.view("week");
+    let mut hours = seen.parts::<gtk::ScrolledWindow>();
+    hours.retain(|part| part.vadjustment().upper() > 2_000.0);
+    let hours = hours[0].vadjustment();
+    let wait = || {
+        let end = std::time::Instant::now() + std::time::Duration::from_millis(500);
+        until("GTK had time to scroll", || std::time::Instant::now() > end);
+    };
+    let menu = &seen.parts::<gtk::MenuButton>()[0];
+    for _ in 0..2 {
+        let piece = seen.piece("Dentist");
+        assert!(!piece.gets_focus_on_click());
+        piece.grab_focus();
+        wait();
+        let stood = hours.value();
+        piece.emit_clicked();
+        wait();
+        let title = seen.entry("What is it?");
+        assert!(title.focus_child().is_some(), "the title has the keys");
+        seen.act("cancel");
+        wait();
+        menu.popup();
+        wait();
+        menu.popdown();
+        wait();
+        assert!((hours.value() - stood).abs() < 1.0, "from {stood} to {}", hours.value());
+    }
+}
+
+/// An event that is drawn anew keeps the keys, in the hours and in the list.
+pub fn keys(seen: &Seen) {
+    seen.add("Dentist", 0);
+    for (page, class) in [("week", "piece"), ("day", "piece"), ("day", "row")] {
+        seen.view(page);
+        let event = || seen.of_class::<gtk::Button>(class).into_iter().next();
+        until("the event is seen", || event().is_some_and(|event| event.width() > 0));
+        let was = event().unwrap();
+        assert!(was.grab_focus());
+        // Another program changes something.
+        let new = kept().with_extension("other");
+        let text = fs::read_to_string(kept()).unwrap();
+        fs::write(&new, text.replace("SUMMARY:", "SUMMARY:A ")).unwrap();
+        fs::rename(new, kept()).unwrap();
+        until("the new one has the keys", || {
+            event().is_some_and(|event| event != was && event.is_focus())
+        });
     }
 }

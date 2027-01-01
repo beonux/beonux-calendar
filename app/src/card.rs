@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The card that comes when something begins. Nothing opens by itself: one press brings the windows back.
+//! The card that comes when a task begins. It makes no sound, and opens nothing.
 
 use std::rc::Rc;
 
-use beonux_calendar_core::When;
-use beonux_calendar_core::desk::Spot;
+use beonux_calendar_core::{Task, When};
 use beonux_look::button::wrap;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use crate::ask::moment;
 use crate::calls::{self, Call};
-use crate::desktop;
 use crate::month::title;
 use crate::store::Store;
 use crate::words::{now, say};
 
+/// The name by which the desktop knows the calendar.
+const ME: &str = "org.beonux.Calendar";
 /// So many minutes later it comes again.
 const LATER: i64 = 15;
 
@@ -24,7 +24,7 @@ const LATER: i64 = 15;
 #[must_use]
 pub fn app() -> gtk::Application {
     let app = gtk::Application::builder()
-        .application_id(desktop::ME)
+        .application_id(ME)
         .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE | gio::ApplicationFlags::NON_UNIQUE)
         .build();
     app.connect_startup(|_| {
@@ -53,23 +53,16 @@ fn line(text: &str, class: &str) -> gtk::Label {
 
 /// A card for one event.
 fn show(app: &gtk::Application, store: &Rc<Store>, call: &Call) {
-    let has_windows = !call.event.desk.is_empty() && desktop::is_here();
     let all = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(13)
         .css_classes(["due"])
         .width_request(377)
         .build();
-    let head = line(&say(&format!("It is time: {}", title(&call.event.title))), "title");
+    let head = line(&say(&format!("Time for: {}", title(&call.event.title))), "title");
     head.set_accessible_role(gtk::AccessibleRole::Heading);
     all.append(&head);
     all.append(&line(&moment(call.when, now().day), "quiet"));
-    if has_windows {
-        all.append(&line(&desktop::names(&call.event.desk), "name"));
-    }
-    let fault = line("", "name");
-    fault.set_visible(false);
-    all.append(&fault);
     let hands = gtk::Box::new(gtk::Orientation::Vertical, 0);
     all.append(&hands);
     let window = gtk::Window::builder()
@@ -81,21 +74,14 @@ fn show(app: &gtk::Application, store: &Rc<Store>, call: &Call) {
         .resizable(false)
         .css_classes(["beonux"])
         .build();
-    if has_windows {
-        let desk = call.event.desk.clone();
-        hands.append(&button("Open My Windows", "main", &window, move |card| {
-            open(card, &fault, desk.clone())
-        }));
-    }
     if call.event.task.is_some() && call.event.repeat.is_none() {
         let (store, call) = (store.clone(), call.clone());
-        hands.append(&button("15 Minutes Later", "plain", &window, move |card| {
+        hands.append(&button("Snooze 15 min", "plain", &window, move |card| {
             later(&store, &call);
             card.close();
         }));
     }
-    let class = if has_windows { "plain" } else { "main" };
-    hands.append(&button("Close", class, &window, gtk::Window::close));
+    hands.append(&button("Close", "main", &window, gtk::Window::close));
     close_with_escape(&window);
     window.present();
 }
@@ -122,21 +108,6 @@ fn close_with_escape(card: &gtk::Window) {
     card.add_controller(keys);
 }
 
-/// The windows come while the card goes. When an app did not come, the card says so.
-fn open(card: &gtk::Window, fault: &gtk::Label, desk: Vec<Spot>) {
-    card.set_visible(false);
-    let (card, fault) = (card.clone(), fault.clone());
-    desktop::bring_back(desk, move |missing| {
-        if missing.is_empty() {
-            card.close();
-            return;
-        }
-        fault.set_label(&desktop::did_not_open(&missing));
-        fault.set_visible(true);
-        card.present();
-    });
-}
-
 /// It begins a little later, and is told again then. What lies there now moves with the next plan.
 fn later(store: &Store, call: &Call) {
     let kept = store.change(|calendar| {
@@ -146,6 +117,8 @@ fn later(store: &Store, call: &Call) {
         if let When::Times(from, to) = event.when {
             let more = now().minutes() + LATER - from.minutes();
             event.when = When::times(from.plus(more), to.plus(more));
+            // The person has moved it, so the last plan is not taken back for it.
+            event.task = event.task.map(|task| Task { was: None, ..task });
             calendar.put(event);
         }
     });

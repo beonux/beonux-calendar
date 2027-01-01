@@ -5,7 +5,7 @@
 
 use crate::calendar::Calendar;
 use crate::day::{Day, Moment};
-use crate::event::{Event, Task, When};
+use crate::event::{Event, When};
 
 /// Places begin at a quarter of an hour.
 const STEP: i64 = 15;
@@ -13,6 +13,8 @@ const STEP: i64 = 15;
 const AHEAD: i64 = 28;
 /// Minutes in a day.
 const WHOLE: i64 = 1_440;
+/// So many places are looked for to find an order in which everything has one. They are enough for each order of six.
+const STEPS: usize = 2_000;
 /// What is due at no time comes after everything that is due.
 const NEVER: i64 = i64::MAX;
 
@@ -116,14 +118,14 @@ fn is_over(one: Span, other: Span) -> bool {
     one.0 < other.1 && other.0 < one.1
 }
 
-fn span(when: When) -> Option<Span> {
+pub(crate) fn span(when: When) -> Option<Span> {
     match when {
         When::Days(..) => None,
         When::Times(from, to) => Some((from.minutes(), to.minutes())),
     }
 }
 
-fn moment(minute: i64) -> Moment {
+pub(crate) fn moment(minute: i64) -> Moment {
     Moment {
         day: Day::from_number(0),
         minute: 0,
@@ -210,10 +212,54 @@ impl Desk {
         }
         Laid { places, left }
     }
+
+    /// A place for each of these, when an order is found in which all have one.
+    fn lay_all<'a>(&self, pieces: &[Piece<'a>], stay: &[Span]) -> Option<Laid<'a>> {
+        let mut search = Search {
+            desk: self,
+            steps: STEPS,
+            places: Vec::new(),
+        };
+        search.is_done(pieces, &self.taken(stay)).then_some(Laid {
+            places: search.places,
+            left: Vec::new(),
+        })
+    }
+}
+
+/// What is known while an order is looked for in which everything has a place.
+struct Search<'a, 'b> {
+    desk: &'b Desk,
+    steps: usize,
+    places: Vec<(Piece<'a>, Span)>,
+}
+
+impl<'a> Search<'a, '_> {
+    /// Whether the rest finds places, in one order or another.
+    fn is_done(&mut self, rest: &[Piece<'a>], taken: &Taken) -> bool {
+        let places = self.places_now(rest, taken).into_iter().flatten();
+        for (at, (piece, place)) in rest.iter().zip(places).enumerate() {
+            let mut taken = taken.clone();
+            taken.add(place);
+            self.places.push((piece.clone(), place));
+            if self.is_done(&[&rest[..at], &rest[at + 1..]].concat(), &taken) {
+                return true;
+            }
+            self.places.pop();
+        }
+        rest.is_empty()
+    }
+
+    /// A place for each of these, as if it were the next. What has none now has none later: the room only shrinks.
+    fn places_now(&mut self, rest: &[Piece<'a>], taken: &Taken) -> Option<Vec<Span>> {
+        self.steps = self.steps.checked_sub(rest.len())?;
+        let places = rest.iter().map(|piece| self.desk.place(piece, taken, false));
+        places.collect()
+    }
 }
 
 /// What has a place, as it is, and all that is taken: on quarters, in the order of the clock, and nothing over another.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Taken {
     placed: Vec<Span>,
     all: Vec<Span>,
@@ -275,7 +321,7 @@ impl Room {
 }
 
 /// What got a place, and what did not.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct Laid<'a> {
     places: Vec<(Piece<'a>, Span)>,
     left: Vec<Piece<'a>>,
@@ -306,7 +352,7 @@ fn piece(event: &Event, now: i64, is_new: bool) -> Option<Piece<'_>> {
     let due = event.task?.due.map(Moment::minutes);
     Some(Piece {
         event,
-        long: (to - from).max(STEP),
+        long: to - from,
         due: due.filter(|due| is_new || *due > now).unwrap_or(NEVER),
         old: (!is_new).then_some((from, to)),
         first: if is_new { from } else { 0 },
@@ -322,25 +368,50 @@ pub fn plan(calendar: &Calendar, new: &[Event], hours: Hours, now: Moment) -> Pl
     let mut pieces: Vec<_> = known.filter_map(|event| piece(event, desk.now, false)).collect();
     pieces.extend(new.iter().filter_map(|event| piece(event, desk.now, true)));
     pieces.sort_by_key(|piece| (piece.due, piece.old, &piece.event.id));
-    let (stay, lost) = settled(&desk, &pieces);
-    let stays: Vec<Span> = stay.iter().filter_map(|piece| piece.old).collect();
+    arranged(&desk, pieces)
+}
+
+/// Places for all of these. What finds none stays where it is, and nothing comes over it.
+fn arranged(desk: &Desk, mut pieces: Vec<Piece<'_>>) -> Plan {
+    let (mut kept, mut left) = (Vec::new(), Vec::new());
+    loop {
+        let (laid, lost) = best(desk, &pieces, &kept);
+        pieces.retain(|piece| !laid.left.iter().any(|other| other.event.id == piece.event.id));
+        kept.extend(laid.left.iter().filter_map(|piece| piece.old));
+        let is_found = laid.left.iter().all(|piece| piece.old.is_none());
+        left.extend(laid.left.iter().map(|piece| piece.event.id.clone()));
+        if is_found {
+            let moves = told(desk, laid.places, &lost);
+            return Plan { moves, left };
+        }
+    }
+}
+
+/// Places for these beside what is kept, and which of them have to move.
+fn best<'a>(desk: &Desk, pieces: &[Piece<'a>], kept: &[Span]) -> (Laid<'a>, Vec<Piece<'a>>) {
+    let (stay, lost) = settled(desk, pieces, kept);
+    let stays = stay.iter().filter_map(|piece| piece.old).chain(kept.iter().copied());
+    let stays: Vec<Span> = stays.collect();
     // First only what has to move. When that does not fit, everything that may move makes room.
     let tries = [
-        (&lost, stays.as_slice(), true),
-        (&pieces, &[], true),
-        (&pieces, &[], false),
+        (&lost[..], &stays[..], true),
+        (pieces, kept, true),
+        (pieces, kept, false),
     ];
     let laid = tries.map(|(pieces, stay, is_near)| desk.lay(pieces, stay, is_near));
     let best = laid.into_iter().min_by_key(|laid| laid.left.len());
-    best.map(|laid| told(&desk, laid, &lost)).unwrap_or_default()
+    let all = best.as_ref().filter(|best| !best.left.is_empty());
+    let all = all.and_then(|_| desk.lay_all(pieces, kept));
+    (all.or(best).unwrap_or_default(), lost)
 }
 
 /// What can stay where it is, and what cannot.
-fn settled<'a>(desk: &Desk, pieces: &[Piece<'a>]) -> (Vec<Piece<'a>>, Vec<Piece<'a>>) {
+fn settled<'a>(desk: &Desk, pieces: &[Piece<'a>], kept: &[Span]) -> (Vec<Piece<'a>>, Vec<Piece<'a>>) {
     let mut stay: Vec<Piece<'a>> = Vec::new();
     let mut lost = Vec::new();
     for piece in pieces {
-        let placed: Vec<Span> = stay.iter().filter_map(|other| other.old).collect();
+        let placed = stay.iter().filter_map(|other| other.old).chain(kept.iter().copied());
+        let placed: Vec<Span> = placed.collect();
         let can_stay = piece
             .old
             .is_some_and(|old| desk.is_free(old, &placed) && old.1 <= piece.due);
@@ -349,12 +420,10 @@ fn settled<'a>(desk: &Desk, pieces: &[Piece<'a>]) -> (Vec<Piece<'a>>, Vec<Piece<
     (stay, lost)
 }
 
-fn told(desk: &Desk, laid: Laid<'_>, lost: &[Piece<'_>]) -> Plan {
+/// What moves, in the order of the clock.
+fn told(desk: &Desk, places: Vec<(Piece<'_>, Span)>, lost: &[Piece<'_>]) -> Vec<Move> {
     let is_lost = |piece: &Piece<'_>| lost.iter().any(|other| other.event.id == piece.event.id);
-    let moved = laid
-        .places
-        .into_iter()
-        .filter(|(piece, place)| piece.old != Some(*place));
+    let moved = places.into_iter().filter(|(piece, place)| piece.old != Some(*place));
     let mut moves: Vec<Move> = moved
         .map(|(piece, (from, to))| Move {
             id: piece.event.id.clone(),
@@ -364,10 +433,7 @@ fn told(desk: &Desk, laid: Laid<'_>, lost: &[Piece<'_>]) -> Plan {
         })
         .collect();
     moves.sort_by_key(|one| span(one.to));
-    Plan {
-        moves,
-        left: laid.left.into_iter().map(|piece| piece.event.id.clone()).collect(),
-    }
+    moves
 }
 
 fn why(desk: &Desk, piece: &Piece<'_>, is_lost: bool) -> Why {
@@ -407,56 +473,4 @@ pub fn places(calendar: &Calendar, event: &Event, hours: Hours, now: Moment, mos
         found.push(When::times(moment(from), moment(to)));
     }
     found
-}
-
-impl Calendar {
-    /// Do what this plan proposes. New tasks come with it, and what moves remembers where it was.
-    pub fn accept(&mut self, plan: &Plan, new: &[Event]) {
-        self.forget_places();
-        for one in &plan.moves {
-            let known = self
-                .find(&one.id)
-                .or_else(|| new.iter().find(|event| event.id == one.id));
-            let moved = known.map(|event| Event {
-                when: one.to,
-                task: event.task.map(|task| Task {
-                    was: one.from.and_then(begin),
-                    ..task
-                }),
-                ..event.clone()
-            });
-            moved.into_iter().for_each(|event| self.put(event));
-        }
-    }
-
-    /// Only the last plan can be taken back.
-    fn forget_places(&mut self) {
-        let tasks = self.events.iter_mut().filter_map(|event| event.task.as_mut());
-        tasks.for_each(|task| task.was = None);
-    }
-
-    /// What goes back when the last plan is taken back: its name, and its time before. A time that is over does not
-    /// come again, so its task stays where it is.
-    #[must_use]
-    pub fn before_the_plan(&self, now: Moment) -> Vec<(String, When)> {
-        let old = |event: &Event| {
-            let (from, to) = span(event.when)?;
-            let was = event.task.filter(|task| !task.is_done)?.was?;
-            (was >= now).then(|| (event.id.clone(), When::times(was, was.plus(to - from))))
-        };
-        self.events.iter().filter_map(old).collect()
-    }
-
-    /// Take the last plan back, also days later.
-    pub fn take_plan_back(&mut self, now: Moment) {
-        for (id, when) in self.before_the_plan(now) {
-            let known = self.find(&id).cloned();
-            known.into_iter().for_each(|event| self.put(Event { when, ..event }));
-        }
-        self.forget_places();
-    }
-}
-
-fn begin(when: When) -> Option<Moment> {
-    span(when).map(|(from, _)| moment(from))
 }

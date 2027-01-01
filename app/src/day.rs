@@ -103,6 +103,7 @@ impl List {
         }
         let button = gtk::Button::builder().child(&parts).css_classes(["row"]).build();
         let (id, open) = (event.id.clone(), self.open.clone());
+        crate::keys::mark(&button, "list", &id, first);
         button.connect_clicked(move |_| open(&id, first));
         self.list.append(&button);
         button

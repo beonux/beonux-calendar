@@ -8,7 +8,7 @@ use gtk::prelude::*;
 use crate::seen::{Seen, kept, until};
 use crate::widths::{look, shoot};
 
-const LINE: &str = "For example: 2 hours for the report by Friday";
+const LINE: &str = "Example: 2 hours for the report by Friday";
 
 fn file() -> String {
     fs::read_to_string(kept()).unwrap_or_default()
@@ -36,7 +36,7 @@ pub fn line(seen: &Seen) {
             .first_child()
             .and_downcast::<gtk::Label>()
     };
-    assert_eq!(about().unwrap().label(), "Say also when it is, or how long it takes.");
+    assert_eq!(about().unwrap().label(), "Include when it is or how long it takes.");
     line.emit_activate();
     assert!(line.has_css_class("wrong") && !kept().exists());
     line.set_text("Lunch with Ana tomorrow at 1pm");
@@ -52,6 +52,11 @@ fn in_fields(seen: &Seen) -> bool {
     let all = seen.parts::<gtk::Entry>();
     all.iter()
         .any(|entry| entry.placeholder_text().is_some_and(|text| text == "What is it?"))
+}
+
+/// Whether one of the lines says this.
+fn tells(seen: &Seen, text: &str) -> bool {
+    seen.parts::<gtk::Label>().iter().any(|label| label.label() == text)
 }
 
 /// One question at a time: the plan waits behind the fields of an event.
@@ -82,20 +87,35 @@ pub fn task(seen: &Seen) {
     });
     look(seen, "plan");
     shoot(seen, "plan-new");
+    assert!(tells(seen, "First open slot in your planning hours."));
+    let second = others()[1].label();
     others()[1].emit_clicked();
     assert_ne!(offer(seen), first);
+    assert!(tells(seen, "You chose this time."), "it is the first one no more");
+    assert!(others().iter().all(|other| other.label() != second));
+    let first = first.unwrap();
+    assert!(
+        first.contains(others()[0].label().unwrap().as_str()),
+        "in the order of the days"
+    );
     steps_back(seen);
     seen.act("cancel");
     assert!(offer(seen).is_none() && !kept().exists());
     assert_eq!(pieces(seen, "new"), 0);
     seen.entry(LINE).emit_activate();
     seen.press("Accept");
-    assert!(offer(seen).is_none() && file().contains("X-BEONUX-TASK:OPEN"));
+    assert!(offer(seen).is_none() && file().contains("X-BEONUX-TASK;WAS=NEW:OPEN"));
     assert_eq!(
         (seen.note().as_str(), seen.entry(LINE).text().as_str()),
-        ("Planned.", "")
+        ("Scheduled.", "")
     );
     assert_eq!((pieces(seen, "new"), pieces(seen, "old")), (0, 0));
+    seen.act("plan-back");
+    assert_eq!(seen.note(), "Last plan undone.");
+    assert!(
+        !file().contains("X-BEONUX-TASK"),
+        "it came with the plan, and goes with it"
+    );
 }
 
 /// Something lies on a task. The plan says why it moves, and goes back later.
@@ -112,7 +132,7 @@ pub fn moved(seen: &Seen) {
     let text = file();
     let other = text
         .replace("SUMMARY:Slides", "SUMMARY:Team")
-        .replace("X-BEONUX-TASK:OPEN", "X-FROM:ELSEWHERE")
+        .replace("X-BEONUX-TASK;WAS=NEW:OPEN", "X-FROM:ELSEWHERE")
         .replace("UID:", "UID:z");
     let event = |text: &str| {
         let (from, to) = (text.find("BEGIN:VEVENT").unwrap(), text.find("END:VCALENDAR").unwrap());
@@ -129,16 +149,21 @@ pub fn moved(seen: &Seen) {
     seen.press("Why?");
     until("the reason is told", || {
         let mut told = seen.parts::<gtk::Label>().into_iter().map(|label| label.label());
-        told.any(|text| text.ends_with("Team is at its old time."))
+        told.any(|text| text.ends_with("Team is now at that time."))
     });
     shoot(seen, "plan-move");
+    let whole = file();
     seen.press("Not Now");
-    assert!(offer(seen).is_none() && file().matches(&old).count() == 2);
+    assert!(
+        offer(seen).is_none() && file() == whole,
+        "no letter of the file has changed"
+    );
     // The same plan comes only when something has changed.
     seen.write(LINE, "Walk tomorrow at 6am");
     assert!(offer(seen).is_none());
     seen.write(LINE, "30 min for the letter");
     assert!(offer(seen).unwrap().starts_with("2 tasks"));
+    assert_eq!(file().matches(&old).count(), 2);
     seen.press("Accept");
     assert_eq!(file().matches(&old).count(), 1);
     assert!(file().contains("WAS="));
@@ -147,7 +172,7 @@ pub fn moved(seen: &Seen) {
     assert!(!file().contains("WAS="));
     seen.act("cancel");
     seen.act("plan-back");
-    assert_eq!(seen.note(), "There is no plan to take back.");
+    assert_eq!(seen.note(), "There is no plan to undo.");
 }
 
 /// The hours in which something is planned are the person's, and count at once.
@@ -158,8 +183,8 @@ pub fn hours(seen: &Seen) {
     for day in ["Saturday", "Sunday"] {
         seen.press(day);
     }
-    seen.write("Planning begins at", "20:00");
-    seen.write("Planning ends at", "21:00");
+    seen.write("Starts at", "20:00");
+    seen.write("Ends at", "21:00");
     let rules = gtk::glib::user_config_dir().join("beonux-calendar/rules");
     let text = fs::read_to_string(&rules).unwrap();
     assert_eq!(text, "from=1200\nto=1260\ndays=127\nmoves=nothing\n");
@@ -168,7 +193,10 @@ pub fn hours(seen: &Seen) {
     assert!(offer(seen).unwrap().ends_with("20:00 – 21:00."));
     seen.act("cancel");
     seen.write(LINE, "3 hours for the slides by tomorrow");
-    assert_eq!(offer(seen).unwrap(), "There is no room for Slides before it is due.");
+    assert_eq!(
+        offer(seen).unwrap(),
+        "No free time found for Slides before its deadline."
+    );
     seen.press("Close");
     fs::remove_file(rules).unwrap();
 }

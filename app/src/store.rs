@@ -148,10 +148,7 @@ impl Store {
 ///
 /// When it is no calendar file.
 pub fn others(bytes: &[u8]) -> Result<Calendar, Fault> {
-    let mut calendar = read(&String::from_utf8_lossy(bytes), &here)?;
-    // Which apps open is up to this person, and to nobody who sends a file.
-    calendar.events.iter_mut().for_each(|event| event.desk.clear());
-    Ok(calendar)
+    read(&String::from_utf8_lossy(bytes), &here)
 }
 
 /// A moment of another zone, as the clock on the wall here shows it.
@@ -271,11 +268,6 @@ mod tests {
             here(Zone::Place("Asia/Tokyo"), noon),
         );
         assert_eq!(paris.unwrap().minutes() - tokyo.unwrap().minutes(), 7 * 60);
-        let event = b"BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270101\nX-BEONUX-WINDOW;WIDTH=250:a\nEND:VEVENT\n";
-        assert!(
-            others(event).unwrap().events[0].desk.is_empty(),
-            "a stranger opens no app"
-        );
         assert!(others(b"BEGIN:VCALENDAR").is_ok() && others(b"\xff").is_err());
     }
 }

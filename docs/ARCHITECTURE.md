@@ -12,7 +12,6 @@ flowchart TB
     RULES["<b>Rules</b><br/>core/, days and rhythms"]:::security
     FILE["<b>Calendar file</b><br/>one .ics on the disk"]:::store
     BAR["<b>Top bar</b><br/>asks for some days"]:::ingress
-    DESK["<b>Window manager</b><br/>the open windows"]:::ingress
     CARD["<b>Card</b><br/>started by systemd"]:::control
     PERSON -->|"an event"| WINDOW
     WINDOW -->|"what changes"| RULES
@@ -20,8 +19,6 @@ flowchart TB
     WINDOW -->|"a whole new file"| FILE
     FILE -->|"JSON of some days"| BAR
     FILE -->|"what begins now"| CARD
-    CARD -->|"bring these back"| DESK
-    DESK -->|"apps and widths"| WINDOW
     classDef ingress fill:#E8F0FE,stroke:#1D4ED8,stroke-width:2px,color:#0F172A
     classDef control fill:#FEF3E2,stroke:#9A4A00,stroke-width:2px,color:#0F172A
     classDef security fill:#E7F6EC,stroke:#166534,stroke-width:2px,color:#0F172A
@@ -37,12 +34,11 @@ Figure 1. The way of an event. The window gives it to the rules, keeps the whole
 ## The data
 
 - **Day** ([day.rs](../core/src/day.rs)): the number of days since 1 January 1970. A **Moment** is a day and one of its 1,440 minutes, as the clock on the wall shows them.
-- **Event** ([event.rs](../core/src/event.rs)): a title, a place, notes, when it is, how it comes back, and the days that are left out. Lines of a file that the app does not know stay with their event. An event can be a **Task**, and can have windows.
+- **Event** ([event.rs](../core/src/event.rs)): a title, a place, notes, when it is, how it comes back, and the days that are left out. Lines of a file that the app does not know stay with their event. An event can be a **Task**.
 - **Repeat** ([repeat.rs](../core/src/repeat.rs)): a rhythm, its step, and its end.
 - **Calendar** ([calendar.rs](../core/src/calendar.rs)): all events, in memory while the window is open.
-- **Plan** ([plan.rs](../core/src/plan.rs)): what would move, where to and why. It changes nothing until it is accepted.
+- **Plan** ([plan.rs](../core/src/plan.rs)): what would move, where to and why. It changes nothing until it is accepted ([accept.rs](../core/src/accept.rs)).
 - **Wish** ([understand.rs](../core/src/understand.rs)): what a typed line says, by rules and without an AI.
-- **Spot** ([desk.rs](../core/src/desk.rs)): an app and its share of the screen.
 
 ## The way of a change
 
@@ -54,10 +50,10 @@ Figure 1. The way of an event. The window gives it to the rules, keeps the whole
 
 | Check | What it covers | Where |
 | :--- | :--- | :--- |
-| Tests of the rules | Every day of 9,999 years, rhythms, files of other programs | [core/tests](../core/tests) |
+| Tests of the rules | Every day of 9,999 years, 4,000 full weeks with a plan, rhythms, files of other programs | [core/tests](../core/tests) |
 | Tests of the window | What a person does, in a wide and in a narrow window | [app/tests](../app/tests) |
 | Lean | The first free time of a plan covers nothing and lies within the hours, events that overlap never share a column, a week holds its days, and every day finds its month again | [proofs](../proofs/CalendarProofs) |
-| Fuzzing | Random files, which are written and read again, random rhythms, compared with counting day by day, typed lines, and answers of a window manager | [fuzz](../fuzz) |
+| Fuzzing | Random files, which are written and read again, random rhythms, compared with counting day by day, and typed lines | [fuzz](../fuzz) |
 | Benchmarks | A limit of time for each step | [core/benches](../core/benches) |
 | cargo-deny | Licences and advisories of the packages | [deny.toml](../deny.toml) |
 

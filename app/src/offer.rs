@@ -8,7 +8,7 @@ use gtk::prelude::*;
 
 use crate::ask::moment;
 use crate::month::{empty, title};
-use crate::words::{colon, say};
+use crate::words::{begin, colon, say};
 
 /// The card.
 pub struct Offer {
@@ -77,7 +77,8 @@ impl Offer {
         self.text.set_label(&text);
         empty(&self.more);
         for one in &plan.moves {
-            self.more.append(&line(&reason(calendar, new, one, today)));
+            let is_chosen = others.iter().any(|other| begin(*other) < begin(one.to));
+            self.more.append(&line(&reason(calendar, new, one, is_chosen, today)));
         }
         if !others.is_empty() {
             self.more.append(&line(&say("Other times:")));
@@ -141,6 +142,18 @@ fn name(calendar: &Calendar, new: &[Event], id: &str) -> String {
     title(known.map_or("", |event| &event.title))
 }
 
+/// That one thing finds no place. Only what is due has a deadline.
+fn no_room(calendar: &Calendar, new: &[Event], id: &str, today: Day) -> String {
+    let known = calendar.find(id).or_else(|| new.iter().find(|event| event.id == id));
+    let due = known.and_then(|event| event.task?.due);
+    let name = name(calendar, new, id);
+    say(&if due.is_some_and(|due| due.day >= today) {
+        format!("No free time found for {name} before its deadline.")
+    } else {
+        format!("No free time found for {name} in your planning hours.")
+    })
+}
+
 /// What the plan does, in one sentence.
 fn sentence(calendar: &Calendar, new: &[Event], plan: &Plan, today: Day) -> String {
     let name = |id: &str| name(calendar, new, id);
@@ -152,22 +165,22 @@ fn sentence(calendar: &Calendar, new: &[Event], plan: &Plan, today: Day) -> Stri
             name(&one.id),
             moment(one.to, today)
         ))),
-        more => Some(say(&format!("{} tasks could have another time.", more.len()))),
+        more => Some(say(&format!("{} tasks could move to another time.", more.len()))),
     };
-    let rest = plan.left.iter();
-    let rest = rest.map(|id| say(&format!("There is no room for {} before it is due.", name(id))));
+    let rest = plan.left.iter().map(|id| no_room(calendar, new, id, today));
     first.into_iter().chain(rest).collect::<Vec<_>>().join(" ")
 }
 
-/// Why one thing has its place.
-fn reason(calendar: &Calendar, new: &[Event], one: &Move, today: Day) -> String {
+/// Why one thing has its place. Somebody can choose another time than the first one.
+fn reason(calendar: &Calendar, new: &[Event], one: &Move, is_chosen: bool, today: Day) -> String {
     let name = name(calendar, new, &one.id);
     let why = match &one.why {
-        Why::New => say("This is the first free time in your planning hours."),
-        Why::Covered(other) => say(&format!("{} is at its old time.", title(other))),
-        Why::Late => say("Its old time ends after it is due."),
-        Why::Room => say("Something that is due earlier needs its old time."),
-        Why::Over => say("Its time is over, and it is not done yet."),
+        Why::New if is_chosen => say("You chose this time."),
+        Why::New => say("First open slot in your planning hours."),
+        Why::Covered(other) => say(&format!("{} is now at that time.", title(other))),
+        Why::Late => say("Its current time ends after the deadline."),
+        Why::Room => say("An earlier-due task needs this slot."),
+        Why::Over => say("Scheduled time ended. Not marked as done."),
     };
     one.from.map_or_else(
         || why.clone(),
@@ -200,7 +213,7 @@ mod tests {
             let why: Vec<_> = plan
                 .moves
                 .iter()
-                .map(|one| reason(&calendar, new, one, monday))
+                .map(|one| reason(&calendar, new, one, false, monday))
                 .collect();
             (sentence(&calendar, new, &plan, monday), why.join("\n"))
         };
@@ -208,29 +221,35 @@ mod tests {
         let report = event("Report", at(0, 9), Some(None));
         let new = said(std::slice::from_ref(&team), std::slice::from_ref(&report));
         assert_eq!(new.0, "Report fits on Monday 4 January, 10:00 – 11:00.");
-        assert_eq!(new.1, "This is the first free time in your planning hours.");
+        assert_eq!(new.1, "First open slot in your planning hours.");
         let covered = said(&[team.clone(), report.clone()], &[]);
         assert_eq!(covered.0, "Report could move to Monday 4 January, 10:00 – 11:00.");
         assert_eq!(
             covered.1,
-            "Report: Monday 4 January, 09:00 – 10:00 → Monday 4 January, 10:00 – 11:00. Team is at its old time."
+            "Report: Monday 4 January, 09:00 – 10:00 → Monday 4 January, 10:00 – 11:00. Team is now at that time."
         );
         let other = event("", at(0, 9), Some(None));
         let many = said(&[team.clone(), report, other], &[]);
-        assert_eq!(many.0, "2 tasks could have another time.");
+        assert_eq!(many.0, "2 tasks could move to another time.");
         assert!(many.1.contains("Event without a title: "));
+        let why = |event: Event| said(&[event], &[]).1;
         let late = event("Letter", at(3, 9), Some(Some(at(1, 0))));
-        assert!(said(&[late], &[]).1.ends_with("Its old time ends after it is due."));
+        assert!(why(late).ends_with("Its current time ends after the deadline."));
         let over = event("Walk", at(-3, 9), Some(Some(at(-2, 0))));
-        assert!(
-            said(&[over], &[])
-                .1
-                .ends_with("Its time is over, and it is not done yet.")
+        assert!(why(over).ends_with("Scheduled time ended. Not marked as done."));
+        let mut long = event("Book", at(0, 9), Some(None));
+        long.when = When::times(at(0, 9), at(1, 9));
+        assert_eq!(
+            said(&[], &[long]).0,
+            "No free time found for Book in your planning hours."
         );
         let none = said(&[team], &[event("Call", at(0, 9), Some(Some(at(0, 9))))]);
         assert_eq!(
             none,
-            ("There is no room for Call before it is due.".to_owned(), String::new())
+            (
+                "No free time found for Call before its deadline.".to_owned(),
+                String::new()
+            )
         );
     }
 }

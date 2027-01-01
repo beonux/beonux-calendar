@@ -3,8 +3,9 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-use beonux_calendar_core::desk::Spot;
-use beonux_calendar_core::{Calendar, Day, End, Event, Every, Fault, Moment, Repeat, Task, When, Zone, read, write};
+use beonux_calendar_core::{
+    Calendar, Day, End, Event, Every, Fault, Moment, Repeat, Task, Was, When, Zone, read, write,
+};
 
 fn day(year: i32, month: u32, day: u32) -> Day {
     Day::new(year, month, day).unwrap()
@@ -33,19 +34,17 @@ fn one(lines: &str) -> Event {
 }
 
 /// What only this calendar knows of an event.
-fn ours(number: usize, first: Day) -> (Option<Task>, Vec<Spot>) {
+fn ours(number: usize, first: Day) -> Option<Task> {
     let done = Task {
         due: Some(at(first, 18, 0)),
         is_done: true,
-        was: Some(at(first, 8, 15)),
+        was: Some(Was::At(at(first, 8, 15))),
     };
-    let apps = ["org.beonux.Terminal", "a;b,\\c", "org.beonux.Terminal"];
-    let spot = |app: &&str| Spot {
-        app: (*app).to_owned(),
-        width: 618,
+    let new = Task {
+        was: Some(Was::New),
+        ..Task::default()
     };
-    let task = [None, Some(Task::default()), Some(done)][number % 3];
-    (task, apps[..number % 4].iter().map(spot).collect())
+    [None, Some(Task::default()), Some(done), Some(new)][number % 4]
 }
 
 #[test]
@@ -78,7 +77,7 @@ fn what_is_written_is_read_again() {
         event.notes = "https://example.org/?a=b:c".into();
         event.repeat = every.map(|every| Repeat { every, step, end });
         event.skipped = vec![first.plus(7), first.plus(70)];
-        (event.task, event.desk) = ours(number, first);
+        event.task = ours(number, first);
         event.other = vec![
             "BEGIN:VALARM".into(),
             "UID:alarm".into(),
@@ -102,17 +101,6 @@ fn a_task_that_nobody_understands_stays_in_its_file() {
     let begin = "DTSTART:20260714T080000\nDTEND:20260714T093000\n";
     let strange = one(&format!("{begin}X-BEONUX-TASK:LATER"));
     assert_eq!((strange.task, strange.other.len()), (None, 1));
-    for window in [
-        "WINDOW;WIDTH=618:",
-        "WINDOW:app",
-        "WINDOW;WIDTH=x:app",
-        "WINDOW;WIDTH=1001:app",
-    ] {
-        let strange = one(&format!("{begin}X-BEONUX-{window}"));
-        assert_eq!((strange.desk.len(), strange.other.len()), (0, 1), "{window}");
-    }
-    let many = one(&format!("{begin}{}", "X-BEONUX-WINDOW;WIDTH=250:app\n".repeat(33)));
-    assert_eq!((many.desk.len(), many.other.len()), (32, 1));
     // A day is no moment, and the task has no due time then.
     for due in ["20260715", "soon"] {
         let whole = one(&format!("{begin}X-BEONUX-TASK;DUE={due}:OPEN"));

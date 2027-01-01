@@ -19,5 +19,5 @@ Only tasks move. An event, something that goes on just now, something that repea
 ## What follows
 
 - The rules of the plan are in `core` and use neither the network nor an AI. The same calendar gives the same plan.
-- Each move remembers the old time, so the last plan can be taken back days later.
+- Each move remembers the old time, so the last plan can be undone days later.
 - People who want a calendar that decides alone have to switch that on.

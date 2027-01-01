@@ -5,17 +5,18 @@
 ### Highlights
 
 * **It finds the time**: say how long a task takes and when it is due. Calendar proposes a time and says why, and nothing moves before you accept.
-* **Your windows come back**: keep the windows of a task, and a card offers them again when it begins.
 * **One file, yours**: all events are in one `.ics` file on your computer. Copy it, and you have a backup.
 * **Reads other calendars**: open an `.ics` file that somebody sent, look at it, and add it only when you say so.
 
 ### Changes
 
-- A line at the top understands `lunch with Ana tuesday 13` or `2 hours for the report by Friday`, in English and French.
+- A line at the foot understands `lunch with Ana tuesday 13` or `2 hours for the report by Friday`, in English and French.
 - An event can be a task. A plan gives it the first free time in your planning hours, and another one when its time is taken, is too late,
-  or is over before the task is done. Only tasks move, and the last plan can be taken back.
-- An event can keep the apps that stand beside Calendar and bring them back. It keeps no titles, and a file of somebody else brings no apps.
-- A card comes when a task or an event with windows begins. systemd starts it, so no program waits.
+  or is over before the task is done. Only tasks move, and the last plan can be undone.
+- A card comes when a task begins. systemd starts it, so no program waits.
+- A plan never puts one task over another that has a good time, and looks through other orders before it says that there is no time. A plan that is undone gives back the calendar from before.
+- The hours stay where they are when the fields of an event close. They moved up a little each time. An event that you reached with the keys
+  keeps them when the page is drawn anew, which happens once a minute.
 - Who only looks at the days, such as the top bar, leaves a damaged file where it is. The window says so now in each case.
 
 - An event that was just saved is seen whole. The line that says so covered a part of it at a late hour.

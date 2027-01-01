@@ -25,8 +25,8 @@ impl Ask {
     /// An empty line.
     pub fn new() -> Rc<Self> {
         let entry = field::field(
-            &say("For example: 2 hours for the report by Friday"),
-            &say("What do you want to do?"),
+            &say("Example: 2 hours for the report by Friday"),
+            &say("What would you like to do?"),
         );
         entry.set_hexpand(true);
         let about = gtk::Label::builder()
@@ -77,7 +77,7 @@ impl Ask {
         let wish = self.wish();
         let about = match &wish {
             Some(wish) => about(wish, now().day),
-            None => say("Say also when it is, or how long it takes."),
+            None => say("Include when it is or how long it takes."),
         };
         self.about.set_label(&about);
         self.about.set_visible(!self.entry.text().trim().is_empty());
@@ -113,8 +113,8 @@ fn about(wish: &Wish, today: Day) -> String {
         Wish::Task { title, long, due, .. } => {
             let long = length(*long);
             let text = match due {
-                Some(due) => format!("{long} by {}. A plan finds the time.", until(*due, today)),
-                None => format!("{long}. A plan finds the time."),
+                Some(due) => format!("{long} by {}. Calendar will find a time.", until(*due, today)),
+                None => format!("{long}. Calendar will find a time."),
             };
             (title, say(&text))
         }
@@ -166,14 +166,14 @@ mod tests {
         };
         for (wish, wanted) in [
             (lunch, "Lunch: Tuesday 5 January, 13:00 – 14:00"),
-            (task(45, None), "Report: 45 min. A plan finds the time."),
+            (task(45, None), "Report: 45 min. Calendar will find a time."),
             (
                 task(120, Some(at(5, 0))),
-                "Report: 2 h by Friday 8 January. A plan finds the time.",
+                "Report: 2 h by Friday 8 January. Calendar will find a time.",
             ),
             (
                 task(65, Some(at(4, 720))),
-                "Report: 1 h 05 by Friday 8 January, 12:00. A plan finds the time.",
+                "Report: 1 h 05 by Friday 8 January, 12:00. Calendar will find a time.",
             ),
         ] {
             assert_eq!(about(&wish, monday), wanted);

@@ -57,7 +57,7 @@ const SIZE: (i32, i32) = (987, 610);
 type Does = fn(&Rc<Window>);
 
 /// What each action does.
-const DOES: [(&str, Does); 23] = [
+const DOES: [(&str, Does); 22] = [
     ("new", |this| this.write_new(at_a_good_hour(this.chosen.get()))),
     ("today", |this| this.choose(now().day)),
     ("back", |this| this.turn(-1)),
@@ -83,7 +83,6 @@ const DOES: [(&str, Does); 23] = [
     ("not-now", Window::not_now),
     ("plan-back", Window::plan_back),
     ("planning", Window::open_planning),
-    ("windows", Window::open_windows),
 ];
 
 /// Everything in one window.
@@ -207,6 +206,10 @@ impl Window {
     }
 
     fn show(self: &Rc<Self>) {
+        crate::keys::keep(&self.window, || self.draw());
+    }
+
+    fn draw(&self) {
         let (chosen, now) = (self.chosen.get(), now());
         self.title.set_label(&month(chosen));
         let (calendar, marks) = self.store.with(|calendar| self.preview(calendar));

@@ -1,7 +1,6 @@
 //! One event.
 
 use crate::day::{Day, Moment};
-use crate::desk::Spot;
 use crate::repeat::{Every, Repeat};
 
 /// When an event is.
@@ -56,8 +55,17 @@ pub struct Task {
     pub due: Option<Moment>,
     /// The person has done it.
     pub is_done: bool,
-    /// Where it began before the last plan that was accepted, so that it can go back.
-    pub was: Option<Moment>,
+    /// Where the last plan that was accepted found it, so that it can go back.
+    pub was: Option<Was>,
+}
+
+/// Where something was before a plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Was {
+    /// It came into the calendar with the plan.
+    New,
+    /// It began then.
+    At(Moment),
 }
 
 /// One event of the calendar.
@@ -79,8 +87,6 @@ pub struct Event {
     pub skipped: Vec<Day>,
     /// Whether a plan may move it, and until when it has to be done.
     pub task: Option<Task>,
-    /// The windows that come back when it begins, from left to right.
-    pub desk: Vec<Spot>,
     /// Lines of its file that this calendar does not know. They are kept as they are.
     pub other: Vec<String>,
 }
@@ -98,7 +104,6 @@ impl Event {
             repeat: None,
             skipped: Vec::new(),
             task: None,
-            desk: Vec::new(),
             other: Vec::new(),
         }
     }
@@ -113,12 +118,10 @@ impl Event {
         self.other.iter().any(is_guest)
     }
 
-    /// Whether the person is told when it begins: it is something to do, or its windows come back.
+    /// Whether the person is told when it begins: it is something that is still to do.
     #[must_use]
     pub fn calls(&self) -> bool {
-        let is_open = self.task.is_some_and(|task| !task.is_done);
-        let is_done = self.task.is_some_and(|task| task.is_done);
-        is_open || !is_done && !self.desk.is_empty()
+        self.task.is_some_and(|task| !task.is_done)
     }
 
     /// Give every time new days or hours. A person saw the time that begins on `at`, and gave it this one.

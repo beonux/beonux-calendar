@@ -33,11 +33,4 @@ test = false
 doc = false
 bench = false
 
-[[bin]]
-name = "answers"
-path = "fuzz_targets/answers.rs"
-test = false
-doc = false
-bench = false
-
 [workspace]

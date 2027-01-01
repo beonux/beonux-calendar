@@ -12,7 +12,7 @@ A card says that something begins, also while the window is closed. A program th
 
 ## Decision
 
-As in Clock, systemd gets one timer for the next beginning, and starts `beonux-calendar due` then. The window plans it anew after each change, and `beonux-calendar.service` after each sign-in. Only tasks and events with windows have a card, so a calendar without them has no timer.
+As in Clock, systemd gets one timer for the next beginning, and starts `beonux-calendar due` then. The window plans it anew after each change, and `beonux-calendar.service` after each sign-in. Only tasks have a card, so a calendar without them has no timer.
 
 ## What follows
 

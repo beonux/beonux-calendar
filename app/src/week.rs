@@ -356,6 +356,7 @@ fn button(text: &impl IsA<gtk::Widget>, shown: &Shown<'_>, on: Day, open: &Open)
     button.set_tooltip_text(Some(&about));
     button.update_property(&[Property::Label(&about), Property::Description(&say("Open this event"))]);
     let (id, first, open) = (shown.event.id.clone(), shown.when.touches().0, open.clone());
+    crate::keys::mark(&button, "hours", &id, on);
     button.connect_clicked(move |_| open(&id, first));
     button
 }

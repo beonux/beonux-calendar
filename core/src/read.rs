@@ -4,8 +4,7 @@ use std::collections::HashMap;
 
 use crate::calendar::Calendar;
 use crate::day::{Day, Moment};
-use crate::desk::{self, Spot};
-use crate::event::{Event, Task, When};
+use crate::event::{Event, Task, Was, When};
 use crate::lines::{Fault, Line, lines, plain};
 use crate::repeat::{End, Every, MOST, Repeat};
 use crate::write::WEEKDAYS;
@@ -144,7 +143,7 @@ impl<'a> Found<'a> {
 
     /// Whether this line is one that the calendar knows.
     fn take(&mut self, line: &Line) -> bool {
-        self.take_text(line) || self.take_time(line) || self.take_task(line) || self.take_window(line).is_some()
+        self.take_text(line) || self.take_time(line) || self.take_task(line)
     }
 
     /// Whether a plan may move it. A state that is not known stays in the file as it is.
@@ -158,22 +157,17 @@ impl<'a> Found<'a> {
             Time::Minute(minute) => Some(minute),
             Time::Day(_) => None,
         };
+        let is_new = line.about("WAS") == Some("NEW");
         self.event.task = Some(Task {
             due: minute("DUE"),
             is_done,
-            was: minute("WAS"),
+            was: if is_new {
+                Some(Was::New)
+            } else {
+                minute("WAS").map(Was::At)
+            },
         });
         true
-    }
-
-    /// A window of its desk. One that nobody can place stays in the file as it is.
-    fn take_window(&mut self, line: &Line) -> Option<()> {
-        let is_window = line.name == "X-BEONUX-WINDOW" && !line.value.is_empty() && self.event.desk.len() < desk::MOST;
-        let width = is_window.then(|| line.about("WIDTH")?.parse().ok())??;
-        (desk::LEAST..=desk::WHOLE).contains(&width).then(|| {
-            let app = plain(&line.value);
-            self.event.desk.push(Spot { app, width });
-        })
     }
 
     fn take_text(&mut self, line: &Line) -> bool {

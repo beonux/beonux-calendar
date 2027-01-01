@@ -4,15 +4,13 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use beonux_calendar_core::desk::Spot;
-use beonux_calendar_core::{Day, End, Event, Every, Moment, Repeat, Task, When};
+use beonux_calendar_core::{Day, End, Event, Every, Moment, Repeat, Task, Was, When};
 use beonux_look::button::wrap;
 use beonux_look::choice::Choice;
 use beonux_look::{field, row};
 use gtk::accessible::Property;
 use gtk::prelude::*;
 
-use crate::spots::Windows;
 use crate::task::TaskFields;
 use crate::when::{DayField, TimeField};
 use crate::words::say;
@@ -44,7 +42,6 @@ pub struct Editor {
     last: Rc<DayField>,
     ends_row: gtk::Box,
     task: Rc<TaskFields>,
-    windows: Rc<Windows>,
     place: gtk::Entry,
     notes: gtk::TextView,
     /// Minutes, or days when it lasts whole ones. They stay when the start moves.
@@ -81,7 +78,6 @@ impl Editor {
             last: DayField::new(&say("Last time on")),
             ends_row: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
             task: TaskFields::new(),
-            windows: Windows::new(),
             place: entry(&say("Place")),
             notes: gtk::TextView::builder()
                 .wrap_mode(gtk::WrapMode::WordChar)
@@ -127,7 +123,6 @@ impl Editor {
         self.ends_row.append(&self.last.button);
         fields.append(&self.ends_row);
         fields.append(&self.task.all);
-        fields.append(&self.windows.all);
         fields.append(&self.place);
         fields.append(
             &gtk::Label::builder()
@@ -275,7 +270,6 @@ impl Editor {
         }
         self.long.set(to.minutes() - from.minutes());
         self.task.set(event.task, when);
-        self.windows.set(event.desk.clone());
         let (choice, last) = choice(event);
         self.offer(choice);
         self.ends.set_active(last.is_some());
@@ -283,11 +277,6 @@ impl Editor {
             .set(last.unwrap_or_else(|| from.day.plus_months(12).unwrap_or(from.day)));
         self.shows();
         self.title.grab_focus();
-    }
-
-    /// The windows that the fields have now.
-    pub fn desk(&self) -> Vec<Spot> {
-        self.windows.get()
     }
 
     /// The event that is changed, and the day on which it begins this time.
@@ -324,16 +313,16 @@ impl Editor {
         self.read_texts(&mut event);
         let was = event.task.and_then(|task| task.was).filter(|_| all);
         event.task = self.task(was, when);
-        event.desk = self.windows.get();
         if all || self.was.borrow().is_none() {
             self.read_rhythm(&mut event);
         }
         event
     }
 
-    /// What makes it a task. One that stays where a plan has put it can still go back.
-    fn task(&self, was: Option<Moment>, when: When) -> Option<Task> {
-        let was = was.filter(|_| self.stays(when));
+    /// What makes it a task. One that stays where a plan has put it can still go back. What came with the plan and was
+    /// changed since belongs to the person, and stays.
+    fn task(&self, was: Option<Was>, when: When) -> Option<Task> {
+        let was = was.filter(|was| *was != Was::New && self.stays(when));
         self.task.get().map(|task| Task { was, ..task })
     }
 

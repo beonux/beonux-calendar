@@ -53,6 +53,14 @@ pub fn tongue() -> Tongue {
     }
 }
 
+/// The moment in which something begins.
+pub fn begin(when: When) -> Moment {
+    match when {
+        When::Times(from, _) => from,
+        When::Days(first, _) => Moment { day: first, minute: 0 },
+    }
+}
+
 /// What stands between a name and what is said about it.
 pub fn colon() -> &'static str {
     if LANGUAGE.is_other() { "\u{a0}: " } else { ": " }
@@ -233,19 +241,33 @@ mod tests {
             "All day",
             "Until {}",
             "From {}",
-            "{} by {}. A plan finds the time.",
-            "{}. A plan finds the time.",
+            "{} by {}. Calendar will find a time.",
+            "{}. Calendar will find a time.",
             "{} fits on {}.",
             "{} could move to {}.",
-            "{} tasks could have another time.",
-            "There is no room for {} before it is due.",
-            "{} is at its old time.",
+            "{} tasks could move to another time.",
+            "No free time found for {} before its deadline.",
+            "No free time found for {} in your planning hours.",
+            "Time for: {}",
+            "{} is now at that time.",
         ];
         with_gaps.into_iter().for_each(line);
         let french = Language::new("fr", FRENCH);
         assert_eq!(french.say("Until 10:30"), "Jusqu’à 10:30");
         let entry = include_str!("../../share/org.beonux.Calendar.desktop");
         assert!(entry.contains(&format!("\nName[fr]={}\n", french.say("Calendar"))));
+    }
+
+    /// A line never begins with a mark: the space before it does not break.
+    #[test]
+    fn french_marks_stay_with_their_word() {
+        let (_, french): (Vec<_>, Vec<_>) = FRENCH.lines().filter_map(|line| line.split_once(" = ")).unzip();
+        for text in french {
+            let is_loose = [" :", " ;", " ?", " !", " %", " »", "« "]
+                .iter()
+                .any(|mark| text.contains(mark));
+            assert!(!is_loose, "a usual space in {text}");
+        }
     }
 
     #[test]

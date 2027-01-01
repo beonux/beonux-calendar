@@ -84,7 +84,7 @@ coverage:
 
 # Random files and rhythms. Needs cargo-fuzz and nightly Rust. `make check` replays what was found.
 fuzz:
-	@for target in files repeats lines answers; do \
+	@for target in files repeats lines; do \
 		cargo +nightly fuzz run -a $$target -- -max_total_time=20 -max_len=1500 -timeout=5 || exit 1; \
 	done
 

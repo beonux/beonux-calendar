@@ -2,7 +2,7 @@
 
 # Design of beonux-calendar
 
-A person says what they have to do and by when. Calendar finds the time, says why, and brings back the windows that they need for it.
+A person says what they have to do and by when. Calendar finds the time and says why.
 
 ## What must hold
 
@@ -27,7 +27,7 @@ A day and a week show their hours, and begin at seven at first. On a page with t
 
 Where the hours and the small month do not fit beside each other, the day is a list under the month, a week shows three days, and the fields of an event take the whole window.
 
-One line at the top takes what a person types, such as "2 hours for the report by Friday". Below it stands what was understood, before anything is kept.
+One line at the foot takes what a person types, such as "2 hours for the report by Friday". Above it stands what was understood, before anything is kept.
 
 The end of an event moves with its beginning, so its length stays. A time can be typed as people write it, or moved by a quarter of an hour.
 
@@ -35,22 +35,20 @@ The end of an event moves with its beginning, so its length stays. A time can be
 
 A plan belongs to a moment. It is made anew when the calendar changes, and again at the moment in which a person says yes. So nobody accepts a plan that no longer fits.
 
-It takes the first free time within the planning hours, for what is due earliest first. What can stay stays. A task whose time is over, and that is not done, gets another one. The rules are in [plan.rs](../core/src/plan.rs), and the same calendar always gives the same plan.
+It takes the first free time within the planning hours, for what is due earliest first. What can stay stays. A task whose time is over, and that is not done, gets another one. When not everything fits, Calendar looks through other orders, and through every order of up to six tasks. What still has no room stays where it is, and nothing is put over it. Taking a plan back gives the calendar from before, and a task that came with the plan goes away. The rules are in [plan.rs](../core/src/plan.rs), and the same calendar always gives the same plan.
 
 A plan that got a no does not come again by itself until its question is a different one.
 
-## The windows of an event
-
-An event remembers which apps stood beside Calendar, in their order and with their widths. They come back on an empty desktop, so that nothing of the work at hand is moved. No title, file or address is kept.
-
 ## The card
 
-When a task begins, or an event with windows, a small window says so. It makes no sound: what must not be missed belongs into Clock. A program that waits all day would take memory for one moment, so systemd starts the card.
+When a task begins, a small window says so. It makes no sound: what must not be missed belongs into Clock. A program that waits all day would take memory for one moment, so systemd starts the card.
 
 ## What it leaves out in 0.0.1
 
 - An AI, and a way in for other programs that plan.
 
 - Accounts, other devices and invitations: this calendar belongs to one computer.
-- An alert for an event without windows, and any sound.
+- An alert for an event that is no task, and any sound.
+- The windows that a task needs. To bring them back, Calendar would have to ask the window manager, and apps of Beonux talk to the desktop only through portals.
+- Tasks in several parts, and time for the way between two places.
 - A view of a year, and colours for events.
