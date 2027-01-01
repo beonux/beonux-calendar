@@ -3,7 +3,8 @@
 use crate::calendar::Calendar;
 use crate::day::Moment;
 use crate::event::{Event, Task, Was, When};
-use crate::plan::{Plan, moment, span};
+use crate::free::{moment, span};
+use crate::plan::Plan;
 
 impl Calendar {
     /// Do what this plan proposes. New tasks come with it, and what moves remembers where it was.

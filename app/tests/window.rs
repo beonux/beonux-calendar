@@ -24,6 +24,10 @@ mod plans;
 mod reach;
 
 #[cfg(target_os = "linux")]
+#[path = "support/rounds.rs"]
+mod rounds;
+
+#[cfg(target_os = "linux")]
 #[path = "support/seen.rs"]
 mod seen;
 #[cfg(target_os = "linux")]
@@ -45,19 +49,22 @@ mod linux {
     use crate::card;
     use crate::plans;
     use crate::reach;
+    use crate::rounds;
     use crate::seen::{Seen, all, kept, until};
     use crate::views::{keys, open_day, saved, squares, stays, week};
     use crate::widths::{half, look, narrow};
 
     type Try = fn(&Seen);
 
-    const TRIES: [(&str, Try); 26] = [
+    const TRIES: [(&str, Try); 28] = [
         ("a card tells what begins", card::card),
         ("a typed line is understood before it is kept", plans::line),
         ("a task gets a time after a yes", plans::task),
         ("a task that lost its time moves after a yes", plans::moved),
         ("a plan keeps to the hours of the person", plans::hours),
         ("hours that cannot be saved do not count", plans::unsaved_hours),
+        ("nothing drifts in twelve rounds", rounds::drift),
+        ("a refused plan leaves nothing behind", rounds::refused),
         ("today is chosen at the start", start),
         ("every button has room for a finger", room_for_a_finger),
         ("half of a small screen shows everything", half),

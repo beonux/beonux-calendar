@@ -37,7 +37,7 @@ Figure 1. The way of an event. The window gives it to the rules, keeps the whole
 - **Event** ([event.rs](../core/src/event.rs)): a title, a place, notes, when it is, how it comes back, and the days that are left out. Lines of a file that the app does not know stay with their event. An event can be a **Task**.
 - **Repeat** ([repeat.rs](../core/src/repeat.rs)): a rhythm, its step, and its end.
 - **Calendar** ([calendar.rs](../core/src/calendar.rs)): all events, in memory while the window is open.
-- **Plan** ([plan.rs](../core/src/plan.rs)): what would move, where to and why. It changes nothing until it is accepted ([accept.rs](../core/src/accept.rs)).
+- **Plan** ([plan.rs](../core/src/plan.rs)): what would move, where to and why. It changes nothing until it is accepted ([accept.rs](../core/src/accept.rs)). What is free and what is taken is in [free.rs](../core/src/free.rs).
 - **Wish** ([understand.rs](../core/src/understand.rs)): what a typed line says, by rules and without an AI.
 
 ## The way of a change

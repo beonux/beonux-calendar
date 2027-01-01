@@ -3,7 +3,9 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-use beonux_calendar_core::{Calendar, Day, Event, Hours, Moment, Plan, Task, When, Why, first_free, plan};
+use beonux_calendar_core::{
+    Calendar, Day, Event, Every, Hours, Moment, Move, Plan, Repeat, Task, When, Why, first_free, plan,
+};
 
 /// Monday, 4 January 2027.
 fn monday() -> Day {
@@ -86,7 +88,7 @@ fn no_plan_covers_anything() {
                 panic!("a task has hours");
             };
             assert!(from >= now && (540..1_080).contains(&from.minute) && to.minute <= 1_080);
-            assert!(from.day.weekday() < 5 && from.day == to.day);
+            assert!(from.day.weekday() < 5 && from.day == to.day && from.minute % 15 == 0);
             // A due time that is over does not count any more.
             let due = event.task.unwrap().due.filter(|due| *due > now);
             assert!(due.is_none_or(|due| to <= due), "it is late");
@@ -194,9 +196,9 @@ fn orders(count: usize) -> Vec<Vec<usize>> {
     orders(last).into_iter().flat_map(with).collect()
 }
 
-/// What begins and ends at a quarter of an hour, and covers this.
+/// What ends at a quarter of an hour, and covers this.
 fn quarters((from, to): (i64, i64)) -> (i64, i64) {
-    (from - from.rem_euclid(15), to + (-to).rem_euclid(15))
+    (from, to + (-to).rem_euclid(15))
 }
 
 /// The closed hours of four weeks, and what has a fixed time.
@@ -233,6 +235,69 @@ fn has_room_for_all(calendar: &Calendar, now: Moment) -> bool {
     orders(tasks.len()).into_iter().any(fits)
 }
 
+/// Where a plan says that no free time is nearer to the old one, none is.
+fn assert_that_the_nearest_is_the_nearest(new: &Calendar, plan: &Plan, now: Moment) {
+    for one in plan.moves.iter().filter(|one| one.is_nearest) {
+        let Some(from) = one.from else { continue };
+        let near = span(from).0.max(quarters((0, now.minutes())).1);
+        let nearer = nearer(new, one, near, now).find(|place| is_open(*place) && is_free(new, &one.id, *place));
+        assert_eq!(nearer, None, "{one:?} is not the nearest");
+    }
+}
+
+/// Every place in time that begins nearer to this minute than the one of the plan.
+fn nearer(new: &Calendar, one: &Move, near: i64, now: Moment) -> impl Iterator<Item = When> {
+    let (from, to) = span(one.to);
+    let far = (near - from).abs();
+    let task = new.find(&one.id).and_then(|event| event.task).unwrap();
+    let due = task.due.filter(|due| *due > now).map_or(i64::MAX, Moment::minutes);
+    let begins = (near - far + 1..near + far).filter(|begin| begin % 15 == 0);
+    let in_time = begins.filter(move |begin| *begin >= now.minutes() && begin + to - from <= due);
+    in_time.map(move |begin| {
+        let begin = now.plus(begin - now.minutes());
+        When::times(begin, begin.plus(to - from))
+    })
+}
+
+/// More tasks than can be tried in every order, between events that come back each day.
+#[test]
+fn a_week_with_many_tasks_covers_nothing() {
+    let mut dice = Dice(13);
+    let (mut left, mut partly) = (0, 0);
+    for _ in 0..1_000 {
+        let count = 7 + dice.roll(8);
+        let mut events: Vec<_> = (0..count).map(|number| full_event(&mut dice, number)).collect();
+        let mut daily = fixed("daily", at(0, 9 + dice.roll(8), 0), 30 + 15 * dice.roll(4));
+        daily.repeat = Some(Repeat::new(Every::Day));
+        events.push(daily);
+        let mut all = calendar(&events);
+        let now = at(0, 8, dice.roll(60));
+        let plan = plan(&all, &[], Hours::default(), now);
+        let old = all.clone();
+        all.accept(&plan, &[]);
+        for one in &plan.moves {
+            let day = one.to.touches().0;
+            let beside = all.between(day, day).into_iter();
+            let mut beside = beside.filter(|other| other.event.id != one.id && !plan.left.contains(&other.event.id));
+            assert!(
+                !beside.any(|other| is_over(other.when, one.to)),
+                "{one:?} covers something"
+            );
+        }
+        assert!(!plan.is_partly || !plan.left.is_empty());
+        (left, partly) = (
+            left + usize::from(!plan.left.is_empty()),
+            partly + usize::from(plan.is_partly),
+        );
+        all.take_plan_back(now);
+        assert_eq!(all, old, "the plan is taken back whole");
+    }
+    assert!(
+        left > 100 && partly > 10 && partly < left,
+        "{left} without room, {partly} of them not tried whole"
+    );
+}
+
 #[test]
 fn a_full_week_is_planned_as_it_is_told() {
     let mut dice = Dice(11);
@@ -243,12 +308,13 @@ fn a_full_week_is_planned_as_it_is_told() {
             .collect();
         let mut all = calendar(&events);
         let now = at(0, 8, dice.roll(60));
-        let new = [task("new", now, 30 + 15 * dice.roll(8), Some(at(dice.roll(4), 18, 0)))];
+        let new = [task("new", now, 30 + 5 * dice.roll(24), Some(at(dice.roll(4), 18, 0)))];
         let plan = plan(&all, &new, Hours::default(), now);
         let old = all.clone();
         all.accept(&plan, &new);
         assert_that_nothing_is_covered(&old, &all, &plan);
         assert_that_the_first_is_the_first(&all, &plan, now);
+        assert_that_the_nearest_is_the_nearest(&all, &plan, now);
         let mut back = all.clone();
         back.take_plan_back(now);
         assert_eq!(back, old, "the plan is taken back whole");

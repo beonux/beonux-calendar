@@ -123,7 +123,7 @@ fn about(wish: &Wish, today: Day) -> String {
 }
 
 /// The day on which something is due, with its time. Midnight belongs to the day that ends with it.
-fn until(due: Moment, today: Day) -> String {
+pub fn until(due: Moment, today: Day) -> String {
     match due.minute {
         0 => long_date(due.day.plus(-1), today),
         minute => format!("{}, {}", long_date(due.day, today), clock(minute)),

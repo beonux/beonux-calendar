@@ -2,13 +2,13 @@
 //! What a plan proposes, at the foot of the window: one sentence, the reasons for it, and a yes or a no. Nothing has
 //! moved while it is there.
 
-use beonux_calendar_core::{Calendar, Day, Event, Move, Plan, When, Why};
+use beonux_calendar_core::{Calendar, Day, Event, Hours, Moment, Move, Plan, When, Why};
 use beonux_look::button::wrap;
 use gtk::prelude::*;
 
-use crate::ask::moment;
+use crate::ask::{length, moment, until};
 use crate::month::{empty, title};
-use crate::words::{begin, colon, say};
+use crate::words::{clock, colon, say, short};
 
 /// The card.
 pub struct Offer {
@@ -35,6 +35,16 @@ impl Offer {
         let column = |space| gtk::Box::new(gtk::Orientation::Vertical, space);
         let more = column(5);
         let room = gtk::Revealer::builder().child(&more).build();
+        let words = column(8);
+        words.append(&text);
+        words.append(&room);
+        // In a small window the words scroll. The buttons, the days and the line at the foot stay in sight.
+        let words = gtk::ScrolledWindow::builder()
+            .child(&words)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .min_content_height(21)
+            .build();
         let why = gtk::ToggleButton::builder()
             .label(say("Why?"))
             .css_classes(["plain"])
@@ -53,13 +63,8 @@ impl Offer {
         let all = column(8);
         all.add_css_class("offer");
         all.set_visible(false);
-        for part in [
-            text.upcast_ref::<gtk::Widget>(),
-            room.upcast_ref(),
-            buttons.upcast_ref(),
-        ] {
-            all.append(part);
-        }
+        all.append(&words);
+        all.append(&buttons);
         Self {
             all,
             text,
@@ -70,28 +75,24 @@ impl Offer {
         }
     }
 
-    /// Show this plan. `others` are the other times of a plan that moves one thing.
-    pub fn show(&self, calendar: &Calendar, new: &[Event], plan: &Plan, others: &[When], today: Day) {
-        let text = sentence(calendar, new, plan, today);
+    /// Show this plan.
+    pub fn show(&self, plan: &Proposal<'_>) {
+        let text = plan.sentence();
         let is_new = self.text.label() != text || !self.all.is_visible();
         self.text.set_label(&text);
         empty(&self.more);
-        for one in &plan.moves {
-            let is_chosen = others.iter().any(|other| begin(*other) < begin(one.to));
-            self.more.append(&line(&reason(calendar, new, one, is_chosen, today)));
-        }
-        if !others.is_empty() {
+        plan.reasons().iter().for_each(|text| self.more.append(&line(text)));
+        if !plan.others.is_empty() {
             self.more.append(&line(&say("Other times:")));
             let times = beside();
-            for (at, when) in others.iter().enumerate() {
-                let other = gtk::Button::builder().label(moment(*when, today));
+            for (at, when) in plan.others.iter().enumerate() {
+                let other = gtk::Button::builder().label(moment(*when, plan.today));
                 let other = other.action_name("win.other").action_target(&(at as i32).to_variant());
                 add(&times, &other.css_classes(["plain"]).build());
             }
             self.more.append(&times);
         }
-        let can_move = !plan.moves.is_empty();
-        self.why.set_visible(can_move);
+        let can_move = !plan.plan.moves.is_empty();
         self.yes.set_visible(can_move);
         let no = if can_move { say("Not Now") } else { say("Close") };
         self.no.set_label(&no);
@@ -136,65 +137,137 @@ fn line(text: &str) -> gtk::Label {
     gtk::Label::builder().label(text).xalign(0.0).wrap(true).build()
 }
 
-/// The name of something that is in the calendar, or comes with the plan.
-fn name(calendar: &Calendar, new: &[Event], id: &str) -> String {
-    let known = calendar.find(id).or_else(|| new.iter().find(|event| event.id == id));
-    title(known.map_or("", |event| &event.title))
+/// A plan, and all that is needed to tell it.
+pub struct Proposal<'a> {
+    /// The events for which it was made.
+    pub calendar: &'a Calendar,
+    /// The tasks that come with it.
+    pub new: &'a [Event],
+    /// What it would change.
+    pub plan: &'a Plan,
+    /// The other times of a plan that moves one thing.
+    pub others: &'a [When],
+    /// Somebody has taken another time than the first one.
+    pub is_chosen: bool,
+    /// When something may be planned.
+    pub hours: Hours,
+    /// The day of the person.
+    pub today: Day,
 }
 
-/// That one thing finds no place. Only what is due has a deadline.
-fn no_room(calendar: &Calendar, new: &[Event], id: &str, today: Day) -> String {
-    let known = calendar.find(id).or_else(|| new.iter().find(|event| event.id == id));
-    let due = known.and_then(|event| event.task?.due);
-    let name = name(calendar, new, id);
-    say(&if due.is_some_and(|due| due.day >= today) {
-        format!("No free time found for {name} before its deadline.")
-    } else {
-        format!("No free time found for {name} in your planning hours.")
-    })
+impl Proposal<'_> {
+    /// Something that is in the calendar, or comes with the plan.
+    fn event(&self, id: &str) -> Option<&Event> {
+        let new = || self.new.iter().find(|event| event.id == id);
+        self.calendar.find(id).or_else(new)
+    }
+
+    fn name(&self, id: &str) -> String {
+        title(self.event(id).map_or("", |event| &event.title))
+    }
+
+    /// When something is due. What is over does not count any more.
+    fn due(&self, id: &str) -> Option<Moment> {
+        let due = self.event(id)?.task?.due?;
+        (due.day >= self.today).then_some(due)
+    }
+
+    /// What the plan does, in one sentence.
+    fn sentence(&self) -> String {
+        let first = match self.plan.moves.as_slice() {
+            [] => None,
+            [one] => Some(say(&self.one(one))),
+            more => Some(say(&format!("{} tasks could move to another time.", more.len()))),
+        };
+        let rest = self.plan.left.iter().map(|id| {
+            let name = self.name(id);
+            say(&match self.due(id) {
+                Some(_) => format!("No free time found for {name} before its deadline."),
+                None => format!("No free time found for {name} in your planning hours."),
+            })
+        });
+        first.into_iter().chain(rest).collect::<Vec<_>>().join(" ")
+    }
+
+    /// Where the only thing that moves would be, and what lies on its time.
+    fn one(&self, one: &Move) -> String {
+        let (name, to) = (self.name(&one.id), moment(one.to, self.today));
+        match &one.why {
+            Why::New => format!("{name} fits on {to}."),
+            Why::Covered(other) => format!("{name} could move to {to} (conflict: {}).", title(other)),
+            _ => format!("{name} could move to {to}."),
+        }
+    }
+
+    /// Why each thing has its place, and what has none would need.
+    fn reasons(&self) -> Vec<String> {
+        let moves = self.plan.moves.iter().flat_map(|one| self.reason(one));
+        let mut all: Vec<String> = moves.chain(self.plan.left.iter().map(|id| self.need(id))).collect();
+        if !self.plan.left.is_empty() {
+            all.push(self.open());
+        }
+        if self.plan.is_partly {
+            all.push(say("There are many tasks, so not every order was tried."));
+        }
+        all
+    }
+
+    /// Where one thing goes from and to, what is wrong with its time, and why it gets this other one.
+    fn reason(&self, one: &Move) -> Vec<String> {
+        let right = match &one.why {
+            _ if self.is_chosen => Some(say("You chose this time.")),
+            Why::New => Some(say("First open slot in your planning hours.")),
+            _ => one.is_nearest.then(|| say("Nearest open slot in your planning hours.")),
+        };
+        let way = one.from.map(|from| {
+            let (from, to) = (moment(from, self.today), moment(one.to, self.today));
+            format!("{}{}{from} → {to}", self.name(&one.id), colon())
+        });
+        let why: Vec<String> = wrong(&one.why).into_iter().chain(right).collect();
+        way.into_iter().chain([why.join(" ")]).collect()
+    }
+
+    /// How long something is that finds no place, and when it is due.
+    fn need(&self, id: &str) -> String {
+        let long = self.event(id).and_then(|event| match event.when {
+            When::Times(from, to) => Some(length(to.minutes() - from.minutes())),
+            When::Days(..) => None,
+        });
+        let (name, long) = (self.name(id), long.unwrap_or_default());
+        say(&match self.due(id) {
+            Some(due) => format!("{name} needs {long} by {}.", until(due, self.today)),
+            None => format!("{name} needs {long}."),
+        })
+    }
+
+    /// The hours in which something may be planned.
+    fn open(&self) -> String {
+        let Hours { from, to, days } = self.hours;
+        let monday = self.today.week_start(0);
+        let days = (0..7)
+            .filter(|day| days >> day & 1 == 1)
+            .map(|day| short(monday.plus(day)));
+        let hours = format!("{} – {}", clock(from), clock(to % 1_440));
+        let all: Vec<String> = std::iter::once(hours).chain(days).collect();
+        format!("{}{}{}", say("Planning Hours"), colon(), all.join(", "))
+    }
 }
 
-/// What the plan does, in one sentence.
-fn sentence(calendar: &Calendar, new: &[Event], plan: &Plan, today: Day) -> String {
-    let name = |id: &str| name(calendar, new, id);
-    let first = match plan.moves.as_slice() {
-        [] => None,
-        [one] if one.from.is_none() => Some(say(&format!("{} fits on {}.", name(&one.id), moment(one.to, today)))),
-        [one] => Some(say(&format!(
-            "{} could move to {}.",
-            name(&one.id),
-            moment(one.to, today)
-        ))),
-        more => Some(say(&format!("{} tasks could move to another time.", more.len()))),
-    };
-    let rest = plan.left.iter().map(|id| no_room(calendar, new, id, today));
-    first.into_iter().chain(rest).collect::<Vec<_>>().join(" ")
-}
-
-/// Why one thing has its place. Somebody can choose another time than the first one.
-fn reason(calendar: &Calendar, new: &[Event], one: &Move, is_chosen: bool, today: Day) -> String {
-    let name = name(calendar, new, &one.id);
-    let why = match &one.why {
-        Why::New if is_chosen => say("You chose this time."),
-        Why::New => say("First open slot in your planning hours."),
-        Why::Covered(other) => say(&format!("{} is now at that time.", title(other))),
+/// What is wrong with the time that a task has.
+fn wrong(why: &Why) -> Option<String> {
+    Some(match why {
+        Why::New => return None,
+        Why::Covered(other) => say(&format!("{} overlaps its current time.", title(other))),
         Why::Late => say("Its current time ends after the deadline."),
-        Why::Room => say("An earlier-due task needs this slot."),
+        Why::Room => say("An earlier-due task needs its current time."),
         Why::Over => say("Scheduled time ended. Not marked as done."),
-    };
-    one.from.map_or_else(
-        || why.clone(),
-        |from| {
-            let (from, to) = (moment(from, today), moment(one.to, today));
-            format!("{name}{}{from} → {to}. {why}", colon())
-        },
-    )
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use beonux_calendar_core::{Hours, Moment, Task, plan};
+    use beonux_calendar_core::{Task, plan};
 
     #[test]
     fn a_plan_says_what_moves_and_why() {
@@ -209,47 +282,74 @@ mod tests {
             let calendar = Calendar {
                 events: events.to_vec(),
             };
-            let plan = plan(&calendar, new, Hours::default(), at(0, 8));
-            let why: Vec<_> = plan
-                .moves
-                .iter()
-                .map(|one| reason(&calendar, new, one, false, monday))
-                .collect();
-            (sentence(&calendar, new, &plan, monday), why.join("\n"))
+            let told = Proposal {
+                calendar: &calendar,
+                new,
+                plan: &plan(&calendar, new, Hours::default(), at(0, 8)),
+                others: &[],
+                is_chosen: false,
+                hours: Hours::default(),
+                today: monday,
+            };
+            (told.sentence(), told.reasons())
         };
         let team = event("Team", at(0, 9), None);
         let report = event("Report", at(0, 9), Some(None));
-        let new = said(std::slice::from_ref(&team), std::slice::from_ref(&report));
-        assert_eq!(new.0, "Report fits on Monday 4 January, 10:00 – 11:00.");
-        assert_eq!(new.1, "First open slot in your planning hours.");
-        let covered = said(&[team.clone(), report.clone()], &[]);
-        assert_eq!(covered.0, "Report could move to Monday 4 January, 10:00 – 11:00.");
+        let (new, why) = said(std::slice::from_ref(&team), std::slice::from_ref(&report));
+        assert_eq!(new, "Report fits on Monday 4 January, 10:00 – 11:00.");
+        assert_eq!(why, ["First open slot in your planning hours."]);
+        let (covered, why) = said(&[team.clone(), report.clone()], &[]);
         assert_eq!(
-            covered.1,
-            "Report: Monday 4 January, 09:00 – 10:00 → Monday 4 January, 10:00 – 11:00. Team is now at that time."
+            covered,
+            "Report could move to Monday 4 January, 10:00 – 11:00 (conflict: Team)."
         );
-        let other = event("", at(0, 9), Some(None));
-        let many = said(&[team.clone(), report, other], &[]);
-        assert_eq!(many.0, "2 tasks could move to another time.");
-        assert!(many.1.contains("Event without a title: "));
-        let why = |event: Event| said(&[event], &[]).1;
+        let way = "Report: Monday 4 January, 09:00 – 10:00 → Monday 4 January, 10:00 – 11:00";
+        assert_eq!(
+            why,
+            [
+                way,
+                "Team overlaps its current time. Nearest open slot in your planning hours."
+            ]
+        );
+        let (many, why) = said(&[team.clone(), report, event("", at(0, 9), Some(None))], &[]);
+        assert_eq!(many, "2 tasks could move to another time.");
+        assert!(why.iter().any(|line| line.starts_with("Event without a title: ")));
+        let why = |event: Event| said(&[event], &[]).1.join(" ");
         let late = event("Letter", at(3, 9), Some(Some(at(1, 0))));
-        assert!(why(late).ends_with("Its current time ends after the deadline."));
+        assert!(why(late).contains("Its current time ends after the deadline."));
         let over = event("Walk", at(-3, 9), Some(Some(at(-2, 0))));
-        assert!(why(over).ends_with("Scheduled time ended. Not marked as done."));
-        let mut long = event("Book", at(0, 9), Some(None));
-        long.when = When::times(at(0, 9), at(1, 9));
+        assert!(why(over).contains("Scheduled time ended. Not marked as done."));
+    }
+
+    #[test]
+    fn without_a_time_it_says_what_is_needed() {
+        let monday = Day::new(2027, 1, 4).unwrap();
+        let at = |day: i64, hour: u16| Moment::new(monday.plus(day), hour * 60).unwrap();
+        let said = |count: usize, due| {
+            let mut book = Event::new("Book", "Book", When::times(at(0, 9), at(0, 19)));
+            book.task = Some(Task { due, ..Task::default() });
+            let new = vec![book; count];
+            let told = Proposal {
+                calendar: &Calendar::default(),
+                new: &new,
+                plan: &plan(&Calendar::default(), &new, Hours::default(), at(0, 8)),
+                others: &[],
+                is_chosen: false,
+                hours: Hours::default(),
+                today: monday,
+            };
+            (told.sentence(), told.reasons())
+        };
+        let hours = "Planning Hours: 09:00 – 18:00, Mon, Tue, Wed, Thu, Fri";
+        let (none, why) = said(1, None);
+        assert_eq!(none, "No free time found for Book in your planning hours.");
+        assert_eq!(why, ["Book needs 10 h.", hours]);
+        let (none, why) = said(1, Some(at(2, 0)));
+        assert_eq!(none, "No free time found for Book before its deadline.");
+        assert_eq!(why, ["Book needs 10 h by Tuesday 5 January.", hours]);
         assert_eq!(
-            said(&[], &[long]).0,
-            "No free time found for Book in your planning hours."
-        );
-        let none = said(&[team], &[event("Call", at(0, 9), Some(Some(at(0, 9))))]);
-        assert_eq!(
-            none,
-            (
-                "No free time found for Call before its deadline.".to_owned(),
-                String::new()
-            )
+            said(1, Some(at(1, 14))).1[0],
+            "Book needs 10 h by Tuesday 5 January, 14:00."
         );
     }
 }

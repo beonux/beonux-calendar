@@ -96,6 +96,11 @@ pub fn weekday(day: Day) -> String {
     say(WEEKDAYS[day.weekday() as usize])
 }
 
+/// Its first three letters.
+pub fn short(day: Day) -> String {
+    weekday(day).chars().take(3).collect()
+}
+
 /// `30 December`, or `December 30` where people write it like this.
 pub fn date(day: Day) -> String {
     let parts = day.date();
@@ -249,7 +254,10 @@ mod tests {
             "No free time found for {} before its deadline.",
             "No free time found for {} in your planning hours.",
             "Time for: {}",
-            "{} is now at that time.",
+            "{} could move to {} (conflict: {}).",
+            "{} overlaps its current time.",
+            "{} needs {} by {}.",
+            "{} needs {}.",
         ];
         with_gaps.into_iter().for_each(line);
         let french = Language::new("fr", FRENCH);

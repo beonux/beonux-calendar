@@ -11,6 +11,7 @@ use gtk::prelude::WidgetExt;
 use super::Window;
 use crate::calls;
 use crate::month::title;
+use crate::offer::Proposal;
 use crate::rules::{self, Rules};
 use crate::week::Marks;
 use crate::words::{begin, now, say};
@@ -28,6 +29,8 @@ pub(super) struct Waiting {
     /// The tasks that come with it.
     new: Vec<Event>,
     others: Vec<When>,
+    /// The time that the plan found itself.
+    first: Option<When>,
     /// The events for which it was made.
     about: Calendar,
 }
@@ -100,6 +103,7 @@ impl Window {
             let plan = plan(calendar, &new, rules.hours, now());
             Waiting {
                 others: others(calendar, &new, &plan, rules),
+                first: plan.moves.first().map(|one| one.to),
                 about: calendar.clone(),
                 plan,
                 new,
@@ -122,9 +126,17 @@ impl Window {
     /// Show the plan that waits, and go to its day when the person has asked for it.
     fn show_plan(self: &Rc<Self>, is_asked: bool) {
         let first = self.waiting.borrow().as_ref().and_then(|waits| {
-            self.offer
-                .show(&waits.about, &waits.new, &waits.plan, &waits.others, now().day);
-            waits.plan.moves.first().map(|one| one.to)
+            let to = waits.plan.moves.first().map(|one| one.to);
+            self.offer.show(&Proposal {
+                calendar: &waits.about,
+                new: &waits.new,
+                plan: &waits.plan,
+                others: &waits.others,
+                is_chosen: to != waits.first,
+                hours: self.rules.get().hours,
+                today: now().day,
+            });
+            to
         });
         self.ask.wait(true);
         match first.filter(|_| is_asked) {

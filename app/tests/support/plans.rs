@@ -5,7 +5,7 @@ use std::fs;
 
 use gtk::prelude::*;
 
-use crate::seen::{Seen, kept, until};
+use crate::seen::{Seen, all, kept, until};
 use crate::widths::{look, shoot};
 
 const LINE: &str = "Example: 2 hours for the report by Friday";
@@ -23,7 +23,13 @@ fn pieces(seen: &Seen, class: &str) -> usize {
 /// The sentence of the card, when it is there.
 fn offer(seen: &Seen) -> Option<String> {
     let card = seen.of_class::<gtk::Box>("offer").pop()?;
-    Some(card.first_child().and_downcast::<gtk::Label>()?.label().into())
+    let mut words = all(card.upcast_ref()).into_iter();
+    Some(
+        words
+            .find_map(|word| word.downcast::<gtk::Label>().ok())?
+            .label()
+            .into(),
+    )
 }
 
 /// What a person types is understood before it is kept.
@@ -143,13 +149,14 @@ pub fn moved(seen: &Seen) {
     fs::write(&new, both).unwrap();
     fs::rename(new, kept()).unwrap();
     until("a plan is offered", || offer(seen).is_some());
-    assert!(offer(seen).unwrap().starts_with("Slides could move to "));
+    let moves = offer(seen).unwrap();
+    assert!(moves.starts_with("Slides could move to ") && moves.ends_with(" (conflict: Team)."));
     // The new place can be in the week after this one.
     until("the old place is shown", || pieces(seen, "old") == 1);
     seen.press("Why?");
     until("the reason is told", || {
         let mut told = seen.parts::<gtk::Label>().into_iter().map(|label| label.label());
-        told.any(|text| text.ends_with("Team is now at that time."))
+        told.any(|text| text == "Team overlaps its current time. Nearest open slot in your planning hours.")
     });
     shoot(seen, "plan-move");
     let whole = file();
@@ -197,6 +204,15 @@ pub fn hours(seen: &Seen) {
         offer(seen).unwrap(),
         "No free time found for Slides before its deadline."
     );
+    seen.press("Why?");
+    until("it says what is needed", || {
+        let told = seen.parts::<gtk::Label>();
+        told.iter()
+            .any(|label| label.label().starts_with("Slides needs 3 h by "))
+            && told
+                .iter()
+                .any(|label| label.label().starts_with("Planning Hours: 20:00 – 21:00, "))
+    });
     seen.press("Close");
     fs::remove_file(rules).unwrap();
 }
@@ -210,6 +226,9 @@ pub fn unsaved_hours(seen: &Seen) {
     seen.write("Starts at", "20:00");
     assert_eq!(seen.note(), "Couldn’t save your planning hours. Please try again.");
     assert_eq!(seen.entry("Starts at").text(), "09:00");
+    let moves = || seen.parts::<gtk::Switch>()[0].clone();
+    moves().set_active(true);
+    assert!(!moves().is_active(), "tasks would move without a question");
     seen.press("Done");
     seen.write(LINE, "1 hour for the slides");
     assert!(!offer(seen).unwrap().contains("20:00"));

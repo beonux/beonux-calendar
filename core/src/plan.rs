@@ -1,18 +1,15 @@
 //! Finds a place for what has to be done, and says why something moves. It only proposes.
 //!
 //! What has a fixed time is never moved. A place that is found covers nothing, lies in the hours that the person allows,
-//! and ends before the thing is due. The proofs in `proofs/CalendarProofs/Plan.lean` are about [`first_free`].
+//! and ends before the thing is due. What is free is in the module `free`.
 
 use crate::calendar::Calendar;
-use crate::day::{Day, Moment};
+use crate::day::Moment;
 use crate::event::{Event, When};
+use crate::free::{Room, Span, Taken, WHOLE, closed, is_over, joined, moment, round, sorted, span, to_a_quarter};
 
-/// Places begin at a quarter of an hour.
-const STEP: i64 = 15;
 /// So many days ahead a place is looked for.
 const AHEAD: i64 = 28;
-/// Minutes in a day.
-const WHOLE: i64 = 1_440;
 /// So many places are looked for to find an order in which everything has one. They are enough for each order of six.
 const STEPS: usize = 2_000;
 /// What is due at no time comes after everything that is due.
@@ -66,6 +63,8 @@ pub struct Move {
     pub to: When,
     /// Why.
     pub why: Why,
+    /// No free place is nearer to the old one. Of what is new, it says nothing.
+    pub is_nearest: bool,
 }
 
 /// A proposal. Nothing has changed until somebody accepts it.
@@ -75,10 +74,9 @@ pub struct Plan {
     pub moves: Vec<Move>,
     /// The names of what has no room before it is due. It stays where it is.
     pub left: Vec<String>,
+    /// Something is left, and there were too many tasks to try every order.
+    pub is_partly: bool,
 }
-
-/// A piece of time: its first minute, and the one after its last.
-type Span = (i64, i64);
 
 /// Something that may move.
 #[derive(Clone, Debug)]
@@ -90,47 +88,6 @@ struct Piece<'a> {
     old: Option<Span>,
     /// It does not begin before this.
     first: i64,
-}
-
-/// The first minute from `start` on at which so much time is free. The taken pieces come sorted by their first minute.
-#[must_use]
-pub fn first_free(taken: &[(i64, i64)], start: i64, long: i64) -> i64 {
-    let mut at = start;
-    for &(from, to) in taken {
-        if from < at + long && at < to {
-            at = to;
-        }
-    }
-    at
-}
-
-/// The next quarter of an hour.
-fn round(minute: i64) -> i64 {
-    minute + (-minute).rem_euclid(STEP)
-}
-
-/// The quarter of an hour that has begun.
-fn floor(minute: i64) -> i64 {
-    minute - minute.rem_euclid(STEP)
-}
-
-fn is_over(one: Span, other: Span) -> bool {
-    one.0 < other.1 && other.0 < one.1
-}
-
-pub(crate) fn span(when: When) -> Option<Span> {
-    match when {
-        When::Days(..) => None,
-        When::Times(from, to) => Some((from.minutes(), to.minutes())),
-    }
-}
-
-pub(crate) fn moment(minute: i64) -> Moment {
-    Moment {
-        day: Day::from_number(0),
-        minute: 0,
-    }
-    .plus(minute)
 }
 
 /// What is known while a plan is made.
@@ -153,11 +110,9 @@ impl Desk {
         let fixed: Vec<(Span, String)> = fixed.collect();
         let spans = fixed.iter().map(|(span, _)| *span);
         let all = closed(hours, now.day, last).into_iter().chain(spans);
-        let mut full: Vec<Span> = all.map(on_quarters).collect();
-        full.sort_unstable();
         Self {
             now: begin,
-            full: joined(full),
+            full: joined(sorted(all.map(to_a_quarter))),
             fixed,
         }
     }
@@ -194,6 +149,21 @@ impl Desk {
         same.or_else(|| room.nearest(&taken.all))
     }
 
+    /// Whether nothing nearer to the old place is free when all the others have theirs.
+    fn is_nearest(&self, piece: &Piece<'_>, place: Span, all: &[Span]) -> bool {
+        let others: Vec<Span> = all.iter().copied().filter(|other| *other != place).collect();
+        let taken = Taken {
+            all: joined(sorted(
+                self.full
+                    .iter()
+                    .copied()
+                    .chain(others.iter().copied().map(to_a_quarter)),
+            )),
+            placed: others,
+        };
+        self.place(piece, &taken, true) == Some(place)
+    }
+
     /// A person may have put it at any minute and in any hour. Where nothing is in its way, and it is not over, it stays.
     fn is_free(&self, old: Span, placed: &[Span]) -> bool {
         old.0 >= self.now && self.over(old).is_none() && !placed.iter().any(|other| is_over(old, *other))
@@ -210,20 +180,33 @@ impl Desk {
             taken.add(place);
             places.push((piece.clone(), place));
         }
-        Laid { places, left }
+        Laid {
+            places,
+            left,
+            is_partly: false,
+        }
     }
 
     /// A place for each of these, when an order is found in which all have one.
-    fn lay_all<'a>(&self, pieces: &[Piece<'a>], stay: &[Span]) -> Option<Laid<'a>> {
+    /// Without one, the other plan says whether every order was tried.
+    fn lay_all<'a>(&self, pieces: &[Piece<'a>], stay: &[Span], other: Laid<'a>) -> Laid<'a> {
         let mut search = Search {
             desk: self,
             steps: STEPS,
             places: Vec::new(),
+            is_partly: false,
         };
-        search.is_done(pieces, &self.taken(stay)).then_some(Laid {
-            places: search.places,
-            left: Vec::new(),
-        })
+        if search.is_done(pieces, &self.taken(stay)) {
+            Laid {
+                places: search.places,
+                ..Laid::default()
+            }
+        } else {
+            Laid {
+                is_partly: search.is_partly,
+                ..other
+            }
+        }
     }
 }
 
@@ -232,6 +215,8 @@ struct Search<'a, 'b> {
     desk: &'b Desk,
     steps: usize,
     places: Vec<(Piece<'a>, Span)>,
+    /// It ended before every order was tried.
+    is_partly: bool,
 }
 
 impl<'a> Search<'a, '_> {
@@ -252,71 +237,10 @@ impl<'a> Search<'a, '_> {
 
     /// A place for each of these, as if it were the next. What has none now has none later: the room only shrinks.
     fn places_now(&mut self, rest: &[Piece<'a>], taken: &Taken) -> Option<Vec<Span>> {
+        self.is_partly |= self.steps < rest.len();
         self.steps = self.steps.checked_sub(rest.len())?;
         let places = rest.iter().map(|piece| self.desk.place(piece, taken, false));
         places.collect()
-    }
-}
-
-/// What has a place, as it is, and all that is taken: on quarters, in the order of the clock, and nothing over another.
-#[derive(Clone, Debug)]
-struct Taken {
-    placed: Vec<Span>,
-    all: Vec<Span>,
-}
-
-impl Taken {
-    fn add(&mut self, place: Span) {
-        self.placed.push(place);
-        let at = self.all.partition_point(|(from, _)| *from < place.0);
-        self.all.insert(at, on_quarters(place));
-        self.all = joined(std::mem::take(&mut self.all));
-    }
-}
-
-/// So that a place begins at a quarter.
-fn on_quarters((from, to): Span) -> Span {
-    (floor(from), round(to))
-}
-
-/// What touches or lies over another becomes one. They come in the order of the clock.
-fn joined(all: Vec<Span>) -> Vec<Span> {
-    let mut joined: Vec<Span> = Vec::new();
-    for (from, to) in all {
-        match joined.last_mut().filter(|last| from <= last.1) {
-            Some(last) => last.1 = last.1.max(to),
-            None => joined.push((from, to)),
-        }
-    }
-    joined
-}
-
-/// Where a place is looked for.
-#[derive(Debug)]
-struct Room {
-    /// It does not begin before this, and is over then.
-    first: i64,
-    last: i64,
-    long: i64,
-    /// The place where it would best begin.
-    near: i64,
-}
-
-impl Room {
-    /// The free place whose beginning is the nearest. Of two it is the earlier one.
-    fn nearest(&self, taken: &[Span]) -> Option<Span> {
-        let places = [self.before(taken), first_free(taken, round(self.near), self.long)];
-        let places = places.map(|from| (from, from + self.long)).into_iter();
-        places
-            .filter(|place| self.first <= place.0 && place.1 <= self.last)
-            .min_by_key(|(from, _)| self.near.abs_diff(*from))
-    }
-
-    /// The last free place up to the best one: the same search, with the clock turned round.
-    fn before(&self, taken: &[Span]) -> i64 {
-        let turned: Vec<Span> = taken.iter().rev().map(|(from, to)| (-to, -from)).collect();
-        let end = floor((self.near + self.long).min(self.last));
-        -first_free(&turned, -end, self.long) - self.long
     }
 }
 
@@ -325,18 +249,7 @@ impl Room {
 struct Laid<'a> {
     places: Vec<(Piece<'a>, Span)>,
     left: Vec<Piece<'a>>,
-}
-
-/// Each stretch of these days in which nothing is planned.
-fn closed(hours: Hours, first: Day, last: Day) -> Vec<Span> {
-    let days = first.plus(-1).number()..=last.plus(1).number();
-    let parts = days.flat_map(|number| {
-        let (day, begin) = (Day::from_number(number), number * WHOLE);
-        let is_open = hours.days >> day.weekday() & 1 == 1 && hours.from < hours.to;
-        let (from, to) = if is_open { (hours.from, hours.to) } else { (0, 0) };
-        [(begin, begin + i64::from(from)), (begin + i64::from(to), begin + WHOLE)]
-    });
-    parts.filter(|(from, to)| from < to).collect()
+    is_partly: bool,
 }
 
 /// Whether a plan may move this: it is a task that is not done, comes once, does not go on just now, and has no guests.
@@ -373,16 +286,17 @@ pub fn plan(calendar: &Calendar, new: &[Event], hours: Hours, now: Moment) -> Pl
 
 /// Places for all of these. What finds none stays where it is, and nothing comes over it.
 fn arranged(desk: &Desk, mut pieces: Vec<Piece<'_>>) -> Plan {
-    let (mut kept, mut left) = (Vec::new(), Vec::new());
+    let (mut kept, mut left, mut is_partly) = (Vec::new(), Vec::new(), false);
     loop {
         let (laid, lost) = best(desk, &pieces, &kept);
         pieces.retain(|piece| !laid.left.iter().any(|other| other.event.id == piece.event.id));
         kept.extend(laid.left.iter().filter_map(|piece| piece.old));
+        is_partly |= laid.is_partly;
         let is_found = laid.left.iter().all(|piece| piece.old.is_none());
         left.extend(laid.left.iter().map(|piece| piece.event.id.clone()));
         if is_found {
-            let moves = told(desk, laid.places, &lost);
-            return Plan { moves, left };
+            let moves = told(desk, laid.places, &lost, &kept);
+            return Plan { moves, left, is_partly };
         }
     }
 }
@@ -399,10 +313,11 @@ fn best<'a>(desk: &Desk, pieces: &[Piece<'a>], kept: &[Span]) -> (Laid<'a>, Vec<
         (pieces, kept, false),
     ];
     let laid = tries.map(|(pieces, stay, is_near)| desk.lay(pieces, stay, is_near));
-    let best = laid.into_iter().min_by_key(|laid| laid.left.len());
-    let all = best.as_ref().filter(|best| !best.left.is_empty());
-    let all = all.and_then(|_| desk.lay_all(pieces, kept));
-    (all.or(best).unwrap_or_default(), lost)
+    let best = laid.into_iter().min_by_key(|laid| laid.left.len()).unwrap_or_default();
+    if best.left.is_empty() {
+        return (best, lost);
+    }
+    (desk.lay_all(pieces, kept, best), lost)
 }
 
 /// What can stay where it is, and what cannot.
@@ -421,15 +336,21 @@ fn settled<'a>(desk: &Desk, pieces: &[Piece<'a>], kept: &[Span]) -> (Vec<Piece<'
 }
 
 /// What moves, in the order of the clock.
-fn told(desk: &Desk, places: Vec<(Piece<'_>, Span)>, lost: &[Piece<'_>]) -> Vec<Move> {
+fn told(desk: &Desk, places: Vec<(Piece<'_>, Span)>, lost: &[Piece<'_>], kept: &[Span]) -> Vec<Move> {
     let is_lost = |piece: &Piece<'_>| lost.iter().any(|other| other.event.id == piece.event.id);
+    let all: Vec<Span> = places
+        .iter()
+        .map(|(_, place)| *place)
+        .chain(kept.iter().copied())
+        .collect();
     let moved = places.into_iter().filter(|(piece, place)| piece.old != Some(*place));
     let mut moves: Vec<Move> = moved
-        .map(|(piece, (from, to))| Move {
+        .map(|(piece, place)| Move {
             id: piece.event.id.clone(),
             from: piece.old.map(|_| piece.event.when),
-            to: When::times(moment(from), moment(to)),
+            to: When::times(moment(place.0), moment(place.1)),
             why: why(desk, &piece, is_lost(&piece)),
+            is_nearest: desk.is_nearest(&piece, place, &all),
         })
         .collect();
     moves.sort_by_key(|one| span(one.to));

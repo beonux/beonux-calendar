@@ -10,7 +10,7 @@ use gtk::prelude::*;
 
 use crate::day::heading;
 use crate::month::{empty, line, set_class, title, touches};
-use crate::words::{clock, long_date, say, week_begins, weekday};
+use crate::words::{clock, long_date, say, short, week_begins};
 
 /// The height of an hour, so that half of one has room for a finger.
 const HOUR: i32 = 89;
@@ -274,8 +274,7 @@ impl Column {
 
     fn show(&self, day: Day, events: &[Shown<'_>], marks: &Marks, now: Moment, open: &Open) {
         self.day.set(day);
-        let short: String = weekday(day).chars().take(3).collect();
-        self.name.set_label(&short);
+        self.name.set_label(&short(day));
         self.number.set_label(&day.date().day.to_string());
         self.head.update_property(&[Property::Label(&long_date(day, now.day))]);
         set_class(&self.head, "today", day == now.day);

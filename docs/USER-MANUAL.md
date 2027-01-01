@@ -17,13 +17,15 @@ A day begins at seven in the morning. Today shows the hour it is now. Scroll up 
 The line at the foot takes whole sentences. Ctrl and L goes there.
 
 - `lunch with Ana tuesday 13` is an event, because it has a time.
-- `2 hours for the report by Friday` is a task. It has a length, and a plan finds the time.
+- `2 hours for the report by Friday` is a task. It has a length, and a plan finds the time. `by Friday` includes Friday, and `before Friday` ends on Thursday.
 
 Above the line you read what was understood. Return keeps it. In French you can type `déjeuner avec Ana mardi 13h`.
 
 ## Let a plan find the time
 
-A plan takes the first free time in your planning hours. It says where the task fits, and **Why?** shows the reason and up to three other times. Press **Accept**, or **Not Now**. Nothing has changed until you accept.
+A plan takes the first free time in your planning hours. It says where the task fits, and **Why?** shows the reason and up to three other times. When something lies on the time of a task, the plan names it. When there is no free time, **Why?** shows how long the task takes, when it is due and your planning hours.
+
+Press **Accept**, or **Not Now**. Nothing has changed until you accept.
 
 A plan comes by itself too:
 
@@ -35,7 +37,9 @@ When nothing fits, Calendar says so, and the task stays where it is.
 
 Only tasks move. An event stays where it is, and so does what goes on just now.
 
-**Planning Hours** in the menu of the b has the days and hours that a plan may use. At first these are Monday to Friday, 9 to 18. There you can also let your tasks move without being asked. **Undo Last Plan** in the same menu works even days later. A task that came with the plan goes away then, unless you have changed it since.
+**Planning Hours** in the menu of the b has the days and hours that a plan may use. At first these are Monday to Friday, 9 to 18. There you can also let your tasks move without being asked.
+
+**Undo Last Plan** in the same menu works even days later. A task that came with the plan goes away then, unless you have changed it since.
 
 ## The card
 
@@ -65,7 +69,7 @@ Ctrl and F looks in titles, places and notes. What comes next stands first.
 
 ## Calendar files
 
-Open a file that ends in `.ics`, such as an invitation in a mail. Calendar says how many events it has, and adds them only when you press Add Them.
+Open a file that ends in `.ics`, such as an invitation in an email. Calendar says how many events it has, and adds them only when you press Add Them.
 
 Ctrl and S saves a copy of all your events as such a file. Other calendars can read it.
 

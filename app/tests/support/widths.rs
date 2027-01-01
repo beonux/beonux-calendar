@@ -7,8 +7,42 @@ use gtk::prelude::*;
 
 use crate::seen::{Seen, until};
 
+/// The texts as they are seen: no word of another language, no two spaces, and French marks with their own space.
+fn reads_well(seen: &Seen, page: &str) {
+    let labels = seen.parts::<gtk::Label>().into_iter().map(|label| label.label());
+    let about = seen
+        .parts::<gtk::Button>()
+        .into_iter()
+        .filter_map(|button| button.tooltip_text());
+    let is_french = std::env::var("LC_ALL").is_ok_and(|language| language.starts_with("fr"));
+    for text in labels.chain(about) {
+        assert!(!text.contains("  "), "{page}: two spaces in {text}");
+        let is_loose = [" :", " ;", " ?", " !", " %", " »", "« "]
+            .into_iter()
+            .any(|mark| text.contains(mark));
+        assert!(!is_loose, "{page}: an ordinary space beside a mark in {text}");
+        if is_french {
+            is_all_french(&text, page);
+        }
+    }
+}
+
+fn is_all_french(text: &str, page: &str) {
+    let marks = text.chars().zip(text.chars().skip(1));
+    let is_bare = marks
+        .into_iter()
+        .any(|(one, next)| one.is_alphabetic() && ":;?!".contains(next));
+    assert!(!is_bare, "{page}: no space before the mark in {text}");
+    let mut table = include_str!("../../languages/fr.txt")
+        .lines()
+        .filter_map(|line| line.split_once(" = "));
+    let is_english = table.any(|(english, french)| english == text && french != english);
+    assert!(!is_english, "{page}: {text} is not French");
+}
+
 /// Every button is large enough, and nothing is cut off.
 pub fn look(seen: &Seen, page: &str) {
+    reads_well(seen, page);
     let fits = |button: &gtk::Button| {
         let place = button.compute_bounds(&seen.0);
         let right = place.map_or(f32::MAX, |place| place.x() + place.width());
@@ -66,9 +100,64 @@ pub fn half(seen: &Seen) {
     let settings = gtk::Settings::default().unwrap();
     let usual = settings.gtk_xft_dpi();
     each_width(seen, "");
+    plans_fit(seen, "");
     settings.set_gtk_xft_dpi(usual * 3 / 2);
     each_width(seen, "-large");
+    plans_fit(seen, "-large");
     settings.set_gtk_xft_dpi(usual);
+}
+
+/// What a plan proposes stands below the days, whole, in each width. So does the page with the planning hours.
+fn plans_fit(seen: &Seen, letters: &str) {
+    let is_french = std::env::var("LC_ALL").is_ok_and(|language| language.starts_with("fr"));
+    // In French, "20 heures" is a time of the day.
+    let lines = if is_french {
+        ["2 heures pour les diapos", "600 min pour le livre"]
+    } else {
+        ["2 hours for the slides", "20 hours for the book"]
+    };
+    let entry = || {
+        let all = seen.of_class::<gtk::Box>("ask")[0].clone();
+        crate::seen::all(all.upcast_ref())
+            .into_iter()
+            .find_map(|part| part.downcast::<gtk::Entry>().ok())
+    };
+    for width in [987, 612, 302] {
+        seen.0.set_default_size(width, 610);
+        until("the window has this width", || seen.0.width() == width);
+        seen.view("week");
+        for (name, line) in ["fits", "none"].into_iter().zip(lines) {
+            let entry = entry().unwrap();
+            entry.set_text(line);
+            entry.emit_activate();
+            let why = seen.of_class::<gtk::Box>("offer")[0].clone();
+            let why = crate::seen::all(why.upcast_ref())
+                .into_iter()
+                .find_map(|part| part.downcast::<gtk::ToggleButton>().ok());
+            why.unwrap().set_active(true);
+            let end = Instant::now() + Duration::from_millis(400);
+            until("the reasons are open", || Instant::now() > end);
+            let about = format!("a plan that {name} at {width}{letters}");
+            look(seen, &about);
+            stands_below_the_days(seen, &about);
+            shoot(seen, &format!("{width}-plan-{name}{letters}"));
+            seen.act("not-now");
+            entry.set_text("");
+        }
+        seen.view("planning");
+        look(seen, &format!("planning hours at {width}{letters}"));
+        shoot(seen, &format!("{width}-planning{letters}"));
+        seen.act("cancel");
+    }
+}
+
+fn stands_below_the_days(seen: &Seen, about: &str) {
+    let place = |class: &str| seen.of_class::<gtk::Box>(class)[0].compute_bounds(&seen.0).unwrap();
+    let (days, card, line) = (place("body"), place("offer"), place("ask"));
+    assert!(days.y() + days.height() <= card.y(), "{about}: {days:?} {card:?}");
+    assert!(card.y() + card.height() <= line.y(), "{about}: {card:?} {line:?}");
+    assert!(line.y() + line.height() <= seen.0.height() as f32, "{about}: {line:?}");
+    assert!(days.height() > 89.0, "{about}: an hour is seen: {days:?}");
 }
 
 fn each_width(seen: &Seen, letters: &str) {

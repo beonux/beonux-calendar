@@ -35,7 +35,7 @@ The end of an event moves with its beginning, so its length stays. A time can be
 
 A plan belongs to a moment. It is made anew when the calendar changes, and again at the moment in which a person says yes. So nobody accepts a plan that no longer fits.
 
-It takes the first free time within the planning hours, for what is due earliest first. What can stay stays. A task whose time is over, and that is not done, gets another one. When not everything fits, Calendar looks through other orders, and through every order of up to six tasks. What still has no room stays where it is, and nothing is put over it. Taking a plan back gives the calendar from before, and a task that came with the plan goes away. The rules are in [plan.rs](../core/src/plan.rs), and the same calendar always gives the same plan.
+It takes the first free time within the planning hours, for what is due earliest first. What can stay stays. A task whose time is over, and that is not done, gets another one. When not everything fits, Calendar looks through other orders, and through every order of up to six tasks. With more tasks it stops after a fixed number of tries, and **Why?** says so. What still has no room stays where it is, and nothing is put over it. Taking a plan back gives the calendar from before, and a task that came with the plan goes away. The rules are in [plan.rs](../core/src/plan.rs), and the same calendar always gives the same plan.
 
 A plan that got a no does not come again by itself until its question is a different one.
 

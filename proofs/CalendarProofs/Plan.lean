@@ -2,7 +2,7 @@
 
 /-! # A place in a plan covers nothing
 
-A model of `first_free` in `core/src/plan.rs`, written by hand from the code. Minutes are whole
+A model of `first_free` in `core/src/free.rs`, written by hand from the code. Minutes are whole
 numbers. A piece of time is its first minute and the one after its last. -/
 
 namespace Plan

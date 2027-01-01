@@ -1,5 +1,14 @@
 .bar { padding: 5px 13px; }
-.body { padding: 0 13px 13px 13px; }
+.body { padding: 0 13px; margin-bottom: 13px; border-bottom: 1px solid var(--bx-rim); }
+/* What goes on above or below fades out, so that nobody takes it for cut off. A line parts the days from what stands below them. */
+scrolledwindow > undershoot.bottom {
+  background-image: linear-gradient(to top, var(--bx-page), alpha(var(--bx-page), 0)); background-size: 100% 21px;
+  background-position: bottom; background-repeat: no-repeat;
+}
+scrolledwindow > undershoot.top {
+  background-image: linear-gradient(to bottom, var(--bx-page), alpha(var(--bx-page), 0)); background-size: 100% 8px;
+  background-position: top; background-repeat: no-repeat;
+}
 .beside { min-width: 322px; }
 .names { padding: 0 0 5px 0; }
 
@@ -94,9 +103,12 @@ button.small-day.chosen { background: var(--bx-accent); color: var(--bx-ink); }
 /* The line in which a person types what they want to do, and what a plan proposes. */
 .ask { padding: 5px 13px 13px 13px; }
 .slim .ask { padding: 5px 8px 8px 8px; }
+.slim .weekdays button { padding: 5px 2px; }
 .offer { margin: 0 13px 8px 13px; padding: 13px; border: 1px solid var(--bx-accent); border-radius: 13px; background: var(--bx-card); }
 .slim .offer { margin: 0 8px 8px 8px; padding: 8px; }
 .offer flowboxchild { padding: 0; background: none; }
+.offer scrolledwindow > undershoot.bottom { background-image: linear-gradient(to top, var(--bx-card), alpha(var(--bx-card), 0)); }
+.offer scrolledwindow > undershoot.top { background-image: linear-gradient(to bottom, var(--bx-card), alpha(var(--bx-card), 0)); }
 /* Dashes say that it is not there yet, or not any more. */
 button.piece.new, button.row.new { border: 2px dashed var(--bx-accent); background: var(--bx-card); box-shadow: none; }
 button.piece.old, button.row.old { border: 1px dashed var(--bx-edge); background: none; box-shadow: none; color: var(--bx-quiet); }
