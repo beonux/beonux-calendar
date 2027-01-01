@@ -6,7 +6,7 @@ Calendar reads and writes ordinary calendar files (`.ics`). So the way in is the
 
 ## What does not come along
 
-- **Reminders.** Calendar rings for nothing in 0.0.1.
+- **Reminders.** Calendar makes no sound. A silent card comes when a task or an event with windows begins.
 - **The connection.** What you change later in the old calendar does not appear here.
 - **Invitations.** An event comes with its title, time, place and notes. Nobody is told that you added it.
 - **A rhythm that has no name here**, such as each third Tuesday and Friday. It stays in the file, and the window shows it once.
@@ -35,7 +35,7 @@ Ctrl and S saves all your events as one `.ics` file. Google Calendar, a Mac and 
 
 | Project | Choose it for |
 | :--- | :--- |
-| beonux-calendar | One calendar that stays on one computer, without an account |
+| beonux-calendar | One calendar that stays on one computer, without an account, and that plans your tasks |
 | [GNOME Calendar](https://apps.gnome.org/Calendar/) | Calendars from your online accounts, in a small app |
 | [Evolution](https://gitlab.gnome.org/GNOME/evolution) | Mail, contacts and calendars together, also for work |
 | [Thunderbird](https://www.thunderbird.net/) | The same, on several systems |

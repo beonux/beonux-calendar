@@ -2,7 +2,7 @@
 
 # Design of beonux-calendar
 
-A person sees what is on their days, and writes something down in the time that it takes to say it.
+A person says what they have to do and by when. Calendar finds the time, says why, and brings back the windows that they need for it.
 
 ## What must hold
 
@@ -14,6 +14,8 @@ A person sees what is on their days, and writes something down in the time that 
    exception: in a window below 308 wide, where seven days of 44 have no room, a day is 43 wide and higher than 44. The page with
    three days reaches the same days with larger buttons.
 6. Nothing is sent to the internet.
+7. Nothing moves without a yes. A plan says what would move, where to and why.
+8. An event has a time that other people count on. Only a task moves.
 
 ## The window
 
@@ -25,10 +27,30 @@ A day and a week show their hours, and begin at seven at first. Events at the sa
 
 Where the hours and the small month do not fit beside each other, the day is a list under the month, a week shows three days, and the fields of an event take the whole window.
 
+One line at the top takes what a person types, such as "2 hours for the report by Friday". Below it stands what was understood, before anything is kept.
+
 The end of an event moves with its beginning, so its length stays. A time can be typed as people write it, or moved by a quarter of an hour.
+
+## The plan
+
+A plan belongs to a moment. It is made anew when the calendar changes, and again at the moment in which a person says yes. So nobody accepts a plan that no longer fits.
+
+It takes the first free time within the planning hours, for what is due earliest first. What can stay stays. A task whose time is over, and that is not done, gets another one. The rules are in [plan.rs](../core/src/plan.rs), and the same calendar always gives the same plan.
+
+A plan that got a no does not come again by itself until its question is a different one.
+
+## The windows of an event
+
+An event remembers which apps stood beside Calendar, in their order and with their widths. They come back on an empty desktop, so that nothing of the work at hand is moved. No title, file or address is kept.
+
+## The card
+
+When a task begins, or an event with windows, a small window says so. It makes no sound: what must not be missed belongs into Clock. A program that waits all day would take memory for one moment, so systemd starts the card.
 
 ## What it leaves out in 0.0.1
 
+- An AI, and a way in for other programs that plan.
+
 - Accounts, other devices and invitations: this calendar belongs to one computer.
-- Alerts. They need a program that runs all day.
+- An alert for an event without windows, and any sound.
 - A view of a year, and colours for events.

@@ -2,7 +2,9 @@
 
 # Threat model (beonux-calendar)
 
-The app opens no address and starts no program. One thing comes from outside: a calendar file, which somebody else may have written.
+The app opens no address. Two things come from outside: a calendar file, which somebody else may have written, and what the window manager says about the open windows.
+
+It starts other programs in two cases. After a press on **Open My Windows** it starts the apps that the person has kept with an event. And it asks systemd to start its own card when the next thing begins.
 
 | # | Threat | What stops it | Shown by |
 | :--- | :--- | :--- | :--- |
@@ -13,6 +15,9 @@ The app opens no address and starts no program. One thing comes from outside: a 
 | T5 | Another person of the computer reads the events | The file has the rights 600 | `a_change_is_kept_and_can_be_taken_back` in [store.rs](../app/src/store.rs) |
 | T6 | A power cut or a full disk takes the events | A new file takes the place of the old one only when it is whole | `without_room_nothing_changes` in [store.rs](../app/src/store.rs) |
 | T7 | A package from outside brings something bad | Versions and commits are pinned, and `cargo deny` checks them | [Cargo.lock](../Cargo.lock), [deny.toml](../deny.toml) |
+| T8 | A file of a stranger opens apps | Windows in such a file are left out when its events are added | `a_time_of_another_place_is_shown_as_it_is_here` in [store.rs](../app/src/store.rs) |
+| T9 | The title of a window, such as the name of a letter, is kept | Titles are never taken out of the answer of the window manager | `the_title_of_a_window_is_never_kept` in [desks.rs](../core/tests/desks.rs) and [fuzz/checks/answers.rs](../fuzz/checks/answers.rs) |
+| T10 | A plan moves something in silence | A plan waits for a yes, and moves only tasks | "a task that lost its time moves after a yes" in [window.rs](../app/tests/window.rs) and [fuzz/checks/lines.rs](../fuzz/checks/lines.rs) |
 
 ## What is not stopped
 

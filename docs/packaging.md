@@ -11,7 +11,7 @@ The app is under `GPL-3.0-or-later`, the scripts under the licence that each of 
 ## What It Needs
 
 - To build: Rust 1.92 or later, `make`, GTK 4.16 or later (`libgtk-4-dev`, `gtk4`).
-- To run: GTK 4.
+- To run: GTK 4. systemd starts the card for what begins; without it everything else works.
 
 The window needs Rust 1.92 because of its GTK crates. A newer Rust is asked for only with a new version, and the changelog says so.
 
@@ -34,11 +34,12 @@ make install DESTDIR="$PWD/package" PREFIX=/usr
 | :--- | :--- |
 | `PREFIX/bin/beonux-calendar` | the program |
 | `PREFIX/share/applications/org.beonux.Calendar.desktop` | the entry for the launcher |
+| `PREFIX/lib/systemd/user/beonux-calendar.service` | plans the next card after each sign-in. The recipes for Arch Linux and Fedora switch it on for every person |
 | `PREFIX/share/man/man1/beonux-calendar.1` | the manual page |
 | `PREFIX/share/bash-completion/completions/`, `PREFIX/share/fish/vendor_completions.d/`, `PREFIX/share/zsh/site-functions/` | what each shell offers on Tab |
 | `PREFIX/share/licenses/beonux-calendar/` | the licences. The recipes add `crates.txt`, with the licence text of every crate inside the program, as most of them ask |
 
-`make uninstall` takes the same `DESTDIR` and `PREFIX`, and removes exactly these. `make verify-install` tries both and compares the files with this list. The events are in `beonux-calendar/calendar.ics` in the person's data folder, normally `~/.local/share`. Removing the package leaves that file. The app needs no network, no service and no right of its own.
+`make uninstall` takes the same `DESTDIR` and `PREFIX`, and removes exactly these. `make verify-install` tries both and compares the files with this list. The events are in `beonux-calendar/calendar.ics` in the person's data folder, normally `~/.local/share`. Removing the package leaves that file. The app needs no network and no right of its own. Without the service the window plans the next card, and after a sign-in none comes until the window was open.
 
 ## Tests
 

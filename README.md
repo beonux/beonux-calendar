@@ -7,7 +7,7 @@
 <h1 align="center">beonux-calendar</h1>
 
 <p align="center">
-  A calendar that stays on your computer. In preparation.
+  A calendar that finds the time for your tasks, and stays on your computer. In preparation.
 </p>
 
 <p align="center">
@@ -85,7 +85,7 @@ sudo make install
 beonux-calendar
 ```
 
-Press a free half hour of the day, or press **New Event**, and write what it is. The day and the month show it at once. **Undo** takes the last change back.
+Type `2 hours for the report by Friday` and press Return. Calendar shows a time that is free and says why. Press **Accept**. **Undo** takes the last change back.
 
 ---
 
@@ -136,20 +136,23 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | :--- | :--- | :--- |
 | Views | A day with its hours and a small month beside it, a week, or a month | Works in the tests |
 | Events | Hours or whole days, a place and notes, written beside the page and without a dialog | Works in the tests |
+| A typed line | `lunch with Ana tuesday 13`, in English or French, by rules and without an AI | Works in the tests |
+| Plans | The first free time for a task, with the reason. Nothing moves before you accept | Works in the tests |
+| Windows | An event brings back the apps that stood beside Calendar, with their widths. Only with the window manager of Beonux | Works in the tests |
 | Repeating | Each day, week, second week, month or year, with a last day. One of them can change alone | Works in the tests |
 | Search | In titles, places and notes | Works in the tests |
 | Calendar files | Files with the ending `.ics` can be added, after you say yes, and saved | Works in the tests |
 | Hands | Mouse, touch and keyboard, each control at least 44 by 44 pixels, a day 43 wide in a window below 308 | Works in the tests |
 | Narrow windows | Everything below each other, from 377 pixels on | Works in the tests |
 | Languages | English and French, and the first day of the week as in your region | Works in the tests |
-| Reminders | None in 0.0.1 | Not yet |
+| A card | It says when a task begins, or an event with windows, without a sound | Works in the tests |
 | In Beonux | From the launcher and the top bar | Works in the test images |
 
 ---
 
 ## Ecosystem comparison
 
-Calendar keeps one calendar on one computer. For accounts, reminders and invitations take [GNOME Calendar](https://apps.gnome.org/Calendar/) or [Thunderbird](https://www.thunderbird.net/). [Coming from another calendar](docs/COMPARISON.md) says how to bring your events, and how to take them away again. Nobody has measured it against another app.
+Calendar keeps one calendar on one computer. For accounts, reminders with a sound and invitations take [GNOME Calendar](https://apps.gnome.org/Calendar/) or [Thunderbird](https://www.thunderbird.net/). [Coming from another calendar](docs/COMPARISON.md) says how to bring your events, and how to take them away again. Nobody has measured it against another app.
 
 ---
 
@@ -162,12 +165,22 @@ Calendar keeps one calendar on one computer. For accounts, reminders and invitat
 | Write it | 12.7 milliseconds | 150 milliseconds | Apple computer, 30 December 2026 |
 | Search in it | 0.6 milliseconds | 60 milliseconds | Apple computer, 30 December 2026 |
 | Place 1,000 events that overlap | 7 microseconds | 10,000 microseconds | Apple computer, 30 December 2026 |
+| A plan for 200 tasks | 1.1 milliseconds | 15 milliseconds | PC with a Ryzen processor, 1 January 2027 |
+| Understand a typed line | 1 microsecond | 100 microseconds | PC with a Ryzen processor, 1 January 2027 |
 
 `make bench` fails when a limit is passed. Nobody has measured the memory of the window yet.
 
 ---
 
 ## Features
+
+### Say what you have to do, and it finds the time
+
+A task has a length and a day on which it is due. Calendar proposes the first free time within your planning hours, and says why. When something takes that time later, it proposes another one. You accept each plan or refuse it, and the last one can be taken back days later.
+
+### Your windows come back
+
+Keep the windows that stand beside Calendar with a task. When it begins, a card offers to bring them back on an empty desktop. Calendar keeps the names of the apps and their widths, and no titles.
 
 ### Your events are one file
 
@@ -189,10 +202,11 @@ An event at 9:00 stays at 9:00 when you travel. A file from another time zone is
 
 ## Configuration
 
-There are no settings. The app follows the desktop between light and dark, its clock of 12 or 24 hours, and the language and region of the person.
+**Planning Hours** in the menu of the b has the days and hours that a plan may use. Everything else has no setting: the app follows the desktop between light and dark, its clock of 12 or 24 hours, and the language and region of the person.
 
 | Keys | What they do |
 | :--- | :--- |
+| Ctrl and L | Type what you want to do |
 | Ctrl and N | Write a new event |
 | Ctrl and T | Go to today |
 | Page Up, Page Down | The day, week or month before and after |
@@ -232,7 +246,7 @@ assert_eq!(class.between(monday, monday.plus(6)).len(), 7);
 ## When not to use beonux-calendar
 
 - **On more than one device.** Nothing is sent to a phone or to another computer.
-- **To be reminded.** It has no alerts in 0.0.1.
+- **To be reminded with a sound.** A card comes without one, and only for tasks and for events with windows.
 - **To invite other people.** It sends no mail and knows no accounts.
 - **For work that cannot wait.** It is in preparation.
 
@@ -248,7 +262,7 @@ assert_eq!(class.between(monday, monday.plus(6)).len(), 7);
 
 ## Security
 
-The app never uses the internet. What it takes from outside is a calendar file, which somebody else may have written. The [threat model](docs/THREAT_MODEL.md) says what such a file could do, and what stops it.
+The app never uses the internet. From outside it takes a calendar file, which somebody else may have written, and from the window manager which windows are open. The [threat model](docs/THREAT_MODEL.md) says what such a file could do, and what stops it.
 
 Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 
