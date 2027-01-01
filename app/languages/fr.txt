@@ -79,6 +79,7 @@ Close this line = Fermer cette ligne
 Back = Précédent
 Today = Aujourd’hui
 Forward = Suivant
+Day = Jour
 Month = Mois
 Week = Semaine
 Open a Calendar File = Ouvrir un fichier de calendrier

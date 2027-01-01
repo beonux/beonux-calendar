@@ -16,8 +16,10 @@ pub struct Bar {
     search: gtk::Button,
 }
 
-/// The room at each side of the bar in the narrowest window, as the style sheet has it.
-const EDGE: i32 = 5;
+/// The room at both sides of the bar, and in the narrowest window, as the style sheet has it.
+const EDGES: (i32, i32) = (26, 10);
+/// The room between two parts of a row.
+const BETWEEN: i32 = 5;
 
 /// The bar above the page.
 pub fn bar(title: &gtk::Label) -> Bar {
@@ -49,11 +51,16 @@ pub fn bar(title: &gtk::Label) -> Bar {
     press(&steps, &today, "win.today");
     press(&steps, &round("go-next-symbolic", &say("Forward")), "win.on");
     for (symbol, name, action) in [
-        ("view-grid-symbolic", say("Month"), "win.month"),
+        ("view-paged-symbolic", say("Day"), "win.day"),
         ("view-dual-symbolic", say("Week"), "win.week"),
+        ("view-grid-symbolic", say("Month"), "win.month"),
     ] {
         press(&pages, toggle(symbol, &name).upcast_ref(), action);
     }
+    let day = pages.first_child().and_then(|button| button.first_child());
+    day.and_downcast::<gtk::Image>()
+        .into_iter()
+        .for_each(|image| image.set_from_gicon(&gtk::gio::ThemedIcon::from_names(&SHEET)));
     let search = round("search-symbolic", &say("Search"));
     press(&second, &search, "win.search");
     Bar {
@@ -63,22 +70,36 @@ pub fn bar(title: &gtk::Label) -> Bar {
     }
 }
 
+/// One sheet with its heading. Only Beonux has the first, and a desktop of GNOME the second.
+const SHEET: [&str; 2] = ["view-top-pane-symbolic", "view-paged-symbolic"];
+
 impl Bar {
-    /// Where the window is narrow, the name of the month and the buttons are two rows. The search then stands beside
-    /// the name, because the buttons need the whole width.
-    pub fn turn(&self, side: gtk::Orientation, width: i32) {
+    /// Where the window is too narrow for one row, the name of the month and the buttons are two. The search then
+    /// stands beside the name, because the buttons need the whole width.
+    pub fn fit(&self, width: i32) {
+        let need = |row: &gtk::Box| {
+            let parts = std::iter::successors(row.first_child(), WidgetExt::next_sibling);
+            let each = parts.map(|part| part.measure(gtk::Orientation::Horizontal, -1).1 + BETWEEN);
+            each.sum::<i32>()
+        };
+        let is_narrow = need(&self.rows[0]) + need(&self.rows[1]) - BETWEEN + EDGES.0 > width;
+        let side = if is_narrow {
+            gtk::Orientation::Vertical
+        } else {
+            gtk::Orientation::Horizontal
+        };
         if self.all.orientation() != side {
             self.all.set_orientation(side);
-            let is_narrow = side == gtk::Orientation::Vertical;
             self.rows[usize::from(is_narrow)].remove(&self.search);
             self.rows[usize::from(!is_narrow)].append(&self.search);
         }
-        // With large letters and long words the two pages get a row of their own.
+        // With large letters and long words the pages get a row of their own.
         let second = &self.rows[1];
-        second.set_orientation(gtk::Orientation::Horizontal);
-        if second.measure(gtk::Orientation::Horizontal, -1).0 + 2 * EDGE > width {
-            second.set_orientation(gtk::Orientation::Vertical);
-        }
+        second.set_orientation(if need(second) - BETWEEN + EDGES.1 > width {
+            gtk::Orientation::Vertical
+        } else {
+            gtk::Orientation::Horizontal
+        });
     }
 }
 

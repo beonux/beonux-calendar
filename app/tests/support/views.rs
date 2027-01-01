@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The three pages: a day, a week and a month.
+
+use gtk::prelude::*;
+
+use crate::seen::{Seen, until};
+
+pub fn week(seen: &Seen) {
+    seen.add("Dentist", 0);
+    seen.act("new");
+    seen.write("Beginning", "9:30");
+    seen.entry("What is it?").set_text("Call");
+    seen.press("Done");
+    seen.act("new");
+    seen.parts::<gtk::Switch>()[0].set_active(true);
+    seen.entry("What is it?").set_text("Trip");
+    seen.press("Done");
+    seen.act("week");
+    assert_eq!(seen.of_class::<gtk::Button>("head").len(), 7);
+    let pieces = || seen.of_class::<gtk::Button>("piece");
+    until("the events have their place", || {
+        pieces().len() == 3 && pieces().iter().all(|piece| piece.width() > 0)
+    });
+    let mut hours = seen.parts::<gtk::ScrolledWindow>();
+    hours.retain(|part| part.vadjustment().upper() > 2_000.0);
+    let first_hour = hours[0].vadjustment();
+    until("the day begins at seven", || (first_hour.value() - 623.0).abs() < 1.0);
+    let place = |title| seen.place(title);
+    until("they lie between their hours", || {
+        place("Dentist").height() > 80.0 && place("Call").height() > 80.0
+    });
+    let (first, second) = (place("Dentist"), place("Call"));
+    assert!(
+        (second.y() - first.y() - 44.5).abs() < 2.0,
+        "half an hour later: {first:?} {second:?}"
+    );
+    assert!(
+        second.x() >= first.x() + first.width() - 2.0,
+        "beside each other: {first:?} {second:?}"
+    );
+    assert!((first.y() - 9.0 * 89.0).abs() < 3.0, "{first:?}");
+    seen.piece("Dentist").emit_clicked();
+    assert_eq!(seen.entry("What is it?").text(), "Dentist");
+    seen.act("cancel");
+    let numbers = seen.texts("number");
+    seen.act("on");
+    assert!(seen.of_class::<gtk::Button>("piece").is_empty());
+    seen.act("back");
+    assert_eq!(seen.texts("number"), numbers);
+    seen.act("month");
+    assert_eq!(seen.of_class::<gtk::Button>("day").len(), 42);
+}
+
+/// A day of the small month is a square, and one of the large month no longer than the golden ratio.
+pub fn squares(seen: &Seen) {
+    seen.0.set_default_size(770, 680);
+    until("it has its size in the row", || {
+        (seen.0.width(), seen.0.height()) == (770, 680)
+    });
+    let days = || {
+        let days = seen.of_class::<gtk::Button>("day").into_iter();
+        days.map(|day| (day.width() as f32, day.height() as f32))
+            .collect::<Vec<_>>()
+    };
+    seen.view("day");
+    let small = days();
+    assert!(small.iter().all(|(wide, high)| (wide - high).abs() <= 1.0), "{small:?}");
+    let pages = &seen.of_class::<gtk::Box>("week")[0];
+    assert!(pages.width() > 377, "the day has more room than the month");
+    seen.view("month");
+    let large = days();
+    assert!(
+        large
+            .iter()
+            .all(|(wide, high)| (0.618..=1.618).contains(&(wide / high))),
+        "{large:?}"
+    );
+}
+
+pub fn open_day(seen: &Seen) {
+    for (page, class) in [("month", "day"), ("week", "head")] {
+        seen.view(page);
+        let other = seen.of_class::<gtk::Button>(class);
+        let other = other.iter().rfind(|day| !day.has_css_class("chosen")).unwrap();
+        let number = Seen::number(other);
+        other.emit_clicked();
+        assert!(seen.of_class::<gtk::Button>("head").is_empty(), "one day alone");
+        let small = seen.of_class::<gtk::Button>("chosen");
+        assert_eq!(small.iter().map(Seen::number).collect::<Vec<_>>(), [number]);
+        let body = &seen.of_class::<gtk::Box>("body")[0];
+        assert!(!body.can_target(), "a second press goes nowhere");
+        until("the next press counts again", || body.can_target());
+    }
+}

@@ -21,6 +21,9 @@ mod reach;
 #[path = "support/seen.rs"]
 mod seen;
 #[cfg(target_os = "linux")]
+#[path = "support/views.rs"]
+mod views;
+#[cfg(target_os = "linux")]
 #[path = "support/widths.rs"]
 mod widths;
 
@@ -35,6 +38,7 @@ mod linux {
 
     use crate::reach;
     use crate::seen::{Seen, all, kept, until};
+    use crate::views::{open_day, squares, week};
     use crate::widths::{half, look, narrow};
 
     type Try = fn(&Seen);
@@ -48,7 +52,7 @@ mod linux {
         let app = beonux_calendar::app();
         app.set_flags(app.flags() | gio::ApplicationFlags::NON_UNIQUE);
         app.register(gio::Cancellable::NONE).unwrap();
-        let tries: [(&str, Try); 15] = [
+        let tries: [(&str, Try); 17] = [
             ("today is chosen at the start", start),
             ("every button has room for a finger", room_for_a_finger),
             ("half of a small screen shows everything", half),
@@ -61,6 +65,8 @@ mod linux {
             ("another rhythm has a last day", rhythm),
             ("a day is chosen from a month", dates),
             ("a week shows its hours", week),
+            ("the days of a month are nearly square", squares),
+            ("a pressed day of a month or a week opens", open_day),
             ("an event is found by its words", search),
             ("a calendar file is added after a yes", file),
             ("a change of the top bar is seen", other),
@@ -124,6 +130,12 @@ mod linux {
         seen.assert_that_headings_are_told();
         assert!(seen.texts("quiet").contains(&"Nothing on this day.".to_owned()));
         // The keys go through the pages, and a shorter month has its last day.
+        let (day, title) = (seen.text("chosen-day"), seen.text("title"));
+        seen.act("on");
+        seen.act("back");
+        assert_eq!(seen.text("chosen-day"), day, "one day on, and back");
+        assert_eq!(seen.text("title"), title);
+        seen.act("month");
         (0..12).for_each(|_| seen.act("on"));
         assert_eq!(
             seen.text("title"),
@@ -137,10 +149,11 @@ mod linux {
     }
 
     fn room_for_a_finger(seen: &Seen) {
-        look(seen, "month");
-        seen.act("week");
-        look(seen, "week");
-        seen.act("new");
+        for page in ["day", "month", "week"] {
+            seen.view(page);
+            look(seen, page);
+        }
+        seen.view("new");
         look(seen, "editor");
         assert!(
             seen.0.width() <= 987 && seen.0.height() <= 610,
@@ -151,13 +164,10 @@ mod linux {
     }
 
     fn life(seen: &Seen) {
-        seen.sizes();
         seen.add("Dentist", 0);
         assert_eq!(seen.note(), "Saved.");
         assert_eq!(seen.rows(), ["Dentist | 09:00 – 10:00"]);
-        until("the event stands in its day", || {
-            seen.texts("event") == ["09:00 Dentist"]
-        });
+        assert_eq!(seen.in_month(), ["09:00 Dentist"]);
         let text = fs::read_to_string(kept()).unwrap();
         assert!(text.contains("SUMMARY:Dentist"), "{text}");
         seen.of_class::<gtk::Button>("row")[0].emit_clicked();
@@ -169,7 +179,7 @@ mod linux {
         seen.of_class::<gtk::Button>("row")[0].emit_clicked();
         seen.press("Delete Event");
         assert_eq!((seen.rows().len(), seen.note().as_str()), (0, "Deleted."));
-        assert!(seen.texts("event").is_empty());
+        assert!(seen.in_month().is_empty());
         // Nothing is kept of an event that nobody finished.
         seen.act("new");
         seen.entry("What is it?").set_text("Never mind");
@@ -231,7 +241,6 @@ mod linux {
     }
 
     fn one(seen: &Seen) {
-        seen.sizes();
         seen.act("on");
         seen.add("Class", 2);
         let all_of_them = seen.days_with("Class");
@@ -245,10 +254,7 @@ mod linux {
         assert_eq!(seen.rows(), ["Class | 15:00 – 16:00"]);
         assert_eq!(seen.days_with("Class"), all_of_them);
         assert_eq!(
-            seen.texts("event")
-                .iter()
-                .filter(|text| text.starts_with("15:00"))
-                .count(),
+            seen.in_month().iter().filter(|text| text.starts_with("15:00")).count(),
             1
         );
         // The one that changed is an event of its own now.
@@ -259,7 +265,6 @@ mod linux {
     }
 
     fn many(seen: &Seen) {
-        seen.sizes();
         seen.act("on");
         // In the middle of a month, so that the next day is on the same page. On a 31st it is not.
         seen.of_class::<gtk::Button>("day")[10].emit_clicked();
@@ -287,7 +292,6 @@ mod linux {
     }
 
     fn rhythm(seen: &Seen) {
-        seen.sizes();
         seen.act("on");
         seen.add("Pills", 1);
         seen.of_class::<gtk::Button>("row")[0].emit_clicked();
@@ -339,52 +343,6 @@ mod linux {
         assert!(seen.rows()[0].starts_with("Later"), "the page goes to the new event");
     }
 
-    fn week(seen: &Seen) {
-        seen.add("Dentist", 0);
-        seen.act("new");
-        seen.write("Beginning", "9:30");
-        seen.entry("What is it?").set_text("Call");
-        seen.press("Done");
-        seen.act("new");
-        seen.parts::<gtk::Switch>()[0].set_active(true);
-        seen.entry("What is it?").set_text("Trip");
-        seen.press("Done");
-        seen.act("week");
-        assert_eq!(seen.of_class::<gtk::Button>("head").len(), 7);
-        let pieces = || seen.of_class::<gtk::Button>("piece");
-        until("the events have their place", || {
-            pieces().len() == 3 && pieces().iter().all(|piece| piece.width() > 0)
-        });
-        let mut hours = seen.parts::<gtk::ScrolledWindow>();
-        hours.retain(|part| part.vadjustment().upper() > 2_000.0);
-        let first_hour = hours[0].vadjustment();
-        until("the day begins at seven", || (first_hour.value() - 623.0).abs() < 1.0);
-        let place = |title| seen.place(title);
-        until("they lie between their hours", || {
-            place("Dentist").height() > 80.0 && place("Call").height() > 80.0
-        });
-        let (first, second) = (place("Dentist"), place("Call"));
-        assert!(
-            (second.y() - first.y() - 44.5).abs() < 2.0,
-            "half an hour later: {first:?} {second:?}"
-        );
-        assert!(
-            second.x() >= first.x() + first.width() - 2.0,
-            "beside each other: {first:?} {second:?}"
-        );
-        assert!((first.y() - 9.0 * 89.0).abs() < 3.0, "{first:?}");
-        seen.piece("Dentist").emit_clicked();
-        assert_eq!(seen.entry("What is it?").text(), "Dentist");
-        seen.act("cancel");
-        let title = seen.text("chosen-day");
-        seen.act("on");
-        assert!(seen.of_class::<gtk::Button>("piece").is_empty());
-        seen.act("back");
-        assert_eq!(seen.text("chosen-day"), title);
-        seen.act("month");
-        assert_eq!(seen.of_class::<gtk::Button>("day").len(), 42);
-    }
-
     fn search(seen: &Seen) {
         seen.add("Dentist", 0);
         seen.act("on");
@@ -392,7 +350,7 @@ mod linux {
         seen.act("search");
         let field = seen.parts::<gtk::SearchEntry>().remove(0);
         field.set_text("dent");
-        until("it is found", || seen.text("chosen-day") == "Found");
+        until("it is found", || seen.texts("chosen-day").contains(&"Found".to_owned()));
         assert_eq!(seen.rows().len(), 1);
         field.set_text("nothing like this");
         until("nothing is found", || seen.rows().is_empty());

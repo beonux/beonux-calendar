@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Seven days beside each other, with their hours from top to bottom.
+//! Seven days beside each other, with their hours from top to bottom, or one day alone.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -8,6 +8,7 @@ use beonux_calendar_core::{Calendar, Day, Lane, Moment, Shown, When, lanes};
 use gtk::accessible::Property;
 use gtk::prelude::*;
 
+use crate::day::heading;
 use crate::month::{empty, line, set_class, title, touches};
 use crate::words::{clock, long_date, say, week_begins, weekday};
 
@@ -25,6 +26,8 @@ pub type Add = Rc<dyn Fn(Moment)>;
 pub struct Week {
     /// Everything.
     pub all: gtk::Box,
+    /// The name of a day that stands alone.
+    alone: gtk::Label,
     columns: Vec<Column>,
     scroll: gtk::ScrolledWindow,
     open: Open,
@@ -76,10 +79,13 @@ impl Week {
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["week"])
             .build();
+        let alone = heading();
+        all.append(&alone);
         all.append(&top);
         all.append(&scroll);
         Self {
             all,
+            alone,
             columns,
             scroll,
             open,
@@ -93,14 +99,16 @@ impl Week {
         self.days.get()
     }
 
-    /// Show only so many days. The answer says whether it is another number.
-    pub fn take(&self, days: i64) -> bool {
+    /// Show only so many days.
+    pub fn take(&self, days: i64) {
         for (at, column) in self.columns.iter().enumerate() {
             let seen = (at as i64) < days;
             column.top.set_visible(seen);
             column.hours.set_visible(seen);
+            column.head.set_visible(days > 1);
         }
-        self.days.replace(days) != days
+        self.alone.set_visible(days == 1);
+        self.days.set(days);
     }
 
     /// Show the week of this day, or the days that begin with it.
@@ -110,6 +118,7 @@ impl Week {
         } else {
             chosen
         };
+        self.alone.set_label(&long_date(chosen, now.day));
         let events = calendar.between(first, first.plus(6));
         for (at, column) in self.columns.iter().enumerate() {
             let day = first.plus(at as i64);

@@ -172,17 +172,40 @@ impl Seen {
         rows.iter().map(text).collect()
     }
 
+    /// The number in the place of a day.
+    pub fn number(day: &gtk::Button) -> String {
+        let mut labels = all(day.upcast_ref()).into_iter();
+        let number = labels.find(|part| part.has_css_class("number")).unwrap();
+        number.downcast::<gtk::Label>().unwrap().label().into()
+    }
+
     pub fn note(&self) -> String {
         let note = &self.of_class::<gtk::Box>("note")[0];
         note.first_child().and_downcast::<gtk::Label>().unwrap().label().into()
     }
 
-    /// How many days of the page show an event with this title.
-    pub fn days_with(&self, title: &str) -> usize {
-        self.texts("event").iter().filter(|text| text.ends_with(title)).count()
+    /// What stands in the days of the month.
+    pub fn in_month(&self) -> Vec<String> {
+        self.act("month");
+        self.sizes();
+        let texts = self.texts("event");
+        self.act("day");
+        texts
     }
 
-    pub fn sizes(&self) {
+    /// How many days of the month show an event with this title.
+    pub fn days_with(&self, title: &str) -> usize {
+        self.in_month().iter().filter(|text| text.ends_with(title)).count()
+    }
+
+    /// Go to this page of the three, and wait until each part has its place.
+    pub fn view(&self, name: &str) {
+        self.act(name);
+        let end = Instant::now() + Duration::from_millis(100);
+        until("the parts have their places", || Instant::now() > end);
+    }
+
+    fn sizes(&self) {
         until("the days know how many events fit", || {
             self.of_class::<gtk::Button>("day").iter().all(|day| day.height() > 55)
         });

@@ -13,20 +13,26 @@ use crate::words::{long_date, say, time};
 pub struct List {
     /// Everything.
     pub all: gtk::Box,
-    head: gtk::Label,
+    /// The day, or that something was found.
+    pub head: gtk::Label,
     list: gtk::Box,
     open: Open,
+}
+
+/// The name of a day, as large as a heading.
+pub fn heading() -> gtk::Label {
+    gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["heading", "chosen-day"])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .build()
 }
 
 impl List {
     /// A list without a day.
     pub fn new(open: Open) -> Self {
-        let head = gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["heading", "chosen-day"])
-            .accessible_role(gtk::AccessibleRole::Heading)
-            .build();
+        let head = heading();
         let list = gtk::Box::new(gtk::Orientation::Vertical, 5);
         let room = gtk::ScrolledWindow::builder()
             .child(&list)

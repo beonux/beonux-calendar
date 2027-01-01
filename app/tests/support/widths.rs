@@ -73,25 +73,31 @@ pub fn half(seen: &Seen) {
 
 fn each_width(seen: &Seen, letters: &str) {
     for (width, page) in [
-        (987, "month"),
-        (612, "month"),
+        (987, "day"),
+        (770, "day"),
+        (770, "month"),
+        (612, "day"),
         (612, "week"),
-        (987, "week"),
-        (302, "week"),
+        (612, "month"),
         (302, "month"),
+        (302, "week"),
+        (302, "day"),
     ] {
         seen.0.set_default_size(width, 610);
         until("the window has this width", || seen.0.width() == width);
-        seen.act(page);
+        seen.view(page);
         let is_wide = || seen.of_class::<gtk::Box>("body")[0].orientation() == gtk::Orientation::Horizontal;
         // With large letters a wide window may have its parts below each other too.
         until("the parts stand as the width allows", || {
-            is_wide() == (width == 987) || (width == 987 && !letters.is_empty())
+            is_wide() == (width > 302) || (width > 302 && !letters.is_empty())
         });
         let end = Instant::now() + Duration::from_millis(100);
         until("the parts have their places", || Instant::now() > end);
         look(seen, &format!("{page} at {width}{letters}"));
         shoot(seen, &format!("{width}-{page}{letters}"));
+        seen.view("new");
+        look(seen, &format!("an event beside {page} at {width}{letters}"));
+        seen.act("cancel");
     }
 }
 
@@ -104,9 +110,11 @@ pub fn narrow(seen: &Seen) {
     });
     let end = Instant::now() + Duration::from_millis(100);
     until("they have their places", || Instant::now() > end);
+    look(seen, "narrow day");
+    seen.view("month");
     look(seen, "narrow month");
     assert!(small(), "{} x {}", seen.0.width(), seen.0.height());
-    seen.act("week");
+    seen.view("week");
     assert_eq!(seen.of_class::<gtk::Button>("head").len(), 3);
     look(seen, "narrow days");
     let shown = seen.texts("number");

@@ -22,6 +22,8 @@ pub struct Month {
     cells: Vec<Cell_>,
     /// How many events fit into a day.
     fits: Cell<usize>,
+    /// The days are squares, and only a line under the number tells of events.
+    is_small: bool,
 }
 
 /// The place of one day.
@@ -35,15 +37,20 @@ struct Cell_ {
 
 impl Month {
     /// An empty page. `choose` hears which day is pressed, and `add` which one twice.
-    pub fn new(choose: impl Fn(Day) + Clone + 'static, add: impl Fn(Day) + Clone + 'static) -> std::rc::Rc<Self> {
+    pub fn new(
+        is_small: bool,
+        choose: impl Fn(Day) + Clone + 'static,
+        add: impl Fn(Day) + Clone + 'static,
+    ) -> std::rc::Rc<Self> {
         let grid = gtk::Grid::builder()
             .row_homogeneous(true)
             .column_homogeneous(true)
             .hexpand(true)
-            .vexpand(true)
+            .vexpand(!is_small)
             .css_classes(["month"])
             .build();
         let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        set_class(&all, "small", is_small);
         all.append(&names());
         all.append(&grid);
         let cells = (0..42).map(|_| Cell_::new()).collect();
@@ -52,6 +59,7 @@ impl Month {
             grid,
             cells,
             fits: Cell::new(0),
+            is_small,
         });
         for (at, cell) in page.cells.iter().enumerate() {
             page.grid.attach(&cell.button, at as i32 % 7, at as i32 / 7, 1, 1);
@@ -70,7 +78,11 @@ impl Month {
     /// Count again how many events fit into a day. The answer says whether it is another number.
     pub fn measure(&self) -> bool {
         let room = self.grid.height() / 6 - HEAD - 8;
-        let fits = (room / LINE).max(0) as usize;
+        let fits = if self.is_small {
+            0
+        } else {
+            (room / LINE).max(0) as usize
+        };
         self.fits.replace(fits) != fits
     }
 

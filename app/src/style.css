@@ -1,6 +1,6 @@
 .bar { padding: 5px 13px; }
 .body { padding: 0 13px 13px 13px; }
-.beside { min-width: 233px; }
+.beside { min-width: 322px; }
 .names { padding: 0 0 5px 0; }
 
 /* A day is at least 44 by 44 from a window of 308 on, and grows with it. */
@@ -47,6 +47,11 @@ button.piece:hover { box-shadow: inset 0 0 0 1px var(--bx-edge); }
 button.piece:active { background: var(--bx-card); border-color: var(--bx-accent); box-shadow: inset 0 0 0 1px var(--bx-accent); }
 
 .panel { min-width: 233px; }
+/* A day of the small month is a square of 46, and of 43 in a window as wide as a quarter of a small screen. */
+.small button.day { margin: 0; border-color: transparent; background: none; }
+.small button.day .number { min-width: 21px; }
+.small button.day:hover { border-color: var(--bx-edge); }
+.small button.day.chosen { border-color: transparent; box-shadow: none; }
 .chosen-day { font-size: 18px; min-height: 34px; }
 button.row {
   min-height: 34px; padding: 5px 8px; border: none; border-radius: 8px; background: var(--bx-card); color: var(--bx-text);
@@ -83,4 +88,5 @@ button.small-day.chosen { background: var(--bx-accent); color: var(--bx-ink); }
 .slim button.day { min-width: 31px; margin: 0; padding: 5px 2px; }
 .slim button.head { padding: 5px 1px; }
 .slim button.head box { border-spacing: 2px; }
-.slim .beside { margin: 0 8px 8px 8px; }
+.slim .beside { min-width: 0; margin: 0 0 8px 0; }
+.slim .beside > stack, .slim .beside > entry { margin: 0 8px; }

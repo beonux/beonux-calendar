@@ -85,7 +85,7 @@ sudo make install
 beonux-calendar
 ```
 
-Press a day twice, or press **New Event**, and write what it is. The month shows it at once. **Undo** takes the last change back.
+Press a free half hour of the day, or press **New Event**, and write what it is. The day and the month show it at once. **Undo** takes the last change back.
 
 ---
 
@@ -134,8 +134,8 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 
 | Area | Capability | Status |
 | :--- | :--- | :--- |
-| Views | A month or a week, with the chosen day beside it | Works in the tests |
-| Events | Hours or whole days, a place and notes, written beside the month and without a dialog | Works in the tests |
+| Views | A day with its hours and a small month beside it, a week, or a month | Works in the tests |
+| Events | Hours or whole days, a place and notes, written beside the page and without a dialog | Works in the tests |
 | Repeating | Each day, week, second week, month or year, with a last day. One of them can change alone | Works in the tests |
 | Search | In titles, places and notes | Works in the tests |
 | Calendar files | Files with the ending `.ics` can be added, after you say yes, and saved | Works in the tests |
@@ -195,8 +195,8 @@ There are no settings. The app follows the desktop between light and dark, its c
 | :--- | :--- |
 | Ctrl and N | Write a new event |
 | Ctrl and T | Go to today |
-| Page Up, Page Down | The month or week before and after |
-| Ctrl and 1, Ctrl and 2 | Month, week |
+| Page Up, Page Down | The day, week or month before and after |
+| Ctrl and 1, 2 or 3 | Day, week, month |
 | Ctrl and F | Search |
 | Ctrl and Z | Take the last change back |
 | Ctrl and S | Keep the event |

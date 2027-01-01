@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! One window: a month or a week, and beside it the chosen day.
+//! One window: a day with its hours and a small month beside it, a week, or a month.
 
 mod bar;
 mod files;
 mod note;
+mod pages;
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -20,15 +21,17 @@ use crate::week::{Add, Open, Week};
 use crate::words::{month, now, say};
 use bar::{Bar, bar};
 use note::Note;
+use pages::{VIEWS, View};
 
 /// The keys of each action.
-pub const KEYS: [(&str, &[&str]); 12] = [
+pub const KEYS: [(&str, &[&str]); 13] = [
     ("win.new", &["<Control>n"]),
     ("win.today", &["<Control>t"]),
     ("win.back", &["Page_Up"]),
     ("win.on", &["Page_Down"]),
-    ("win.month", &["<Control>1"]),
+    ("win.day", &["<Control>1"]),
     ("win.week", &["<Control>2"]),
+    ("win.month", &["<Control>3"]),
     ("win.search", &["<Control>f"]),
     ("win.undo", &["<Control>z"]),
     ("win.open", &["<Control>o"]),
@@ -71,15 +74,20 @@ pub struct Window {
     window: gtk::ApplicationWindow,
     store: Store,
     chosen: Cell<Day>,
-    is_week: Cell<bool>,
+    view: Cell<View>,
     title: gtk::Label,
     page: gtk::Stack,
+    /// The month as a page, and the small one beside a day.
     month: Rc<Month>,
+    small: Rc<Month>,
     week: Week,
+    /// How many days the page has, as it was drawn last.
+    shown: Cell<i64>,
     bar: Bar,
     both: gtk::Box,
-    /// The least width in which the day stands beside the month. Below it, it goes under the month.
-    least: Cell<i32>,
+    /// The least width in which the parts stand beside each other, once it was measured.
+    least: Cell<Option<i32>>,
+    beside: gtk::Box,
     side: gtk::Stack,
     search: gtk::SearchEntry,
     list: List,
@@ -103,18 +111,18 @@ impl Window {
     }
 
     fn build(app: &gtk::Application, weak: &Weak<Self>) -> Self {
-        let on = weak.clone();
-        let choose = move |day| on.upgrade().iter().for_each(|this| this.choose(day));
+        let choose = hears(weak, Self::choose);
+        let open_day = hears(weak, Self::open_day);
         let on = weak.clone();
         let open: Open = Rc::new(move |id, at| on.upgrade().iter().for_each(|this| this.edit(id, at)));
-        let on = weak.clone();
-        let add: Add = Rc::new(move |at| on.upgrade().iter().for_each(|this| this.write_new(at)));
+        let add: Add = Rc::new(hears(weak, Self::write_new));
         let new = add.clone();
         let on_day = move |day| new(at_a_good_hour(day));
         let title = gtk::Label::builder().css_classes(["title"]).xalign(0.0).build();
-        let month = Month::new(choose.clone(), on_day);
-        let week = Week::new(choose, open.clone(), &add);
-        let page = stack(&[("month", &month.all), ("week", &week.all)]);
+        let month = Month::new(false, open_day.clone(), |_| {});
+        let small = Month::new(true, choose, on_day);
+        let week = Week::new(open_day, open.clone(), &add);
+        let page = stack(&[("week", &week.all), ("month", &month.all)]);
         page.set_hexpand(true);
         page.set_vexpand(true);
         let (list, editor) = (List::new(open), Editor::new());
@@ -125,7 +133,14 @@ impl Window {
             .css_classes(["field"])
             .visible(false)
             .build();
-        let both = beside(&page, &search, &side);
+        let beside = beside(&search, &small.all, &side);
+        let both = gtk::Box::builder()
+            .spacing(13)
+            .vexpand(true)
+            .css_classes(["body"])
+            .build();
+        both.append(&page);
+        both.append(&beside);
         let note = Note::new();
         let bar = bar(&title);
         let window = framed(app, &[&bar.all, &both, &note.all]);
@@ -133,14 +148,17 @@ impl Window {
             window,
             store: Store::of_person(),
             chosen: Cell::new(now().day),
-            is_week: Cell::new(false),
+            view: Cell::new(View::Day),
             title,
             page,
             month,
+            small,
             week,
+            shown: Cell::default(),
             bar,
             both,
             least: Cell::default(),
+            beside,
             side,
             search,
             list,
@@ -158,8 +176,9 @@ impl Window {
                 None,
             );
         }
+        self.arrange();
         self.show();
-        self.month.focus(self.chosen.get());
+        self.focus(self.chosen.get());
     }
 
     fn listen(self: &Rc<Self>) {
@@ -201,48 +220,16 @@ impl Window {
             .ok()
     }
 
-    /// While an event is written, a narrow window has only room for its fields.
-    fn make_room(&self) {
-        let narrow = self.both.orientation() == gtk::Orientation::Vertical;
-        let writes = self.side.visible_child_name().as_deref() == Some("event");
-        self.page.set_visible(!(narrow && writes));
-    }
-
-    /// The window has another size.
-    fn fit(self: &Rc<Self>, width: i32) {
-        if self.both.orientation() == gtk::Orientation::Horizontal {
-            let room = |part: &gtk::Box| part.measure(gtk::Orientation::Horizontal, -1).0;
-            self.least.set(room(&self.both).max(room(&self.bar.all)));
-        }
-        let is_narrow = width < self.least.get();
-        let side = if is_narrow {
-            gtk::Orientation::Vertical
-        } else {
-            gtk::Orientation::Horizontal
-        };
-        self.both.set_orientation(side);
-        self.bar.turn(side, width);
-        if width < SLIM {
-            self.window.add_css_class("slim");
-        } else {
-            self.window.remove_css_class("slim");
-        }
-        self.make_room();
-        let other_days = self.week.take(if is_narrow { 3 } else { 7 });
-        if self.month.measure() || other_days {
-            self.show();
-        }
-    }
-
     fn show(self: &Rc<Self>) {
         let (chosen, now) = (self.chosen.get(), now());
         self.title.set_label(&month(chosen));
         self.store.with(|calendar| {
-            if self.is_week.get() {
-                self.week.show(calendar, chosen, now);
-            } else {
+            if self.view.get() == View::Month {
                 self.month.show(calendar, chosen, now.day);
+            } else {
+                self.week.show(calendar, chosen, now);
             }
+            self.small.show(calendar, chosen, now.day);
             self.list_events(calendar, now.day);
         });
     }
@@ -259,37 +246,29 @@ impl Window {
 
     fn choose(self: &Rc<Self>, day: Day) {
         self.chosen.set(day);
-        self.side.set_visible_child_name("day");
+        self.turn_side("day");
         self.show();
     }
 
-    /// Go so many pages on.
-    fn turn(self: &Rc<Self>, pages: i64) {
-        let chosen = self.chosen.get();
-        let day = if self.is_week.get() {
-            chosen.plus(pages * self.week.days())
-        } else {
-            // A shorter month has its last day instead.
-            let first = chosen.month_start().plus_months(pages).unwrap_or(chosen);
-            let after = first.plus_months(1).unwrap_or(first.plus(31));
-            first.plus(i64::from(chosen.date().day) - 1).min(after.plus(-1))
-        };
-        self.choose(day);
+    /// The chosen day with the keys, in the month that is seen.
+    fn focus(&self, day: Day) {
+        let months = [&self.small, &self.month];
+        months
+            .iter()
+            .filter(|month| month.all.is_mapped())
+            .for_each(|month| month.focus(day));
     }
 
-    fn view(self: &Rc<Self>, is_week: bool) {
-        self.is_week.set(is_week);
-        let (name, other) = if is_week { ("week", "month") } else { ("month", "week") };
-        self.page.set_visible_child_name(name);
-        self.window.change_action_state(name, &true.to_variant());
-        self.window.change_action_state(other, &false.to_variant());
-        self.show();
+    /// Show the day beside the page, or the fields of an event.
+    fn turn_side(self: &Rc<Self>, name: &str) {
+        self.side.set_visible_child_name(name);
+        self.arrange();
     }
 
     fn write_new(self: &Rc<Self>, at: Moment) {
         self.choose(at.day);
         self.editor.begin(at);
-        self.side.set_visible_child_name("event");
+        self.turn_side("event");
     }
 
     fn edit(self: &Rc<Self>, id: &str, at: Day) {
@@ -300,7 +279,7 @@ impl Window {
                 .into_iter()
                 .for_each(|event| self.editor.open(event, at))
         });
-        self.side.set_visible_child_name("event");
+        self.turn_side("event");
     }
 
     /// Keep what the fields say, for every time of the event or for this one alone.
@@ -340,7 +319,7 @@ impl Window {
             Ok(()) => {
                 self.choose(day);
                 self.note.say(text, Some((&say("Undo"), "win.undo")));
-                self.month.focus(day);
+                self.focus(day);
             }
             Err(_) => self.note.say(
                 &say("Your change could not be saved. Your other events are safe. Try again."),
@@ -366,8 +345,8 @@ impl Window {
     fn cancel(self: &Rc<Self>) {
         self.offered.take();
         if self.side.visible_child_name().as_deref() == Some("event") {
-            self.side.set_visible_child_name("day");
-            self.month.focus(self.chosen.get());
+            self.turn_side("day");
+            self.focus(self.chosen.get());
         } else if self.search.is_visible() {
             self.search();
         }
@@ -378,7 +357,7 @@ impl Window {
         let on = !self.search.is_visible();
         self.search.set_visible(on);
         self.search.set_text("");
-        self.side.set_visible_child_name("day");
+        self.turn_side("day");
         if on {
             self.search.grab_focus();
         }
@@ -392,10 +371,10 @@ impl Window {
             action.connect_activate(move |_, _| weak.upgrade().iter().for_each(work));
             self.window.add_action(&action);
         }
-        for (name, is_week) in [("month", false), ("week", true)] {
-            let action = gio::SimpleAction::new_stateful(name, None, &(!is_week).to_variant());
+        for (name, view) in VIEWS {
+            let action = gio::SimpleAction::new_stateful(name, None, &(view == View::Day).to_variant());
             let weak = Rc::downgrade(self);
-            action.connect_activate(move |_, _| weak.upgrade().iter().for_each(|this| this.view(is_week)));
+            action.connect_activate(move |_, _| weak.upgrade().iter().for_each(|this| this.view(view)));
             self.window.add_action(&action);
         }
     }
@@ -412,6 +391,12 @@ impl Window {
     }
 }
 
+/// What a part of the window calls. It does nothing when the window is gone.
+fn hears<T: Copy + 'static>(weak: &Weak<Window>, does: fn(&Rc<Window>, T)) -> impl Fn(T) + Clone + 'static {
+    let weak = weak.clone();
+    move |what| weak.upgrade().iter().for_each(|this| does(this, what))
+}
+
 /// Tell the window when it has another size.
 fn fits(surface: &gtk::gdk::Surface, weak: &Weak<Window>) {
     let weak = weak.clone();
@@ -424,30 +409,26 @@ fn fits(surface: &gtk::gdk::Surface, weak: &Weak<Window>) {
 
 /// Pages of which one is seen.
 fn stack(pages: &[(&str, &gtk::Box)]) -> gtk::Stack {
-    let stack = gtk::Stack::builder().vhomogeneous(false).build();
+    let stack = gtk::Stack::builder().vhomogeneous(false).hhomogeneous(false).build();
     for (name, page) in pages {
         stack.add_named(*page, Some(name));
     }
     stack
 }
 
-/// The page, and the chosen day beside it.
-fn beside(page: &gtk::Stack, search: &gtk::SearchEntry, side: &gtk::Stack) -> gtk::Box {
+/// What stands beside the page: the small month, and the chosen day or the fields of an event.
+fn beside(search: &gtk::SearchEntry, month: &gtk::Box, side: &gtk::Stack) -> gtk::Box {
     let beside = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(8)
+        // The page has all the room that is left.
+        .hexpand(false)
         .css_classes(["beside"])
         .build();
     beside.append(search);
+    beside.append(month);
     beside.append(side);
-    let both = gtk::Box::builder()
-        .spacing(13)
-        .vexpand(true)
-        .css_classes(["body"])
-        .build();
-    both.append(page);
-    both.append(&beside);
-    both
+    beside
 }
 
 /// The window around its parts.
