@@ -4,7 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use beonux_calendar_core::{Calendar, Day, Lane, Moment, Shown, When, lanes};
+use beonux_calendar_core::{Calendar, Day, Event, Lane, Moment, Shown, When, lanes};
 use gtk::accessible::Property;
 use gtk::prelude::*;
 
@@ -24,6 +24,34 @@ pub type Open = Rc<dyn Fn(&str, Day)>;
 /// Hears a free place that is pressed.
 pub type Add = Rc<dyn Fn(Moment)>;
 
+/// What a plan would change, by the names of the events.
+#[derive(Clone, Debug, Default)]
+pub struct Marks {
+    /// They would have this time.
+    pub new: Vec<String>,
+    /// This is where they are now.
+    pub old: Vec<String>,
+}
+
+impl Marks {
+    /// The class of an event, when a plan has one for it. Such an event cannot be pressed.
+    pub fn class(&self, event: &Event) -> Option<&'static str> {
+        let is_in = |names: &[String]| names.contains(&event.id);
+        let new = is_in(&self.new).then_some("new");
+        new.or_else(|| is_in(&self.old).then_some("old"))
+    }
+
+    /// Show on this widget what the event is.
+    pub fn mark(&self, widget: &impl IsA<gtk::Widget>, event: &Event) {
+        if let Some(class) = self.class(event) {
+            widget.add_css_class(class);
+            widget.set_can_target(false);
+            widget.set_focusable(false);
+        }
+        set_class(widget, "done", event.task.is_some_and(|task| task.is_done));
+    }
+}
+
 /// The page of a week.
 pub struct Week {
     /// Everything.
@@ -34,6 +62,8 @@ pub struct Week {
     scroll: gtk::ScrolledWindow,
     open: Open,
     begun: Cell<bool>,
+    /// What was just written, from top to bottom. It is in sight when the hours come onto the screen.
+    sight: Rc<Cell<Option<[f64; 2]>>>,
     /// How many days are seen. A narrow window has room for three.
     days: Cell<i64>,
 }
@@ -92,6 +122,7 @@ impl Week {
             scroll,
             open,
             begun: Cell::new(false),
+            sight: Rc::default(),
             days: Cell::new(7),
         }
     }
@@ -114,7 +145,7 @@ impl Week {
     }
 
     /// Show the week of this day, or the days that begin with it.
-    pub fn show(&self, calendar: &Calendar, chosen: Day, now: Moment) {
+    pub fn show(&self, calendar: &Calendar, marks: &Marks, chosen: Day, now: Moment) {
         let first = if self.days.get() == 7 {
             chosen.week_start(week_begins())
         } else {
@@ -125,7 +156,7 @@ impl Week {
         for (at, column) in self.columns.iter().enumerate() {
             let day = first.plus(at as i64);
             let on: Vec<_> = events.iter().filter(|shown| touches(shown, day)).copied().collect();
-            column.show(day, &on, now, &self.open);
+            column.show(day, &on, marks, now, &self.open);
             set_class(&column.head, "chosen", day == chosen);
         }
         if !self.begun.replace(true) {
@@ -135,13 +166,16 @@ impl Week {
 
     /// The day begins at seven at first. Earlier hours are above it.
     fn begin(&self) {
-        let done = Cell::new(false);
+        let (done, sight) = (Cell::new(false), self.sight.clone());
         self.scroll.vadjustment().connect_changed(move |place| {
             // The hours have no height before the page is on the screen.
             if place.page_size() > 0.0 && place.upper() > place.page_size() && !done.replace(true) {
                 // GTK puts its own value there while it lays out the page, so this one comes after it.
-                let place = place.clone();
-                gtk::glib::idle_add_local_once(move || place.set_value(f64::from(7 * HOUR)));
+                let (place, sight) = (place.clone(), sight.clone());
+                gtk::glib::idle_add_local_once(move || {
+                    place.set_value(f64::from(7 * HOUR));
+                    sight.take().iter().for_each(|[from, to]| place.clamp_page(*from, *to));
+                });
             }
         });
     }
@@ -149,11 +183,15 @@ impl Week {
     /// Bring what was just written into sight, whole. The line that says so takes height away first.
     pub fn reveal(&self, when: When) {
         // What lasts whole days stands above the hours, and is always seen.
-        if matches!(when, When::Days(..)) || !self.scroll.is_mapped() {
+        if matches!(when, When::Days(..)) {
             return;
         }
         let (from, to) = minutes(when, when.touches().0);
         let [from, to] = [from, to.max(from + LEAST)].map(|minute| minute as f64 * f64::from(HOUR) / 60.0);
+        if !self.scroll.is_mapped() {
+            self.sight.set(Some([from - AROUND, to + AROUND]));
+            return;
+        }
         let is_laid = Cell::new(false);
         self.scroll.add_tick_callback(move |scroll, _| {
             // The first call comes before the page has its new height.
@@ -229,7 +267,7 @@ impl Column {
         }
     }
 
-    fn show(&self, day: Day, events: &[Shown<'_>], now: Moment, open: &Open) {
+    fn show(&self, day: Day, events: &[Shown<'_>], marks: &Marks, now: Moment, open: &Open) {
         self.day.set(day);
         let short: String = weekday(day).chars().take(3).collect();
         self.name.set_label(&short);
@@ -254,12 +292,9 @@ impl Column {
             .iter()
             .zip(pieces.iter().zip(lanes(&pieces)))
             .map(|(shown, (&(from, to), lane))| {
-                (
-                    button(&text(shown, day), shown, day, open).upcast::<gtk::Widget>(),
-                    from,
-                    to,
-                    lane,
-                )
+                let piece = button(&text(shown, day), shown, day, open);
+                marks.mark(&piece, shown.event);
+                (piece.upcast::<gtk::Widget>(), from, to, lane)
             })
             .collect();
         if day == now.day {

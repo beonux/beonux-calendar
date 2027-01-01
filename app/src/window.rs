@@ -3,8 +3,10 @@
 
 mod bar;
 mod files;
+mod hears;
 mod note;
 mod pages;
+mod plan;
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -13,18 +15,24 @@ use beonux_calendar_core::{Calendar, Day, Event, Moment};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
+use crate::ask::Ask;
 use crate::day::List;
 use crate::edit::Editor;
+use crate::hours::Planning;
 use crate::month::Month;
+use crate::offer::Offer;
+use crate::rules::{self, Rules};
 use crate::store::Store;
-use crate::week::{Add, Open, Week};
+use crate::week::{Add, Marks, Open, Week};
 use crate::words::{month, now, say};
 use bar::{Bar, bar};
 use note::Note;
 use pages::{VIEWS, View};
+use plan::{Question, Waiting};
 
 /// The keys of each action.
-pub const KEYS: [(&str, &[&str]); 13] = [
+pub const KEYS: [(&str, &[&str]); 14] = [
+    ("win.line", &["<Control>l"]),
     ("win.new", &["<Control>n"]),
     ("win.today", &["<Control>t"]),
     ("win.back", &["Page_Up"]),
@@ -49,7 +57,7 @@ const SIZE: (i32, i32) = (987, 610);
 type Does = fn(&Rc<Window>);
 
 /// What each action does.
-const DOES: [(&str, Does); 16] = [
+const DOES: [(&str, Does); 23] = [
     ("new", |this| this.write_new(at_a_good_hour(this.chosen.get()))),
     ("today", |this| this.choose(now().day)),
     ("back", |this| this.turn(-1)),
@@ -67,6 +75,15 @@ const DOES: [(&str, Does); 16] = [
     // Whoever ends with a key is asked when an event has more than one time.
     ("enter", Window::enter),
     ("save", Window::enter),
+    ("line", |this| {
+        this.ask.entry.grab_focus();
+    }),
+    ("ask", Window::ask),
+    ("accept", Window::accept),
+    ("not-now", Window::not_now),
+    ("plan-back", Window::plan_back),
+    ("planning", Window::open_planning),
+    ("windows", Window::open_windows),
 ];
 
 /// Everything in one window.
@@ -87,12 +104,21 @@ pub struct Window {
     both: gtk::Box,
     /// The least width in which the parts stand beside each other, once it was measured.
     least: Cell<Option<i32>>,
-    beside: gtk::Box,
+    beside: gtk::ScrolledWindow,
     side: gtk::Stack,
     search: gtk::SearchEntry,
     list: List,
     editor: Rc<Editor>,
     note: Note,
+    ask: Rc<Ask>,
+    offer: Offer,
+    planning: Rc<Planning>,
+    rules: Cell<Rules>,
+    /// The plan that waits for a yes, and the question of the last one that got a no.
+    waiting: RefCell<Option<Waiting>>,
+    refused: RefCell<Option<Question>>,
+    /// The next beginning that somebody tells of, as it was planned last.
+    next: Cell<Option<Moment>>,
     /// The events of a file that wait for a yes.
     offered: RefCell<Option<Calendar>>,
 }
@@ -126,24 +152,15 @@ impl Window {
         page.set_hexpand(true);
         page.set_vexpand(true);
         let (list, editor) = (List::new(open), Editor::new());
-        let side = stack(&[("day", &list.all), ("event", &editor.all)]);
+        let (ask, planning) = (Ask::new(), Planning::new());
+        let side = stack(&[("day", &list.all), ("event", &editor.all), ("planning", &planning.all)]);
         side.add_css_class("panel");
-        let search = gtk::SearchEntry::builder()
-            .placeholder_text(say("Search"))
-            .css_classes(["field"])
-            .visible(false)
-            .build();
+        let search = search();
         let beside = beside(&search, &small.all, &side);
-        let both = gtk::Box::builder()
-            .spacing(13)
-            .vexpand(true)
-            .css_classes(["body"])
-            .build();
-        both.append(&page);
-        both.append(&beside);
-        let note = Note::new();
+        let both = body(&page, &beside);
+        let (note, offer) = (Note::new(), Offer::new());
         let bar = bar(&title);
-        let window = framed(app, &[&bar.all, &both, &note.all]);
+        let window = framed(app, &[&bar.all, &both, &offer.all, &note.all, &ask.all]);
         Self {
             window,
             store: Store::of_person(),
@@ -164,6 +181,13 @@ impl Window {
             list,
             editor,
             note,
+            ask,
+            offer,
+            planning,
+            rules: Cell::new(Rules::read(&rules::file())),
+            waiting: RefCell::default(),
+            refused: RefCell::default(),
+            next: Cell::new(None),
             offered: RefCell::default(),
         }
     }
@@ -178,69 +202,30 @@ impl Window {
         }
         self.arrange();
         self.show();
+        self.check();
         self.focus(self.chosen.get());
-    }
-
-    fn listen(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        self.search
-            .connect_search_changed(move |_| weak.upgrade().iter().for_each(Self::show));
-        // Once a minute the line for now moves on, and at midnight the day does.
-        let weak = Rc::downgrade(self);
-        let minute = glib::timeout_add_seconds_local(60, move || {
-            weak.upgrade().iter().for_each(Self::show);
-            glib::ControlFlow::Continue
-        });
-        let held = RefCell::new(Some((self.watch(), minute)));
-        self.window.connect_destroy(move |_| {
-            if let Some((_, minute)) = held.take() {
-                minute.remove();
-            }
-        });
-        let weak = Rc::downgrade(self);
-        self.window.connect_realize(move |window| {
-            window.surface().iter().for_each(|surface| fits(surface, &weak));
-        });
-    }
-
-    /// Another program, such as the top bar, may write the same file.
-    fn watch(self: &Rc<Self>) -> Option<gio::FileMonitor> {
-        let folder = gio::File::for_path(self.store.file().parent()?);
-        let watch = folder.monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE);
-        let weak = Rc::downgrade(self);
-        let looks = move |this: &Rc<Self>| {
-            if this.store.look() {
-                this.show();
-            }
-        };
-        watch
-            .inspect(|watch| {
-                watch.connect_changed(move |_, _, _, _| weak.upgrade().iter().for_each(looks));
-            })
-            .ok()
     }
 
     fn show(self: &Rc<Self>) {
         let (chosen, now) = (self.chosen.get(), now());
         self.title.set_label(&month(chosen));
-        self.store.with(|calendar| {
-            if self.view.get() == View::Month {
-                self.month.show(calendar, chosen, now.day);
-            } else {
-                self.week.show(calendar, chosen, now);
-            }
-            self.small.show(calendar, chosen, now.day);
-            self.list_events(calendar, now.day);
-        });
+        let (calendar, marks) = self.store.with(|calendar| self.preview(calendar));
+        if self.view.get() == View::Month {
+            self.month.show(&calendar, chosen, now.day);
+        } else {
+            self.week.show(&calendar, &marks, chosen, now);
+        }
+        self.small.show(&calendar, chosen, now.day);
+        self.list_events(&calendar, &marks, now.day);
     }
 
     /// The events of the chosen day, or those with the words of the search.
-    fn list_events(&self, calendar: &Calendar, today: Day) {
+    fn list_events(&self, calendar: &Calendar, marks: &Marks, today: Day) {
         let words = self.search.text();
         if self.search.is_visible() && !words.trim().is_empty() {
             self.list.found(calendar, &words, today);
         } else {
-            self.list.show(calendar, self.chosen.get(), today);
+            self.list.show(calendar, marks, self.chosen.get(), today);
         }
     }
 
@@ -322,6 +307,7 @@ impl Window {
                 self.choose(day);
                 self.note.say(text, Some((&say("Undo"), "win.undo")));
                 self.focus(day);
+                self.check();
             }
             Err(_) => self.note.say(
                 &say("Your change could not be saved. Your other events are safe. Try again."),
@@ -340,13 +326,16 @@ impl Window {
             };
             self.note.say(&text, None);
             self.choose(self.chosen.get());
+            self.check();
         }
     }
 
     /// Escape closes what lies on top: the note, the fields, or the search.
     fn cancel(self: &Rc<Self>) {
         self.offered.take();
-        if self.side.visible_child_name().as_deref() == Some("event") {
+        if self.waiting.borrow().is_some() {
+            self.not_now();
+        } else if self.side.visible_child_name().as_deref() != Some("day") {
             self.turn_side("day");
             self.focus(self.chosen.get());
         } else if self.search.is_visible() {
@@ -373,6 +362,13 @@ impl Window {
             action.connect_activate(move |_, _| weak.upgrade().iter().for_each(work));
             self.window.add_action(&action);
         }
+        let other = gio::SimpleAction::new("other", Some(glib::VariantTy::INT32));
+        let weak = Rc::downgrade(self);
+        other.connect_activate(move |_, at| {
+            let at = at.and_then(glib::Variant::get::<i32>).unwrap_or_default();
+            weak.upgrade().iter().for_each(|this| this.other(at as usize));
+        });
+        self.window.add_action(&other);
         for (name, view) in VIEWS {
             let action = gio::SimpleAction::new_stateful(name, None, &(view == View::Day).to_variant());
             let weak = Rc::downgrade(self);
@@ -399,16 +395,6 @@ fn hears<T: Copy + 'static>(weak: &Weak<Window>, does: fn(&Rc<Window>, T)) -> im
     move |what| weak.upgrade().iter().for_each(|this| does(this, what))
 }
 
-/// Tell the window when it has another size.
-fn fits(surface: &gtk::gdk::Surface, weak: &Weak<Window>) {
-    let weak = weak.clone();
-    surface.connect_layout(move |_, width, _| {
-        let weak = weak.clone();
-        // The parts have their new size after this.
-        glib::idle_add_local_once(move || weak.upgrade().iter().for_each(|this| this.fit(width)));
-    });
-}
-
 /// Pages of which one is seen.
 fn stack(pages: &[(&str, &gtk::Box)]) -> gtk::Stack {
     let stack = gtk::Stack::builder().vhomogeneous(false).hhomogeneous(false).build();
@@ -418,19 +404,39 @@ fn stack(pages: &[(&str, &gtk::Box)]) -> gtk::Stack {
     stack
 }
 
+/// The page, and what stands beside it.
+fn body(page: &gtk::Stack, beside: &gtk::ScrolledWindow) -> gtk::Box {
+    let body = gtk::Box::builder().spacing(13).vexpand(true);
+    let body = body.css_classes(["body"]).build();
+    body.append(page);
+    body.append(beside);
+    body
+}
+
+/// The field of the search. It comes when somebody asks for it.
+fn search() -> gtk::SearchEntry {
+    let search = gtk::SearchEntry::builder().placeholder_text(say("Search"));
+    search.css_classes(["field"]).visible(false).build()
+}
+
 /// What stands beside the page: the small month, and the chosen day or the fields of an event.
-fn beside(search: &gtk::SearchEntry, month: &gtk::Box, side: &gtk::Stack) -> gtk::Box {
+fn beside(search: &gtk::SearchEntry, month: &gtk::Box, side: &gtk::Stack) -> gtk::ScrolledWindow {
     let beside = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(8)
-        // The page has all the room that is left.
-        .hexpand(false)
         .css_classes(["beside"])
         .build();
     beside.append(search);
     beside.append(month);
     beside.append(side);
-    beside
+    // With the largest letters it may be higher than the window. The line at the foot stays in sight.
+    gtk::ScrolledWindow::builder()
+        .child(&beside)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        // The page has all the room that is left.
+        .hexpand(false)
+        .build()
 }
 
 /// The window around its parts.

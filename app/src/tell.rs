@@ -8,7 +8,8 @@ use beonux_calendar_core::{Calendar, Day, Moment, When};
 use crate::store::Store;
 use crate::words::now;
 
-/// The answer to `list [FIRST [LAST]]`, with days such as `2026-12-30`. Nothing when nobody asked, so a window opens.
+/// The answer to `list [FIRST [LAST]]`, with days such as `2026-12-30`. Nothing when nobody asked, so a
+/// window opens.
 #[must_use]
 pub fn told(words: &[String]) -> Option<String> {
     let (first, days) = words.split_first()?;
@@ -18,7 +19,7 @@ pub fn told(words: &[String]) -> Option<String> {
     let today = now().day;
     let from = days.first().and_then(|text| day(text)).unwrap_or(today);
     let to = days.get(1).and_then(|text| day(text)).unwrap_or(from);
-    Some(Store::of_person().with(|calendar| list(calendar, from, to)))
+    Some(Store::of_person().with(|calendar| list(calendar, from, to)) + "\n")
 }
 
 fn day(text: &str) -> Option<Day> {

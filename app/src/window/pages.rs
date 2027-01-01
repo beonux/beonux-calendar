@@ -71,10 +71,11 @@ impl Window {
 
     /// Something else stands beside the page, or nothing. What fits is measured anew.
     pub(super) fn arrange(self: &Rc<Self>) {
-        let (writes, searches) = (self.writes(), self.search.is_visible());
+        let (writes, searches) = (self.has_fields(), self.search.is_visible());
         let is_day = self.view.get() == View::Day;
         self.beside.set_visible(is_day || writes || searches);
-        self.small.all.set_visible(is_day && !searches);
+        // The fields need the height.
+        self.small.all.set_visible(is_day && !searches && !writes);
         self.week.take(if is_day { 1 } else { 7 });
         self.least.set(None);
         if self.window.width() > 0 {
@@ -82,8 +83,9 @@ impl Window {
         }
     }
 
-    fn writes(&self) -> bool {
-        self.side.visible_child_name().as_deref() == Some("event")
+    /// The fields of an event, or the planning hours.
+    fn has_fields(&self) -> bool {
+        self.side.visible_child_name().is_some_and(|name| name != "day")
     }
 
     /// The least width in which all stands beside each other. It counts while it does, and is kept after that.
@@ -104,7 +106,7 @@ impl Window {
         let is_day = self.view.get() == View::Day;
         self.both.set_orientation(side);
         // In a narrow window the small month with its list is the day, and an event that is written has all the room.
-        self.page.set_visible(!is_narrow || !(is_day || self.writes()));
+        self.page.set_visible(!is_narrow || !(is_day || self.has_fields()));
         self.list
             .head
             .set_visible(is_narrow || !is_day || self.search.is_visible());

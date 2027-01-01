@@ -14,6 +14,12 @@ fn main() {
 }
 
 #[cfg(target_os = "linux")]
+#[path = "support/desk.rs"]
+mod desk;
+#[cfg(target_os = "linux")]
+#[path = "support/plans.rs"]
+mod plans;
+#[cfg(target_os = "linux")]
 #[path = "support/reach.rs"]
 mod reach;
 
@@ -36,6 +42,8 @@ mod linux {
     use gtk::prelude::*;
     use gtk::{gio, glib};
 
+    use crate::desk;
+    use crate::plans;
     use crate::reach;
     use crate::seen::{Seen, all, kept, until};
     use crate::views::{open_day, saved, squares, week};
@@ -43,39 +51,49 @@ mod linux {
 
     type Try = fn(&Seen);
 
+    const TRIES: [(&str, Try); 24] = [
+        ("the windows of an event come back", desk::windows),
+        ("a card tells what begins", desk::card),
+        ("a typed line is understood before it is kept", plans::line),
+        ("a task gets a time after a yes", plans::task),
+        ("a task that lost its time moves after a yes", plans::moved),
+        ("a plan keeps to the hours of the person", plans::hours),
+        ("today is chosen at the start", start),
+        ("every button has room for a finger", room_for_a_finger),
+        ("half of a small screen shows everything", half),
+        ("a narrow window has everything below each other", narrow),
+        ("a new event is written, seen, changed and deleted", life),
+        ("a mistake is taken back", undo),
+        ("the end moves with the beginning, and is never before it", hours),
+        ("one time of an event changes alone", one),
+        ("all times of an event change together", many),
+        ("another rhythm has a last day", rhythm),
+        ("a day is chosen from a month", dates),
+        ("a week shows its hours", week),
+        ("an event is seen whole when it is saved", saved),
+        ("the days of a month are nearly square", squares),
+        ("a pressed day of a month or a week opens", open_day),
+        ("an event is found by its words", search),
+        ("a calendar file is added after a yes", file),
+        ("a change of the top bar is seen", other),
+    ];
+
     pub fn main() {
         if std::env::var_os("BEONUX_TRY").is_none() {
             std::process::exit(with_a_home_of_its_own());
         }
         let work = glib::MainContext::default();
         let _owner = work.acquire().unwrap();
+        desk::open();
         let app = beonux_calendar::app();
         app.set_flags(app.flags() | gio::ApplicationFlags::NON_UNIQUE);
         app.register(gio::Cancellable::NONE).unwrap();
-        let tries: [(&str, Try); 18] = [
-            ("today is chosen at the start", start),
-            ("every button has room for a finger", room_for_a_finger),
-            ("half of a small screen shows everything", half),
-            ("a narrow window has everything below each other", narrow),
-            ("a new event is written, seen, changed and deleted", life),
-            ("a mistake is taken back", undo),
-            ("the end moves with the beginning, and is never before it", hours),
-            ("one time of an event changes alone", one),
-            ("all times of an event change together", many),
-            ("another rhythm has a last day", rhythm),
-            ("a day is chosen from a month", dates),
-            ("a week shows its hours", week),
-            ("an event is seen whole when it is saved", saved),
-            ("the days of a month are nearly square", squares),
-            ("a pressed day of a month or a week opens", open_day),
-            ("an event is found by its words", search),
-            ("a calendar file is added after a yes", file),
-            ("a change of the top bar is seen", other),
-        ];
-        let only_widths = std::env::var("BEONUX_TRY").is_ok_and(|word| word == "widths");
-        let tries = tries
+        // One word of a name tries only those.
+        let word = std::env::var("BEONUX_TRY").unwrap_or_default();
+        let word = if word == "widths" { "small screen" } else { &word };
+        let tries = TRIES
             .into_iter()
-            .filter(|(name, _)| !only_widths || name.contains("small screen"));
+            .filter(|(name, _)| word == "all" || name.contains(word));
         for (name, attempt) in tries {
             let _ = fs::remove_file(kept());
             app.activate();
@@ -87,7 +105,7 @@ mod linux {
             until("the window is closed", || app.windows().is_empty());
             println!("ok    {name}");
         }
-        if only_widths {
+        if word != "all" {
             return;
         }
         reach::assert_that_so_many_were_tried(100);
@@ -100,21 +118,33 @@ mod linux {
     /// Run again, so that no try sees the events of a person.
     fn with_a_home_of_its_own() -> i32 {
         let home = std::env::temp_dir().join(format!("beonux-calendar-window-{}", std::process::id()));
-        let mut again = Command::new(std::env::current_exe().unwrap());
-        let done = again
-            .env("BEONUX_TRY", "1")
-            .env("XDG_DATA_HOME", &home)
-            .env("TZ", "Europe/London")
-            .status();
+        let path = std::env::var("PATH").unwrap_or_default();
+        desk::prepare(&home);
+        let start = |word: &str, language: Option<&str>| {
+            let mut again = Command::new(std::env::current_exe().unwrap());
+            again
+                .env("BEONUX_TRY", word)
+                .env("XDG_DATA_HOME", &home)
+                .env("XDG_CONFIG_HOME", home.join("config"))
+                .env("XDG_STATE_HOME", home.join("state"))
+                // Neither the windows nor the timers of the person who tests.
+                .env("NIRI_SOCKET", home.join("desktop"))
+                .env("PATH", format!("{}:{path}", home.join("bin").display()))
+                .env("TZ", "Europe/London");
+            if let Some(language) = language {
+                again.env("LC_ALL", language);
+            }
+            again.status()
+        };
+        // Somebody who works on one try names a word of it.
+        let only = std::env::var("BEONUX_ONLY").ok();
+        let done = start(only.as_deref().unwrap_or("all"), None);
         // French words are longer. The language is chosen once for each program.
-        let mut french = Command::new(std::env::current_exe().unwrap());
-        let french = french
-            .env("BEONUX_TRY", "widths")
-            .env("LC_ALL", "fr_FR.UTF-8")
-            .env("XDG_DATA_HOME", &home)
-            .status();
-        let _ = fs::remove_dir_all(home);
-        assert!(french.unwrap().success(), "the widths in French");
+        let french = only
+            .is_none()
+            .then(|| start("widths", Some("fr_FR.UTF-8")).unwrap().success());
+        let _ = fs::remove_dir_all(&home);
+        assert_ne!(french, Some(false), "the widths in French");
         done.unwrap().code().unwrap_or(1)
     }
 

@@ -41,7 +41,7 @@ pub fn look(seen: &Seen, page: &str) {
 }
 
 /// Save what the window looks like, when somebody wants to see it.
-fn shoot(seen: &Seen, name: &str) {
+pub fn shoot(seen: &Seen, name: &str) {
     let Some(folder) = std::env::var_os("SHOTS") else {
         return;
     };

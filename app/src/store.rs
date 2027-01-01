@@ -66,16 +66,21 @@ impl Store {
             bytes => bytes?,
         };
         Ok(read(&String::from_utf8_lossy(&bytes), &here).unwrap_or_else(|_| {
-            // Nothing is written over it. Should the move fail, writing fails as well, and says so.
-            let aside = self.file.with_file_name("calendar-damaged.ics");
-            self.damaged.set(fs::rename(&self.file, aside).is_ok());
+            self.damaged.set(true);
             Calendar::default()
         }))
     }
 
-    /// Whether the file was damaged when it was read. It says so once.
+    /// Whether the file was damaged when it was read. It says so once, and puts the file aside. Who only looks at the
+    /// events, such as the top bar, leaves it where it is.
     pub fn was_damaged(&self) -> bool {
-        self.damaged.take()
+        let aside = self.file.with_file_name("calendar-damaged.ics");
+        self.damaged.take() && fs::rename(&self.file, aside).is_ok()
+    }
+
+    /// Whether the file is there and its events are not known.
+    pub fn is_closed(&self) -> bool {
+        self.fetch().is_err() || self.damaged.get()
     }
 
     /// Look at the events.
@@ -91,6 +96,8 @@ impl Store {
     pub fn change(&self, work: impl FnOnce(&mut Calendar)) -> io::Result<()> {
         // Another program may have written since, and its change stays.
         self.calendar.replace(self.fetch()?);
+        // Nothing is written over a file that nobody could read.
+        self.was_damaged();
         let mut new = self.calendar.borrow().clone();
         work(&mut new);
         self.keep(&new)?;
@@ -141,7 +148,10 @@ impl Store {
 ///
 /// When it is no calendar file.
 pub fn others(bytes: &[u8]) -> Result<Calendar, Fault> {
-    read(&String::from_utf8_lossy(bytes), &here)
+    let mut calendar = read(&String::from_utf8_lossy(bytes), &here)?;
+    // Which apps open is up to this person, and to nobody who sends a file.
+    calendar.events.iter_mut().for_each(|event| event.desk.clear());
+    Ok(calendar)
 }
 
 /// A moment of another zone, as the clock on the wall here shows it.
@@ -228,6 +238,11 @@ mod tests {
         let folder = folder("damaged");
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("calendar.ics"), "not a calendar").unwrap();
+        let bar = Store::at(folder.join("calendar.ics"));
+        assert!(
+            bar.is_closed() && !folder.join("calendar-damaged.ics").exists(),
+            "who looks moves nothing"
+        );
         let store = Store::at(folder.join("calendar.ics"));
         assert!(store.was_damaged() && !store.was_damaged(), "it is said once");
         store.change(|calendar| calendar.put(event("a"))).unwrap();
@@ -256,6 +271,11 @@ mod tests {
             here(Zone::Place("Asia/Tokyo"), noon),
         );
         assert_eq!(paris.unwrap().minutes() - tokyo.unwrap().minutes(), 7 * 60);
+        let event = b"BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20270101\nX-BEONUX-WINDOW;WIDTH=250:a\nEND:VEVENT\n";
+        assert!(
+            others(event).unwrap().events[0].desk.is_empty(),
+            "a stranger opens no app"
+        );
         assert!(others(b"BEGIN:VCALENDAR").is_ok() && others(b"\xff").is_err());
     }
 }

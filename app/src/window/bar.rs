@@ -104,9 +104,11 @@ impl Bar {
 }
 
 fn menu() -> gtk::MenuButton {
-    let (new, undo, open, copy) = (
+    let (new, undo, back, hours, open, copy) = (
         say("New Event"),
         say("Undo"),
+        say("Take the Last Plan Back"),
+        say("Planning Hours"),
         say("Open a Calendar File"),
         say("Save a Copy"),
     );
@@ -121,6 +123,8 @@ fn menu() -> gtk::MenuButton {
         &[
             line("list-add-symbolic", &new, "Ctrl N", "win.new"),
             line("edit-undo-symbolic", &undo, "Ctrl Z", "win.undo"),
+            line("edit-undo-symbolic", &back, "", "win.plan-back"),
+            line("preferences-system-time-symbolic", &hours, "", "win.planning"),
             line("document-open-symbolic", &open, "Ctrl O", "win.open"),
             line("document-save-as-symbolic", &copy, "", "win.copy"),
         ],

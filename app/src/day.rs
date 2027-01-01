@@ -2,11 +2,10 @@
 //! The chosen day beside the page, with everything that is on it. The same list shows what a search has found.
 
 use beonux_calendar_core::{Calendar, Day, Event, When};
-use beonux_look::button::wrap;
 use gtk::prelude::*;
 
 use crate::month::{empty, title};
-use crate::week::Open;
+use crate::week::{Marks, Open};
 use crate::words::{long_date, say, time};
 
 /// The list.
@@ -39,29 +38,23 @@ impl List {
             .hscrollbar_policy(gtk::PolicyType::Never)
             .vexpand(true)
             .build();
-        let add = gtk::Button::builder()
-            .label(say("New Event"))
-            .css_classes(["main"])
-            .action_name("win.new")
-            .build();
-        wrap(&add);
         let all = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(8)
             .build();
         all.append(&head);
         all.append(&room);
-        all.append(&add);
         Self { all, head, list, open }
     }
 
     /// Show what is on this day.
-    pub fn show(&self, calendar: &Calendar, day: Day, today: Day) {
+    pub fn show(&self, calendar: &Calendar, marks: &Marks, day: Day, today: Day) {
         self.head.set_label(&long_date(day, today));
         empty(&self.list);
         let all = calendar.between(day, day);
         for shown in &all {
-            self.row(shown.event, &time(shown.when, day), shown.when.touches().0);
+            let row = self.row(shown.event, &time(shown.when, day), shown.when.touches().0);
+            marks.mark(&row, shown.event);
         }
         if all.is_empty() {
             self.say(&say("Nothing on this day."));
@@ -93,7 +86,7 @@ impl List {
         self.list.append(&label);
     }
 
-    fn row(&self, event: &Event, about: &str, first: Day) {
+    fn row(&self, event: &Event, about: &str, first: Day) -> gtk::Button {
         let line = |text: &str, class: &str| {
             let line = gtk::Label::builder()
                 .label(text)
@@ -112,6 +105,7 @@ impl List {
         let (id, open) = (event.id.clone(), self.open.clone());
         button.connect_clicked(move |_| open(&id, first));
         self.list.append(&button);
+        button
     }
 }
 

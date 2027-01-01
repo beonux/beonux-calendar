@@ -4,13 +4,16 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use beonux_calendar_core::{Day, End, Event, Every, Moment, Repeat, When};
+use beonux_calendar_core::desk::Spot;
+use beonux_calendar_core::{Day, End, Event, Every, Moment, Repeat, Task, When};
 use beonux_look::button::wrap;
 use beonux_look::choice::Choice;
 use beonux_look::{field, row};
 use gtk::accessible::Property;
 use gtk::prelude::*;
 
+use crate::spots::Windows;
+use crate::task::TaskFields;
 use crate::when::{DayField, TimeField};
 use crate::words::say;
 
@@ -40,6 +43,8 @@ pub struct Editor {
     ends: gtk::Switch,
     last: Rc<DayField>,
     ends_row: gtk::Box,
+    task: Rc<TaskFields>,
+    windows: Rc<Windows>,
     place: gtk::Entry,
     notes: gtk::TextView,
     /// Minutes, or days when it lasts whole ones. They stay when the start moves.
@@ -75,6 +80,8 @@ impl Editor {
             ends: gtk::Switch::new(),
             last: DayField::new(&say("Last time on")),
             ends_row: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
+            task: TaskFields::new(),
+            windows: Windows::new(),
             place: entry(&say("Place")),
             notes: gtk::TextView::builder()
                 .wrap_mode(gtk::WrapMode::WordChar)
@@ -119,6 +126,8 @@ impl Editor {
         self.ends_row.append(&switch(&say("Ends on a date"), &self.ends));
         self.ends_row.append(&self.last.button);
         fields.append(&self.ends_row);
+        fields.append(&self.task.all);
+        fields.append(&self.windows.all);
         fields.append(&self.place);
         fields.append(
             &gtk::Label::builder()
@@ -213,6 +222,7 @@ impl Editor {
         let chosen = self.repeat.borrow().chosen();
         self.ends_row.set_visible(chosen != 0 && chosen != AS_NOW);
         self.last.button.set_visible(self.ends.is_active());
+        self.task.allow(!whole && chosen == 0);
         let many = self
             .was
             .borrow()
@@ -264,6 +274,8 @@ impl Editor {
             time.set(moment.minute);
         }
         self.long.set(to.minutes() - from.minutes());
+        self.task.set(event.task, when);
+        self.windows.set(event.desk.clone());
         let (choice, last) = choice(event);
         self.offer(choice);
         self.ends.set_active(last.is_some());
@@ -271,6 +283,11 @@ impl Editor {
             .set(last.unwrap_or_else(|| from.day.plus_months(12).unwrap_or(from.day)));
         self.shows();
         self.title.grab_focus();
+    }
+
+    /// The windows that the fields have now.
+    pub fn desk(&self) -> Vec<Spot> {
+        self.windows.get()
     }
 
     /// The event that is changed, and the day on which it begins this time.
@@ -287,6 +304,11 @@ impl Editor {
         }
     }
 
+    /// Whether the event keeps the time that it had.
+    fn stays(&self, when: When) -> bool {
+        self.was.borrow().as_ref().is_some_and(|(event, _)| event.when == when)
+    }
+
     fn read_texts(&self, event: &mut Event) {
         event.title = self.title.text().trim().to_owned();
         event.place = self.place.text().trim().to_owned();
@@ -298,31 +320,50 @@ impl Editor {
     /// What the fields say, as an event with this name. `all` is for every time of it, and otherwise it is for one.
     pub fn read(&self, id: &str, all: bool) -> Event {
         let when = self.when();
-        let mut event = match self.was() {
-            None => Event::new(id, "", when),
-            Some((mut event, at)) if all => {
-                event.move_all(at, when);
-                event
-            }
-            Some((event, _)) => Event {
-                id: id.to_owned(),
-                when,
-                repeat: None,
-                skipped: Vec::new(),
-                ..event
-            },
-        };
+        let mut event = self.timed(id, when, all);
         self.read_texts(&mut event);
-        let (known, last) = choice(&event);
-        let chosen = self.repeat.borrow().chosen();
-        let ends = self.ends.is_active().then(|| self.last.get().max(when.touches().0));
-        let alone = self.was.borrow().is_some() && !all;
-        if !alone && (chosen, ends) != (known, last) && chosen != AS_NOW {
-            event.repeat = repeat(chosen, event.when.touches().0, ends);
+        let was = event.task.and_then(|task| task.was).filter(|_| all);
+        event.task = self.task(was, when);
+        event.desk = self.windows.get();
+        if all || self.was.borrow().is_none() {
+            self.read_rhythm(&mut event);
+        }
+        event
+    }
+
+    /// What makes it a task. One that stays where a plan has put it can still go back.
+    fn task(&self, was: Option<Moment>, when: When) -> Option<Task> {
+        let was = was.filter(|_| self.stays(when));
+        self.task.get().map(|task| Task { was, ..task })
+    }
+
+    /// The event with its new time: all of it, or only this one time.
+    fn timed(&self, id: &str, when: When, all: bool) -> Event {
+        let Some((mut event, at)) = self.was() else {
+            return Event::new(id, "", when);
+        };
+        if all {
+            event.move_all(at, when);
+            return event;
+        }
+        Event {
+            id: id.to_owned(),
+            when,
+            repeat: None,
+            skipped: Vec::new(),
+            ..event
+        }
+    }
+
+    /// How it comes back, when somebody has chosen something else.
+    fn read_rhythm(&self, event: &mut Event) {
+        let (from, chosen) = (event.when.touches().0, self.repeat.borrow().chosen());
+        let last = self.ends.is_active().then(|| self.last.get().max(from));
+        if (chosen, last) != choice(event) && chosen != AS_NOW {
+            event.repeat = repeat(chosen, from, last);
             // Another rhythm has other days.
             event.skipped.clear();
         }
-        event
     }
 }
 
@@ -374,9 +415,12 @@ fn rhythms(chosen: usize, heard: impl Fn(usize) + 'static) -> Choice {
 }
 
 /// A name with a switch at its right.
-fn switch(name: &str, switch: &gtk::Switch) -> gtk::Box {
+pub fn switch(name: &str, switch: &gtk::Switch) -> gtk::Box {
     switch.update_property(&[Property::Label(name)]);
-    row::line(name, switch)
+    let line = row::line(name, switch);
+    let word = line.first_child().and_downcast::<gtk::Label>();
+    word.iter().for_each(|word| word.set_wrap(true));
+    line
 }
 
 #[cfg(test)]

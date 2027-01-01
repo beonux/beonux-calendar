@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use beonux_calendar_core::{Day, Moment, When, first_weekday};
+use beonux_calendar_core::{Day, Moment, Tongue, When, first_weekday};
 use beonux_texts::Language;
 use gtk::gio;
 use gtk::prelude::*;
@@ -42,6 +42,20 @@ pub const WEEKDAYS: [&str; 7] = [
 /// A text of the app in the language of the person.
 pub fn say(text: &str) -> String {
     LANGUAGE.say(text)
+}
+
+/// The language in which the person types.
+pub fn tongue() -> Tongue {
+    if LANGUAGE.is_other() {
+        Tongue::French
+    } else {
+        Tongue::English
+    }
+}
+
+/// What stands between a name and what is said about it.
+pub fn colon() -> &'static str {
+    if LANGUAGE.is_other() { "\u{a0}: " } else { ": " }
 }
 
 /// The region that writes the times and begins the weeks.
@@ -178,17 +192,22 @@ mod tests {
     /// Every text that the app says, as it stands in the code.
     fn texts() -> Vec<String> {
         let code = [
+            include_str!("ask.rs"),
             include_str!("day.rs"),
             include_str!("edit.rs"),
+            include_str!("hours.rs"),
             include_str!("lib.rs"),
             include_str!("month.rs"),
+            include_str!("offer.rs"),
             include_str!("store.rs"),
+            include_str!("task.rs"),
             include_str!("week.rs"),
             include_str!("when.rs"),
             include_str!("window.rs"),
             include_str!("window/bar.rs"),
             include_str!("window/files.rs"),
             include_str!("window/note.rs"),
+            include_str!("window/plan.rs"),
         ];
         let said = |code: &str| -> Vec<String> {
             let pieces = code.split("say(\"").skip(1);
@@ -210,7 +229,19 @@ mod tests {
         texts.iter().for_each(|text| line(text));
         let named = MONTHS.iter().chain(&WEEKDAYS).chain(&crate::edit::REPEATS);
         named.for_each(|name| line(name));
-        ["All day", "Until {}", "From {}"].into_iter().for_each(line);
+        let with_gaps = [
+            "All day",
+            "Until {}",
+            "From {}",
+            "{} by {}. A plan finds the time.",
+            "{}. A plan finds the time.",
+            "{} fits on {}.",
+            "{} could move to {}.",
+            "{} tasks could have another time.",
+            "There is no room for {} before it is due.",
+            "{} is at its old time.",
+        ];
+        with_gaps.into_iter().for_each(line);
         let french = Language::new("fr", FRENCH);
         assert_eq!(french.say("Until 10:30"), "Jusqu’à 10:30");
         let entry = include_str!("../../share/org.beonux.Calendar.desktop");

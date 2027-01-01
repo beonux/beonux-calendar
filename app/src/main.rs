@@ -8,10 +8,15 @@ use gtk::glib;
 
 fn main() -> glib::ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
+    match words.first().map(String::as_str).filter(|_| words.len() == 1) {
+        Some("due") => return beonux_look::portal::run(beonux_calendar::due),
+        Some("plan") => return beonux_calendar::plan(),
+        _ => {}
+    }
     match beonux_calendar::told(&words) {
         // The top bar asks for some days. No window opens.
         Some(answer) => {
-            println!("{answer}");
+            print!("{answer}");
             glib::ExitCode::SUCCESS
         }
         None => beonux_look::portal::run(beonux_calendar::app),

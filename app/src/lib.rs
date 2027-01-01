@@ -4,10 +4,19 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod ask;
+mod calls;
+mod card;
 mod day;
+mod desktop;
 mod edit;
+mod hours;
 mod month;
+mod offer;
+mod rules;
+mod spots;
 mod store;
+mod task;
 mod tell;
 mod week;
 mod when;
@@ -17,6 +26,8 @@ mod words;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
+pub use calls::of_person as plan;
+pub use card::app as due;
 pub use tell::told;
 
 /// The app, ready to run.
@@ -27,7 +38,9 @@ pub fn app() -> gtk::Application {
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
     app.set_option_context_summary(Some(
-        "  beonux-calendar list [FIRST [LAST]]   Write the events of these days as JSON, without a window",
+        "  beonux-calendar list [FIRST [LAST]]   Write the events of these days as JSON, without a window\n  \
+           beonux-calendar due                   Show a card for what begins now\n  \
+           beonux-calendar plan                  Ask systemd to start that card when the next thing begins",
     ));
     app.connect_startup(|app| {
         glib::set_application_name(&words::say("Calendar"));

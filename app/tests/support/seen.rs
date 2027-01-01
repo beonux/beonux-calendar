@@ -207,7 +207,7 @@ impl Seen {
 
     fn sizes(&self) {
         until("the days know how many events fit", || {
-            self.of_class::<gtk::Button>("day").iter().all(|day| day.height() > 55)
+            self.of_class::<gtk::Button>("day").iter().all(|day| day.height() > 44)
         });
         // One more turn, in which the number of events is counted.
         let end = Instant::now() + Duration::from_millis(100);

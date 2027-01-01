@@ -90,3 +90,19 @@ button.small-day.chosen { background: var(--bx-accent); color: var(--bx-ink); }
 .slim button.head box { border-spacing: 2px; }
 .slim .beside { min-width: 0; margin: 0 0 8px 0; }
 .slim .beside > stack, .slim .beside > entry { margin: 0 8px; }
+
+/* The line in which a person types what they want to do, and what a plan proposes. */
+.ask { padding: 5px 13px 13px 13px; }
+.slim .ask { padding: 5px 8px 8px 8px; }
+.offer { margin: 0 13px 8px 13px; padding: 13px; border: 1px solid var(--bx-accent); border-radius: 13px; background: var(--bx-card); }
+.slim .offer { margin: 0 8px 8px 8px; padding: 8px; }
+.offer flowboxchild { padding: 0; background: none; }
+/* Dashes say that it is not there yet, or not any more. */
+button.piece.new, button.row.new { border: 2px dashed var(--bx-accent); background: var(--bx-card); box-shadow: none; }
+button.piece.old, button.row.old { border: 1px dashed var(--bx-edge); background: none; box-shadow: none; color: var(--bx-quiet); }
+.done label { text-decoration: line-through; }
+.weekdays button:checked { background-color: var(--bx-accent); box-shadow: none; color: var(--bx-ink); font-weight: 600; }
+.weekdays button:checked:hover { box-shadow: inset 0 0 0 2px var(--bx-ink); }
+
+/* The card that comes when something begins. */
+.due { padding: 34px 21px 21px 21px; }
