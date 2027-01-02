@@ -2,11 +2,9 @@
 //! The bar above the page: app menu, full date jumper, quick add, view switcher, navigation, and search.
 
 use beonux_look::button::round;
-use beonux_look::menu::Line;
+use beonux_look::menu::{self, End, Line};
 use gtk::accessible::Property;
 use gtk::prelude::*;
-
-use crate::app_menu::{self, AppInfo};
 
 use crate::words::say;
 
@@ -290,17 +288,6 @@ fn row_width(row: &gtk::Box, skip: &[&gtk::Widget]) -> i32 {
         .sum()
 }
 
-pub(super) fn about_words() -> (String, String, String, String, String, String) {
-    (
-        say("Calendar"),
-        say("Your days, events, and plans in one file on this computer."),
-        say("Calendar User Guide"),
-        say("About Calendar"),
-        say("Quit Calendar"),
-        say("Close"),
-    )
-}
-
 fn menu() -> gtk::MenuButton {
     let (new, undo, back, hours, open, copy) = (
         say("New Event"),
@@ -316,16 +303,7 @@ fn menu() -> gtk::MenuButton {
         keys,
         action,
     };
-    let (title, summary, guide, about, quit, close) = about_words();
-    let info = AppInfo {
-        title: &title,
-        summary: &summary,
-        guide_label: &guide,
-        about_label: &about,
-        quit_label: &quit,
-        close_label: &close,
-    };
-    app_menu::build(
+    menu::whole(
         &say("App menu"),
         &[
             line("list-add-symbolic", &new, "Ctrl N", "win.new"),
@@ -335,6 +313,10 @@ fn menu() -> gtk::MenuButton {
             line("document-open-symbolic", &open, "Ctrl O", "win.open"),
             line("document-save-as-symbolic", &copy, "", "win.copy"),
         ],
-        &info,
+        &End {
+            guide: &say("Calendar User Guide"),
+            about: &say("About Calendar"),
+            quit: &say("Quit Calendar"),
+        },
     )
 }
