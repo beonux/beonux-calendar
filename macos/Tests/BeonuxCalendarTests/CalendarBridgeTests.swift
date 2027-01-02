@@ -322,6 +322,51 @@ struct CalendarBridgeTests {
     #expect(unsandboxedURL.path == "/tmp/custom-xdg/beonux-calendar/calendar.ics")
   }
 
+  @Test @MainActor func nlpQuickEntryVideoLinksTemplatesDuplicateAndCalendarSetsWork() throws {
+    let folder = FileManager.default.temporaryDirectory
+      .appendingPathComponent("beonux-power-test-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let calendarFile = folder.appendingPathComponent("calendar.ics")
+    let store = CalendarStore(calendarFile: calendarFile)
+    let saturday = CivilDay(year: 2027, month: 1, day: 2)!
+    store.chooseDay(saturday)
+
+    // Natural language quick entry
+    store.quickEntryText = "Team Sync today at 14:00 for 45m @https://meet.google.com/abc-defg-hij #blue"
+    store.updateQuickEntryPreview(store.quickEntryText)
+    #expect(store.quickEntryPreview?.title == "Team Sync")
+    #expect(store.quickEntryPreview?.colour == "blue")
+    store.commitQuickEntry()
+
+    let saved = try #require(store.visibleSideEvents.first)
+    #expect(saved.title == "Team Sync")
+    #expect(saved.meetingProvider == "Google Meet")
+    #expect(saved.meetingUrl == "https://meet.google.com/abc-defg-hij")
+
+    // Calendar Sets filtering
+    store.activeCalendarSet = .work
+    #expect(store.visibleSideEvents.count == 1)
+    store.activeCalendarSet = .personal
+    #expect(store.visibleSideEvents.isEmpty)
+    store.activeCalendarSet = .all
+
+    // Save as template + duplicate
+    store.openEvent(identifier: saved.id, occurrenceDay: saved.occurrenceDay)
+    store.saveOpenEventAsTemplate()
+    #expect(store.templates.count == 1)
+    store.duplicateOpenEvent()
+    #expect(store.editingEvent?.originalId == nil)
+    store.saveOpenEvent(allOccurrences: true)
+    #expect(store.visibleSideEvents.count == 2)
+
+    // Video-call detector covers Zoom, Teams, FaceTime
+    #expect(EventKitBridge.detectMeetingLink(in: "https://zoom.us/j/998877")?.provider == "Zoom")
+    #expect(EventKitBridge.detectMeetingLink(in: "https://teams.microsoft.com/l/meetup-join/xyz")?.provider == "Microsoft Teams")
+    #expect(EventKitBridge.detectMeetingLink(in: "https://facetime.apple.com/join#v=1")?.provider == "FaceTime")
+  }
+
   @Test func goldenLayoutConstantsMatchLeanProofInvariants() {
     // Mirrors proofs/CalendarProofs/Layout.lean theorems 1-to-1.
     #expect(BeonuxLayout.minWidth + BeonuxLayout.narrowLimit == BeonuxLayout.defaultWidth)

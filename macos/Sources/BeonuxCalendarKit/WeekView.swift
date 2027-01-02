@@ -17,6 +17,11 @@ public struct WeekView: View {
     self.theme = theme
   }
 
+  private var secondaryZone: TimeZone? {
+    guard !store.secondaryTimeZoneId.isEmpty else { return nil }
+    return TimeZone(identifier: store.secondaryTimeZoneId)
+  }
+
   public var body: some View {
     let columns = store.snapshot?.week ?? []
     VStack(spacing: 5) {
@@ -24,6 +29,9 @@ public struct WeekView: View {
       ScrollViewReader { proxy in
         ScrollView(.vertical) {
           HStack(alignment: .top, spacing: 5) {
+            if let tz = secondaryZone {
+              secondaryHourAxis(for: tz)
+            }
             hourAxis
             ForEach(columns) { column in
               WeekColumnGridView(
@@ -56,6 +64,13 @@ public struct WeekView: View {
 
   private func headerRow(columns: [WeekColumn]) -> some View {
     HStack(alignment: .top, spacing: 5) {
+      if let tz = secondaryZone {
+        Text(tz.abbreviation() ?? "TZ")
+          .font(BeonuxTheme.font(size: 10, weight: .semibold))
+          .foregroundStyle(theme.accent)
+          .frame(width: axisWidth, height: 44, alignment: .trailing)
+          .padding(.trailing, 5)
+      }
       Color.clear.frame(width: axisWidth, height: 1)
       ForEach(columns) { column in
         VStack(spacing: 3) {
@@ -125,6 +140,22 @@ public struct WeekView: View {
     }
   }
 
+  private func secondaryHourAxis(for zone: TimeZone) -> some View {
+    let deltaSeconds = zone.secondsFromGMT() - TimeZone.current.secondsFromGMT()
+    let deltaMinutes = deltaSeconds / 60
+    return VStack(spacing: 0) {
+      ForEach(0..<24, id: \.self) { hour in
+        let shifted = ((hour * 60 + deltaMinutes) % 1_440 + 1_440) % 1_440
+        Text(Words.clock(shifted))
+          .font(BeonuxTheme.font(size: 11))
+          .monospacedDigit()
+          .foregroundStyle(theme.accent.opacity(0.85))
+          .frame(width: axisWidth, height: hourHeight, alignment: .topTrailing)
+          .padding(.trailing, 5)
+      }
+    }
+  }
+
   private var hourAxis: some View {
     VStack(spacing: 0) {
       ForEach(0..<24, id: \.self) { hour in
@@ -183,10 +214,17 @@ private struct WeekColumnGridView: View {
             onOpenEvent(block.id, block.occurrenceDay)
           } label: {
             VStack(alignment: .leading, spacing: 2) {
-              Text(Words.displayTitle(block.title))
-                .font(BeonuxTheme.font(size: 11, weight: .semibold))
-                .foregroundStyle(theme.text)
-                .lineLimit(1)
+              HStack(spacing: 3) {
+                Text(Words.displayTitle(block.title))
+                  .font(BeonuxTheme.font(size: 11, weight: .semibold))
+                  .foregroundStyle(theme.text)
+                  .lineLimit(1)
+                if block.meetingUrl != nil {
+                  Image(systemName: "video.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(theme.accent)
+                }
+              }
               Text("\(Words.clock(block.fromMinute)) – \(Words.clock(block.toMinute))")
                 .font(BeonuxTheme.font(size: 10))
                 .foregroundStyle(theme.quiet)

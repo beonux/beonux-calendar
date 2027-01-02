@@ -68,7 +68,7 @@ struct BeonuxCalendarApp: App {
   }
 
   var body: some Scene {
-    WindowGroup(Words.say("Calendar")) {
+    WindowGroup(Words.say("Calendar"), id: "main-calendar") {
       CalendarWindowView(store: store)
         .onAppear { delegate.attachStore(store) }
         .onOpenURL { url in
@@ -88,6 +88,17 @@ struct BeonuxCalendarApp: App {
           store.beginNewEvent()
         }
         .keyboardShortcut("n", modifiers: .command)
+
+        Button(Words.say("Quick Entry")) {
+          store.showQuickEntry.toggle()
+        }
+        .keyboardShortcut("k", modifiers: .command)
+
+        Button(Words.say("Duplicate Event")) {
+          store.duplicateOpenEvent()
+        }
+        .keyboardShortcut("d", modifiers: .command)
+        .disabled(store.editingEvent == nil)
 
         Button(Words.say("Open a Calendar File")) {
           store.promptOpenCalendarFile()
@@ -168,5 +179,17 @@ struct BeonuxCalendarApp: App {
         .keyboardShortcut("f", modifiers: .command)
       }
     }
+
+    MenuBarExtra {
+      MenuBarCompanionView(store: store)
+    } label: {
+      HStack(spacing: 4) {
+        Image(systemName: "calendar")
+        if !store.menuBarLabel.isEmpty {
+          Text(store.menuBarLabel)
+        }
+      }
+    }
+    .menuBarExtraStyle(.window)
   }
 }

@@ -305,3 +305,61 @@ fn external_ics_preview_quarantines_untrusted_content() {
 
     let _ = fs::remove_dir_all(folder);
 }
+
+#[test]
+fn natural_language_video_links_and_templates_round_trip() {
+    let folder = isolated_folder("nlp-templates");
+    let mut store = Store::at(folder.join("calendar.ics"));
+    // 2027-01-02 is a Saturday (weekday 5).
+    let saturday = Day::new(2027, 1, 2).expect("valid day").number();
+
+    let parsed = dispatch(
+        &mut store,
+        &format!(
+            "{{\"op\":\"parse_natural\",\"text\":\"Lunch with Sarah next Friday at 12:30 for 1h @Bistro #green\",\"now_day\":{saturday},\"now_minute\":600}}"
+        ),
+    );
+    assert!(parsed.contains("\"title\":\"Lunch with Sarah\""), "{parsed}");
+    assert!(parsed.contains("\"place\":\"Bistro\""), "{parsed}");
+    assert!(parsed.contains("\"colour\":\"green\""), "{parsed}");
+    assert!(parsed.contains("\"from_minute\":750"), "{parsed}");
+    assert!(parsed.contains("\"to_minute\":810"), "{parsed}");
+
+    // Video call link detection in snapshot (Zoom, Meet, Teams, FaceTime).
+    let save = dispatch(
+        &mut store,
+        &format!(
+            "{{\"op\":\"save\",\"id\":\"meet1\",\"title\":\"Design Sync\",\"place\":\"https://meet.google.com/abc-defg-hij\",\
+             \"notes\":\"\",\"colour\":\"blue\",\"all_day\":false,\"from_day\":{saturday},\"from_minute\":660,\
+             \"to_day\":{saturday},\"to_minute\":720,\"repeat_choice\":0,\"now_day\":{saturday},\"now_minute\":600}}"
+        ),
+    );
+    assert!(save.contains("\"ok\":true"), "{save}");
+    let snap = dispatch(
+        &mut store,
+        &format!(
+            "{{\"op\":\"snapshot\",\"chosen\":{saturday},\"today\":{saturday},\"first_weekday\":0,\"week_days\":7,\"query\":\"\"}}"
+        ),
+    );
+    assert!(snap.contains("\"meeting_provider\":\"Google Meet\""), "{snap}");
+    assert!(
+        snap.contains("\"meeting_url\":\"https://meet.google.com/abc-defg-hij\""),
+        "{snap}"
+    );
+    assert!(snap.contains("\"today_events\":[{"), "{snap}");
+
+    // Event templates save, list, and delete atomically.
+    let saved_tpl = dispatch(
+        &mut store,
+        "{\"op\":\"save_template\",\"id\":\"tpl-1\",\"name\":\"1:1 Sync\",\"title\":\"1:1 Check-in\",\
+         \"place\":\"https://zoom.us/j/123456\",\"notes\":\"Agenda\",\"colour\":\"purple\",\
+         \"all_day\":false,\"duration_minutes\":30,\"repeat_choice\":2}",
+    );
+    assert!(saved_tpl.contains("\"name\":\"1:1 Sync\""), "{saved_tpl}");
+    let listed = dispatch(&mut store, "{\"op\":\"list_templates\"}");
+    assert!(listed.contains("\"duration_minutes\":30"), "{listed}");
+    let deleted = dispatch(&mut store, "{\"op\":\"delete_template\",\"id\":\"tpl-1\"}");
+    assert!(deleted.contains("\"templates\":[]"), "{deleted}");
+
+    let _ = fs::remove_dir_all(folder);
+}

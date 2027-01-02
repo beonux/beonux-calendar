@@ -31,6 +31,48 @@ public struct EventOccurrence: Codable, Hashable, Identifiable, Sendable {
   public let startsOnDay: Bool
   /// Whether this occurrence ends on the queried day.
   public let endsOnDay: Bool
+  /// Optional detected video-conferencing join URL.
+  public let meetingUrl: String?
+  /// Optional video-conferencing provider name (`Zoom`, `Google Meet`, `Microsoft Teams`, `Webex`, `FaceTime`, `Jitsi`).
+  public let meetingProvider: String?
+  /// Optional external calendar name (e.g. iCloud calendar title).
+  public let sourceName: String?
+
+  public init(
+    id: String,
+    title: String,
+    place: String,
+    colour: String,
+    allDay: Bool,
+    occurrenceDay: Int,
+    year: Int,
+    month: Int,
+    date: Int,
+    fromMinute: Int?,
+    toMinute: Int?,
+    startsOnDay: Bool,
+    endsOnDay: Bool,
+    meetingUrl: String? = nil,
+    meetingProvider: String? = nil,
+    sourceName: String? = nil
+  ) {
+    self.id = id
+    self.title = title
+    self.place = place
+    self.colour = colour
+    self.allDay = allDay
+    self.occurrenceDay = occurrenceDay
+    self.year = year
+    self.month = month
+    self.date = date
+    self.fromMinute = fromMinute
+    self.toMinute = toMinute
+    self.startsOnDay = startsOnDay
+    self.endsOnDay = endsOnDay
+    self.meetingUrl = meetingUrl
+    self.meetingProvider = meetingProvider
+    self.sourceName = sourceName
+  }
 
   enum CodingKeys: String, CodingKey {
     case id, title, place, colour, year, month, date
@@ -40,6 +82,9 @@ public struct EventOccurrence: Codable, Hashable, Identifiable, Sendable {
     case toMinute = "to_minute"
     case startsOnDay = "starts_on_day"
     case endsOnDay = "ends_on_day"
+    case meetingUrl = "meeting_url"
+    case meetingProvider = "meeting_provider"
+    case sourceName = "source_name"
   }
 }
 
@@ -82,12 +127,18 @@ public struct TimedBlock: Codable, Hashable, Identifiable, Sendable {
   public let lane: Int
   /// Total lanes in this overlap group.
   public let lanes: Int
+  /// Optional detected video-conferencing join URL.
+  public let meetingUrl: String?
+  /// Optional video-conferencing provider name.
+  public let meetingProvider: String?
 
   enum CodingKeys: String, CodingKey {
     case id, title, place, colour, lane, lanes
     case occurrenceDay = "occurrence_day"
     case fromMinute = "from_minute"
     case toMinute = "to_minute"
+    case meetingUrl = "meeting_url"
+    case meetingProvider = "meeting_provider"
   }
 }
 
@@ -132,12 +183,93 @@ public struct CalendarSnapshot: Codable, Sendable {
   public let yearBusy: [Int]
   /// Events for the chosen day or search matches.
   public let side: [EventOccurrence]
+  /// Events occurring today (for the Menu Bar companion and pre-meeting alerts).
+  public let todayEvents: [EventOccurrence]
 
   enum CodingKeys: String, CodingKey {
     case ok, revision, damaged, month, week, side
     case canUndo = "can_undo"
     case canRedo = "can_redo"
     case yearBusy = "year_busy"
+    case todayEvents = "today_events"
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    ok = try container.decode(Bool.self, forKey: .ok)
+    revision = try container.decode(String.self, forKey: .revision)
+    canUndo = try container.decode(Bool.self, forKey: .canUndo)
+    canRedo = try container.decode(Bool.self, forKey: .canRedo)
+    damaged = try container.decode(Bool.self, forKey: .damaged)
+    month = try container.decode([DayCell].self, forKey: .month)
+    week = try container.decode([WeekColumn].self, forKey: .week)
+    yearBusy = try container.decode([Int].self, forKey: .yearBusy)
+    side = try container.decode([EventOccurrence].self, forKey: .side)
+    todayEvents = try container.decodeIfPresent([EventOccurrence].self, forKey: .todayEvents) ?? []
+  }
+}
+
+/// Reusable event template stored atomically by `beonux-calendar-engine`.
+public struct EventTemplate: Codable, Hashable, Identifiable, Sendable {
+  public let id: String
+  public let name: String
+  public let title: String
+  public let place: String
+  public let notes: String
+  public let colour: String
+  public let allDay: Bool
+  public let durationMinutes: Int
+  public let repeatChoice: Int
+
+  public init(
+    id: String = UUID().uuidString,
+    name: String,
+    title: String,
+    place: String = "",
+    notes: String = "",
+    colour: String = "",
+    allDay: Bool = false,
+    durationMinutes: Int = 60,
+    repeatChoice: Int = 0
+  ) {
+    self.id = id
+    self.name = name
+    self.title = title
+    self.place = place
+    self.notes = notes
+    self.colour = colour
+    self.allDay = allDay
+    self.durationMinutes = durationMinutes
+    self.repeatChoice = repeatChoice
+  }
+
+  enum CodingKeys: String, CodingKey {
+    case id, name, title, place, notes, colour
+    case allDay = "all_day"
+    case durationMinutes = "duration_minutes"
+    case repeatChoice = "repeat_choice"
+  }
+}
+
+/// Structured draft parsed from a natural-language quick-entry phrase.
+public struct NaturalEventDraft: Codable, Equatable, Sendable {
+  public let ok: Bool
+  public let title: String
+  public let place: String
+  public let colour: String
+  public let allDay: Bool
+  public let fromDay: Int
+  public let fromMinute: Int
+  public let toDay: Int
+  public let toMinute: Int
+
+  enum CodingKeys: String, CodingKey {
+    case ok, title, place, colour
+    case allDay = "all_day"
+    case fromDay = "from_day"
+    case fromMinute = "from_minute"
+    case toDay = "to_day"
+    case toMinute = "to_minute"
   }
 }
 
@@ -584,6 +716,60 @@ public final class EngineClient: @unchecked Sendable {
     if !reply.ok {
       throw EngineError.engineFailure(reply.error ?? "export failed")
     }
+  }
+
+  /// Parses a natural-language event phrase via the Rust NLP engine.
+  public func parseNatural(_ text: String, nowDay: CivilDay, nowMinute: Int) throws -> NaturalEventDraft {
+    try send(
+      [
+        "op": "parse_natural",
+        "text": text,
+        "now_day": nowDay.rawValue,
+        "now_minute": nowMinute,
+      ],
+      as: NaturalEventDraft.self
+    )
+  }
+
+  /// Lists all saved event templates.
+  public func listTemplates() throws -> [EventTemplate] {
+    struct Reply: Codable { let ok: Bool; let templates: [EventTemplate]? }
+    let reply = try send(["op": "list_templates"], as: Reply.self)
+    return reply.templates ?? []
+  }
+
+  /// Saves or updates an event template.
+  public func saveTemplate(_ template: EventTemplate) throws -> [EventTemplate] {
+    struct Reply: Codable { let ok: Bool; let templates: [EventTemplate]?; let error: String? }
+    let reply = try send(
+      [
+        "op": "save_template",
+        "id": template.id,
+        "name": template.name,
+        "title": template.title,
+        "place": template.place,
+        "notes": template.notes,
+        "colour": template.colour,
+        "all_day": template.allDay,
+        "duration_minutes": template.durationMinutes,
+        "repeat_choice": template.repeatChoice,
+      ],
+      as: Reply.self
+    )
+    guard reply.ok else {
+      throw EngineError.engineFailure(reply.error ?? "save template failed")
+    }
+    return reply.templates ?? []
+  }
+
+  /// Deletes an event template by identifier.
+  public func deleteTemplate(id: String) throws -> [EventTemplate] {
+    struct Reply: Codable { let ok: Bool; let templates: [EventTemplate]?; let error: String? }
+    let reply = try send(["op": "delete_template", "id": id], as: Reply.self)
+    guard reply.ok else {
+      throw EngineError.engineFailure(reply.error ?? "delete template failed")
+    }
+    return reply.templates ?? []
   }
 
   private func resolvedZones(for url: URL) throws -> String {

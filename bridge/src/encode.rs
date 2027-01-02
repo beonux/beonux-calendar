@@ -4,6 +4,7 @@
 use beonux_calendar_core::{Calendar, Day, Event, Lane, Moment, Shown, When, lanes};
 
 use crate::json::quote;
+use crate::nlp::extract_meeting_link;
 use crate::repeat::repeat_choice;
 
 /// Parameters describing the visible window state for a snapshot.
@@ -99,9 +100,11 @@ pub fn encode_snapshot(
     } else {
         encode_search_list(calendar, view.query, view.today)
     };
+    let today_events = encode_day_list(calendar, view.today);
     format!(
         "{{\"ok\":true,\"revision\":{},\"can_undo\":{can_undo},\"can_redo\":{can_redo},\
-         \"damaged\":{damaged},\"month\":{month},\"week\":{week},\"year_busy\":{year_busy},\"side\":{side}}}",
+         \"damaged\":{damaged},\"month\":{month},\"week\":{week},\"year_busy\":{year_busy},\
+         \"side\":{side},\"today_events\":{today_events}}}",
         quote(revision)
     )
 }
@@ -226,8 +229,9 @@ fn encode_week_column(day: Day, events: &[Shown<'_>]) -> String {
 
 fn encode_timed_block(shown: Shown<'_>, from: i64, to: i64, lane: Lane) -> String {
     let first = shown.when.touches().0;
+    let meeting = encode_meeting_fields(&shown.event.place, &shown.event.notes);
     format!(
-        "{{\"id\":{},\"title\":{},\"place\":{},\"colour\":{},\"occurrence_day\":{},\"from_minute\":{from},\"to_minute\":{to},\"lane\":{},\"lanes\":{}}}",
+        "{{\"id\":{},\"title\":{},\"place\":{},\"colour\":{},\"occurrence_day\":{},\"from_minute\":{from},\"to_minute\":{to},\"lane\":{},\"lanes\":{}{meeting}}}",
         quote(&shown.event.id),
         quote(&shown.event.title),
         quote(&shown.event.place),
@@ -263,10 +267,11 @@ fn encode_search_list(calendar: &Calendar, query: &str, today: Day) -> String {
 
 fn encode_search_hit(event: &Event, day: Day) -> String {
     let date = day.date();
+    let meeting = encode_meeting_fields(&event.place, &event.notes);
     format!(
         "{{\"id\":{},\"title\":{},\"place\":{},\"colour\":{},\"all_day\":true,\"occurrence_day\":{},\
          \"year\":{},\"month\":{},\"date\":{},\"from_minute\":null,\"to_minute\":null,\
-         \"starts_on_day\":true,\"ends_on_day\":true}}",
+         \"starts_on_day\":true,\"ends_on_day\":true{meeting}}}",
         quote(&event.id),
         quote(&event.title),
         quote(&event.place),
@@ -285,10 +290,11 @@ fn encode_occurrence(shown: Shown<'_>, on: Day) -> String {
         When::Days(..) => (true, "null".to_owned(), "null".to_owned()),
         When::Times(from, to) => (false, from.minute.to_string(), to.minute.to_string()),
     };
+    let meeting = encode_meeting_fields(&shown.event.place, &shown.event.notes);
     format!(
         "{{\"id\":{},\"title\":{},\"place\":{},\"colour\":{},\"all_day\":{all_day},\"occurrence_day\":{},\
          \"year\":{},\"month\":{},\"date\":{},\"from_minute\":{from_json},\"to_minute\":{to_json},\
-         \"starts_on_day\":{},\"ends_on_day\":{}}}",
+         \"starts_on_day\":{},\"ends_on_day\":{}{meeting}}}",
         quote(&shown.event.id),
         quote(&shown.event.title),
         quote(&shown.event.place),
@@ -300,6 +306,17 @@ fn encode_occurrence(shown: Shown<'_>, on: Day) -> String {
         first == on,
         last == on
     )
+}
+
+fn encode_meeting_fields(place: &str, notes: &str) -> String {
+    match extract_meeting_link(place, notes) {
+        Some(link) => format!(
+            ",\"meeting_url\":{},\"meeting_provider\":{}",
+            quote(&link.url),
+            quote(link.provider)
+        ),
+        None => String::new(),
+    }
 }
 
 fn touches_day(shown: &Shown<'_>, day: Day) -> bool {

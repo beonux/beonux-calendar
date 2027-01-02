@@ -82,10 +82,39 @@ public final class CalendarStore {
   public var bannerAction: BannerAction?
   /// External `.ics` file waiting for user confirmation before import.
   public var pendingImportURL: URL?
+  /// Active Calendar Set filter (`all`, `work`, `personal`, `icloud`).
+  public var activeCalendarSet: CalendarSetPreset = .all
+  /// Secondary time zone identifier shown beside the Week/Day hour gutter (`""` = Off).
+  public var secondaryTimeZoneId = ""
+  /// Natural-language quick-entry popover visibility.
+  public var showQuickEntry = false
+  /// Live natural-language quick-entry text.
+  public var quickEntryText = ""
+  /// Live parsed draft from the Rust NLP engine.
+  public var quickEntryPreview: NaturalEventDraft?
+  /// Reusable saved event templates.
+  public var templates: [EventTemplate] = []
+  /// Opt-in iCloud / macOS EventKit calendar sync enabled.
+  public var syncICloudCalendars = false
+  /// Opt-in Apple Reminders sync enabled.
+  public var syncAppleReminders = false
+  /// EventKit events loaded for the chosen day (when `syncICloudCalendars` is on).
+  public var systemDayEvents: [EventOccurrence] = []
+  /// EventKit events loaded for today (for Menu Bar + meeting alerts).
+  public var systemTodayEvents: [EventOccurrence] = []
+  /// Incomplete Apple Reminders for the chosen day (when `syncAppleReminders` is on).
+  public var reminders: [ReminderItem] = []
+  /// Enables the floating pre-meeting alert 1–2 minutes before a meeting starts.
+  public var meetingAlertsEnabled = true
+  /// Event currently shown in the floating pre-meeting alert overlay.
+  public var activeMeetingAlert: EventOccurrence?
 
   private var engine: EngineClient?
+  private let eventKit = EventKitBridge()
   private var watcher: FileWatcher?
   private var clockTask: Task<Void, Never>?
+  private var alertedEventKeys: Set<String> = []
+  private var snoozedUntilMinute: [String: Int] = [:]
 
   /// Default calendar file location on macOS (App Sandbox container-aware).
   ///
@@ -142,6 +171,11 @@ public final class CalendarStore {
       }
     }
 
+    self.eventKit.onExternalChange = { [weak self] in
+      self?.refreshSystemSources()
+    }
+    self.templates = (try? self.engine?.listTemplates()) ?? []
+
     refresh()
     startMinuteClock()
   }
@@ -173,6 +207,50 @@ public final class CalendarStore {
     snapshot?.canRedo ?? false
   }
 
+  /// Side-panel events filtered by the active Calendar Set, merged with opt-in iCloud events.
+  public var visibleSideEvents: [EventOccurrence] {
+    let local = snapshot?.side ?? []
+    let searching = isSearching && !searchQuery.trimmingCharacters(in: .whitespaces).isEmpty
+    let combined = searching ? local : (local + (syncICloudCalendars ? systemDayEvents : []))
+    let filtered = combined.filter { activeCalendarSet.includes($0) }
+    return filtered.sorted { lhs, rhs in
+      if lhs.allDay != rhs.allDay { return lhs.allDay }
+      return (lhs.fromMinute ?? -1) < (rhs.fromMinute ?? -1)
+    }
+  }
+
+  /// Today's full agenda (local + opt-in iCloud) used by the Menu Bar companion and pre-meeting alerts.
+  public var todayAgenda: [EventOccurrence] {
+    let local = snapshot?.todayEvents ?? []
+    let combined = local + (syncICloudCalendars ? systemTodayEvents : [])
+    return combined.sorted { lhs, rhs in
+      if lhs.allDay != rhs.allDay { return lhs.allDay }
+      return (lhs.fromMinute ?? -1) < (rhs.fromMinute ?? -1)
+    }
+  }
+
+  /// Next timed event starting soon today (within remaining day or started within the last 5 minutes).
+  public var nextUpcomingEvent: EventOccurrence? {
+    todayAgenda.first { ev in
+      guard !ev.allDay, let start = ev.fromMinute else { return false }
+      return start >= nowMinute - 5
+    }
+  }
+
+  /// Short status text shown next to the Menu Bar icon.
+  public var menuBarLabel: String {
+    guard let next = nextUpcomingEvent, let start = next.fromMinute else {
+      return ""
+    }
+    let delta = start - nowMinute
+    if delta <= 60 && delta >= -5 {
+      let shortTitle = Words.displayTitle(next.title)
+      let clipped = shortTitle.count > 18 ? "\(shortTitle.prefix(17))…" : shortTitle
+      return "\(Words.clock(start)) \(clipped)"
+    }
+    return ""
+  }
+
   /// Refreshes the snapshot from `beonux-calendar-engine`.
   public func refresh() {
     guard let engine else { return }
@@ -193,6 +271,8 @@ public final class CalendarStore {
           action: nil
         )
       }
+      refreshSystemSources()
+      checkUpcomingMeetingAlert()
     } catch {
       showBanner(
         Words.say("Your change could not be saved. Your other events are safe. Try again."),
@@ -444,6 +524,226 @@ public final class CalendarStore {
   public func previewOpenEventConflicts() -> [ConflictItem] {
     guard let engine, let draft = editingEvent else { return [] }
     return (try? engine.previewSave(draft, allOccurrences: true)) ?? []
+  }
+
+  /// Updates the live natural-language quick-entry preview via the Rust NLP engine.
+  public func updateQuickEntryPreview(_ text: String) {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, let engine else {
+      quickEntryPreview = nil
+      return
+    }
+    quickEntryPreview = try? engine.parseNatural(trimmed, nowDay: chosenDay, nowMinute: nowMinute)
+  }
+
+  /// Parses `quickEntryText` and saves the resulting event immediately.
+  public func commitQuickEntry() {
+    let trimmed = quickEntryText.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, let engine else { return }
+    let parsed = (try? engine.parseNatural(trimmed, nowDay: chosenDay, nowMinute: nowMinute))
+    guard let parsed else { return }
+    var draft = EditableEvent(
+      startingAt: CivilDay(rawValue: parsed.fromDay),
+      minute: parsed.fromMinute
+    )
+    draft.title = parsed.title.isEmpty ? trimmed : parsed.title
+    draft.place = parsed.place
+    draft.colour = parsed.colour
+    draft.allDay = parsed.allDay
+    draft.toDay = parsed.toDay
+    draft.toMinute = parsed.toMinute
+    let local = CivilDay.localNow()
+    do {
+      let focus = try engine.saveEvent(
+        draft,
+        allOccurrences: true,
+        nowDay: local.day,
+        nowMinute: local.minute
+      )
+      quickEntryText = ""
+      quickEntryPreview = nil
+      showQuickEntry = false
+      chosenDay = focus
+      refresh()
+      showBanner(Words.say("Saved."), action: BannerAction(label: Words.say("Undo"), kind: .undo))
+    } catch {
+      showBanner(
+        Words.say("Your change could not be saved. Your other events are safe. Try again."),
+        action: nil
+      )
+    }
+  }
+
+  /// Duplicates the currently open event as a new unsaved draft (Cmd+D).
+  public func duplicateOpenEvent() {
+    guard var draft = editingEvent else { return }
+    draft.id = UUID().uuidString
+    draft.originalId = nil
+    draft.repeating = false
+    editingEvent = draft
+    showBanner(Words.say("Duplicated. Press Done to save the copy."), action: nil)
+  }
+
+  /// Saves the currently open editor draft as a reusable template.
+  public func saveOpenEventAsTemplate() {
+    guard let engine, let draft = editingEvent else { return }
+    let name = draft.title.trimmingCharacters(in: .whitespaces).isEmpty
+      ? Words.say("New Event")
+      : draft.title.trimmingCharacters(in: .whitespaces)
+    let span = max(
+      (draft.toDay * 1_440 + draft.toMinute) - (draft.fromDay * 1_440 + draft.fromMinute),
+      15
+    )
+    let tpl = EventTemplate(
+      name: name,
+      title: draft.title,
+      place: draft.place,
+      notes: draft.notes,
+      colour: draft.colour,
+      allDay: draft.allDay,
+      durationMinutes: min(span, 1_440),
+      repeatChoice: draft.repeatChoice
+    )
+    if let updated = try? engine.saveTemplate(tpl) {
+      templates = updated
+      showBanner(Words.say("Template saved."), action: nil)
+    }
+  }
+
+  /// Starts a new event pre-filled from a saved template on `chosenDay`.
+  public func beginEventFromTemplate(_ template: EventTemplate) {
+    let startMinute = sensibleHourMinute()
+    var draft = EditableEvent(startingAt: chosenDay, minute: startMinute)
+    draft.title = template.title
+    draft.place = template.place
+    draft.notes = template.notes
+    draft.colour = template.colour
+    draft.allDay = template.allDay
+    draft.repeatChoice = template.repeatChoice
+    let endTotal = chosenDay.rawValue * 1_440 + startMinute + template.durationMinutes
+    let endDay = endTotal >= 0 ? endTotal / 1_440 : (endTotal - 1_439) / 1_440
+    draft.toDay = endDay
+    draft.toMinute = endTotal - endDay * 1_440
+    editingEvent = draft
+    editingDurationMinutes = template.durationMinutes
+    refresh()
+  }
+
+  /// Deletes a saved template by identifier.
+  public func deleteTemplate(id: String) {
+    guard let engine else { return }
+    if let updated = try? engine.deleteTemplate(id: id) {
+      templates = updated
+    }
+  }
+
+  /// Opt-in toggle for reading native macOS / iCloud EventKit calendars.
+  public func toggleICloudCalendars() {
+    if syncICloudCalendars {
+      syncICloudCalendars = false
+      systemDayEvents = []
+      systemTodayEvents = []
+      return
+    }
+    Task { @MainActor in
+      let granted = await eventKit.requestCalendarAccess()
+      if granted {
+        syncICloudCalendars = true
+        refreshSystemSources()
+        showBanner(Words.say("iCloud calendars connected."), action: nil)
+      } else {
+        showBanner(
+          Words.say("Allow Calendar access in System Settings to show iCloud calendars."),
+          action: nil
+        )
+      }
+    }
+  }
+
+  /// Opt-in toggle for reading and completing Apple Reminders.
+  public func toggleAppleReminders() {
+    if syncAppleReminders {
+      syncAppleReminders = false
+      reminders = []
+      return
+    }
+    Task { @MainActor in
+      let granted = await eventKit.requestRemindersAccess()
+      if granted {
+        syncAppleReminders = true
+        refreshSystemSources()
+        showBanner(Words.say("Apple Reminders connected."), action: nil)
+      } else {
+        showBanner(
+          Words.say("Allow Reminders access in System Settings to show Apple Reminders."),
+          action: nil
+        )
+      }
+    }
+  }
+
+  /// Marks an Apple Reminder complete and refreshes the list.
+  public func completeReminder(_ item: ReminderItem) {
+    if eventKit.completeReminder(identifier: item.id) {
+      reminders.removeAll { $0.id == item.id }
+      showBanner(Words.say("Reminder completed."), action: nil)
+    }
+  }
+
+  /// Opens a verified video-conferencing join URL in the user's browser or app.
+  public func joinMeeting(urlString: String) {
+    guard let url = URL(string: urlString),
+      let scheme = url.scheme?.lowercased(),
+      scheme == "https" || scheme == "http"
+    else {
+      return
+    }
+    NSWorkspace.shared.open(url)
+  }
+
+  /// Snoozes the floating pre-meeting alert for 1 minute.
+  public func snoozeActiveMeetingAlert() {
+    if let event = activeMeetingAlert {
+      let key = "\(event.id)|\(event.occurrenceDay)|\(event.fromMinute ?? 0)"
+      snoozedUntilMinute[key] = nowMinute + 1
+      alertedEventKeys.remove(key)
+    }
+    activeMeetingAlert = nil
+  }
+
+  /// Dismisses the floating pre-meeting alert for this occurrence.
+  public func dismissActiveMeetingAlert() {
+    activeMeetingAlert = nil
+  }
+
+  private func refreshSystemSources() {
+    if syncICloudCalendars {
+      systemDayEvents = eventKit.events(on: chosenDay)
+      systemTodayEvents = eventKit.events(on: today)
+    }
+    if syncAppleReminders {
+      let targetDay = chosenDay
+      Task { @MainActor in
+        self.reminders = await self.eventKit.reminders(on: targetDay)
+      }
+    }
+  }
+
+  private func checkUpcomingMeetingAlert() {
+    guard meetingAlertsEnabled, activeMeetingAlert == nil else { return }
+    for event in todayAgenda {
+      guard !event.allDay, let start = event.fromMinute else { continue }
+      let minutesAway = start - nowMinute
+      guard minutesAway >= 0 && minutesAway <= 2 else { continue }
+      let key = "\(event.id)|\(event.occurrenceDay)|\(start)"
+      if let snoozeUntil = snoozedUntilMinute[key], nowMinute < snoozeUntil {
+        continue
+      }
+      if alertedEventKeys.insert(key).inserted {
+        activeMeetingAlert = event
+        break
+      }
+    }
   }
 
   /// Escape closes what lies on top: the editor, the search field, or the status banner.

@@ -44,53 +44,139 @@ private struct DayListView: View {
 
   var body: some View {
     let searching = store.isSearching && !store.searchQuery.trimmingCharacters(in: .whitespaces).isEmpty
-    let items = store.snapshot?.side ?? []
+    let items = store.visibleSideEvents
 
     VStack(alignment: .leading, spacing: 8) {
-      Text(searching ? Words.say("Found") : Words.longDate(store.chosenDay, today: store.today))
-        .font(BeonuxTheme.font(size: 18, weight: .semibold))
-        .foregroundStyle(theme.text)
-        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+      HStack {
+        Text(searching ? Words.say("Found") : Words.longDate(store.chosenDay, today: store.today))
+          .font(BeonuxTheme.font(size: 18, weight: .semibold))
+          .foregroundStyle(theme.text)
+          .lineLimit(1)
+        Spacer()
+        if store.activeCalendarSet != .all {
+          Text(Words.say(store.activeCalendarSet.titleKey))
+            .font(BeonuxTheme.font(size: 10, weight: .semibold))
+            .foregroundStyle(theme.accent)
+            .padding(.horizontal, BeonuxLayout.step5)
+            .padding(.vertical, BeonuxLayout.step2)
+            .background(theme.raised)
+            .clipShape(RoundedRectangle(cornerRadius: BeonuxLayout.step5))
+        }
+      }
+      .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
 
       ScrollView {
         LazyVStack(alignment: .leading, spacing: BeonuxLayout.step5) {
-          if items.isEmpty {
+          if items.isEmpty && store.reminders.isEmpty {
             Text(searching ? Words.say("No event has these words.") : Words.say("Nothing on this day."))
               .font(BeonuxTheme.font(size: 13))
               .foregroundStyle(theme.quiet)
               .padding(.top, BeonuxLayout.step5)
           } else {
             ForEach(items) { occurrence in
-              Button {
-                store.openEvent(identifier: occurrence.id, occurrenceDay: occurrence.occurrenceDay)
-              } label: {
-                VStack(alignment: .leading, spacing: BeonuxLayout.step2) {
-                  Text(Words.displayTitle(occurrence.title))
-                    .font(BeonuxTheme.font(size: 13, weight: .medium))
-                    .foregroundStyle(theme.text)
-                  Text(
-                    searching
-                      ? Words.longDate(CivilDay(rawValue: occurrence.occurrenceDay), today: store.today)
-                      : Words.occurrenceTime(occurrence)
-                  )
-                  .font(BeonuxTheme.font(size: 11))
-                  .foregroundStyle(theme.quiet)
-                  if !occurrence.place.isEmpty {
-                    Text(occurrence.place)
-                      .font(BeonuxTheme.font(size: 11))
-                      .foregroundStyle(theme.quiet)
+              VStack(alignment: .leading, spacing: BeonuxLayout.step3) {
+                Button {
+                  if occurrence.sourceName == nil {
+                    store.openEvent(identifier: occurrence.id, occurrenceDay: occurrence.occurrenceDay)
+                  }
+                } label: {
+                  VStack(alignment: .leading, spacing: BeonuxLayout.step2) {
+                    HStack(spacing: BeonuxLayout.step5) {
+                      Text(Words.displayTitle(occurrence.title))
+                        .font(BeonuxTheme.font(size: 13, weight: .medium))
+                        .foregroundStyle(theme.text)
+                      if let source = occurrence.sourceName {
+                        Text(source)
+                          .font(BeonuxTheme.font(size: 10))
+                          .foregroundStyle(theme.accent)
+                          .lineLimit(1)
+                      }
+                    }
+                    Text(
+                      searching
+                        ? Words.longDate(CivilDay(rawValue: occurrence.occurrenceDay), today: store.today)
+                        : Words.occurrenceTime(occurrence)
+                    )
+                    .font(BeonuxTheme.font(size: 11))
+                    .foregroundStyle(theme.quiet)
+                    if !occurrence.place.isEmpty {
+                      Text(occurrence.place)
+                        .font(BeonuxTheme.font(size: 11))
+                        .foregroundStyle(theme.quiet)
+                        .lineLimit(1)
+                    }
+                  }
+                  .padding(.vertical, BeonuxLayout.step8)
+                  .padding(.leading, BeonuxLayout.step13)
+                  .padding(.trailing, BeonuxLayout.step8)
+                  .frame(maxWidth: .infinity, minHeight: BeonuxLayout.minTarget, alignment: .leading)
+                  .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: BeonuxLayout.step2)
+                      .fill(theme.eventColor(for: occurrence.colour))
+                      .frame(width: BeonuxLayout.step3)
+                      .padding(.vertical, BeonuxLayout.step5)
                   }
                 }
-                .padding(.vertical, BeonuxLayout.step8)
-                .padding(.leading, BeonuxLayout.step13)
-                .padding(.trailing, BeonuxLayout.step8)
-                .frame(maxWidth: .infinity, minHeight: BeonuxLayout.minTarget, alignment: .leading)
-                .overlay(alignment: .leading) {
-                  RoundedRectangle(cornerRadius: BeonuxLayout.step2)
-                    .fill(theme.eventColor(for: occurrence.colour))
-                    .frame(width: BeonuxLayout.step3)
-                    .padding(.vertical, BeonuxLayout.step5)
+                .buttonStyle(
+                  BeonuxSurfaceButtonStyle(
+                    background: theme.card,
+                    hoverBackground: theme.raised,
+                    border: theme.rim,
+                    hoverBorder: theme.edge,
+                    activeBorder: theme.accent
+                  )
+                )
+
+                if let url = occurrence.meetingUrl, let provider = occurrence.meetingProvider {
+                  Button {
+                    store.joinMeeting(urlString: url)
+                  } label: {
+                    HStack(spacing: BeonuxLayout.step5) {
+                      Image(systemName: "video.fill")
+                      Text("\(Words.say("Join")) \(provider)")
+                    }
+                    .font(BeonuxTheme.font(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.ink)
+                    .frame(maxWidth: .infinity, minHeight: BeonuxLayout.step21 + BeonuxLayout.step8)
+                  }
+                  .buttonStyle(
+                    BeonuxSurfaceButtonStyle(
+                      background: theme.accent,
+                      hoverBorder: theme.ink,
+                      activeBorder: theme.ink,
+                      cornerRadius: BeonuxLayout.step8
+                    )
+                  )
                 }
+              }
+            }
+          }
+
+          if !store.reminders.isEmpty {
+            Text(Words.say("Reminders"))
+              .font(BeonuxTheme.font(size: 11, weight: .semibold))
+              .foregroundStyle(theme.quiet)
+              .padding(.top, BeonuxLayout.step8)
+            ForEach(store.reminders) { reminder in
+              Button {
+                store.completeReminder(reminder)
+              } label: {
+                HStack(spacing: BeonuxLayout.step8) {
+                  Image(systemName: "circle")
+                    .foregroundStyle(theme.accent)
+                  VStack(alignment: .leading, spacing: 1) {
+                    Text(reminder.title)
+                      .font(BeonuxTheme.font(size: 12, weight: .medium))
+                      .foregroundStyle(theme.text)
+                    Text(reminder.listName)
+                      .font(BeonuxTheme.font(size: 10))
+                      .foregroundStyle(theme.quiet)
+                  }
+                  Spacer()
+                }
+                .padding(.vertical, BeonuxLayout.step5)
+                .padding(.horizontal, BeonuxLayout.step8)
+                .frame(maxWidth: .infinity, minHeight: BeonuxLayout.visibleControl, alignment: .leading)
               }
               .buttonStyle(
                 BeonuxSurfaceButtonStyle(
@@ -105,6 +191,28 @@ private struct DayListView: View {
           }
         }
         .padding(.trailing, BeonuxLayout.scrollGutter)
+      }
+
+      if !store.templates.isEmpty {
+        Menu {
+          ForEach(store.templates) { tpl in
+            Button(tpl.name) {
+              store.beginEventFromTemplate(tpl)
+            }
+          }
+        } label: {
+          HStack(spacing: BeonuxLayout.step5) {
+            Image(systemName: "doc.on.doc")
+            Text(Words.say("From Template"))
+          }
+          .font(BeonuxTheme.font(size: 12, weight: .medium))
+          .foregroundStyle(theme.text)
+          .frame(maxWidth: .infinity, minHeight: BeonuxLayout.visibleControl)
+          .background(theme.raised)
+          .clipShape(RoundedRectangle(cornerRadius: BeonuxLayout.step13))
+          .overlay(RoundedRectangle(cornerRadius: BeonuxLayout.step13).strokeBorder(theme.edge, lineWidth: 1))
+        }
+        .menuStyle(.borderlessButton)
       }
 
       Button {
@@ -248,6 +356,23 @@ private struct EventEditorView: View {
                 RoundedRectangle(cornerRadius: 8)
                   .strokeBorder(theme.edge, lineWidth: 1)
               )
+
+            if let link = EventKitBridge.detectMeetingLink(in: "\(draft.place) \(draft.notes)") {
+              primaryButton(title: "\(Words.say("Join")) \(link.provider)") {
+                store.joinMeeting(urlString: link.url)
+              }
+            }
+
+            HStack(spacing: BeonuxLayout.step5) {
+              secondaryButton(title: Words.say("Save Template")) {
+                store.saveOpenEventAsTemplate()
+              }
+              if draft.originalId != nil {
+                secondaryButton(title: Words.say("Duplicate")) {
+                  store.duplicateOpenEvent()
+                }
+              }
+            }
 
             if draft.originalId != nil {
               dangerButton(title: Words.say(draft.repeating ? "Delete All" : "Delete Event")) {

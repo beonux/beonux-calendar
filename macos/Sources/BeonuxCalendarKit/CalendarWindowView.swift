@@ -23,9 +23,23 @@ public struct CalendarWindowView: View {
     GeometryReader { proxy in
       VStack(spacing: 0) {
         topBar
+        if store.showQuickEntry {
+          quickEntryBar
+        }
         contentArea
         if let banner = store.bannerText {
           statusBanner(text: banner)
+        }
+      }
+      .overlay {
+        if let alertEvent = store.activeMeetingAlert {
+          MeetingAlertOverlayView(
+            event: alertEvent,
+            theme: theme,
+            onJoin: { url in store.joinMeeting(urlString: url) },
+            onSnooze: { store.snoozeActiveMeetingAlert() },
+            onDismiss: { store.dismissActiveMeetingAlert() }
+          )
         }
       }
       .onAppear { store.updateWidth(proxy.size.width) }
@@ -119,6 +133,15 @@ public struct CalendarWindowView: View {
         viewModeSwitcher
 
         BeonuxRoundToggle(
+          systemImage: "sparkles",
+          title: Words.say("Quick Entry"),
+          isActive: store.showQuickEntry,
+          theme: theme
+        ) {
+          store.showQuickEntry.toggle()
+        }
+
+        BeonuxRoundToggle(
           systemImage: "magnifyingglass",
           title: Words.say("Search"),
           isActive: store.isSearching,
@@ -131,6 +154,69 @@ public struct CalendarWindowView: View {
     .padding(.horizontal, BeonuxLayout.outerMargin)
     .padding(.top, BeonuxLayout.macTopSafe)
     .padding(.bottom, BeonuxLayout.step5)
+  }
+
+  private var quickEntryBar: some View {
+    VStack(alignment: .leading, spacing: BeonuxLayout.step3) {
+      HStack(spacing: BeonuxLayout.step8) {
+        Image(systemName: "sparkles")
+          .foregroundStyle(theme.accent)
+        TextField(
+          Words.say("Quick add: Lunch with Sarah next Friday at 12:30 for 1h @Bistro #green"),
+          text: $store.quickEntryText
+        )
+        .textFieldStyle(.plain)
+        .font(BeonuxTheme.font(size: 13))
+        .foregroundStyle(theme.text)
+        .onChange(of: store.quickEntryText) { _, newValue in
+          store.updateQuickEntryPreview(newValue)
+        }
+        .onSubmit {
+          store.commitQuickEntry()
+        }
+
+        Button {
+          store.commitQuickEntry()
+        } label: {
+          Text(Words.say("Add"))
+            .font(BeonuxTheme.font(size: 12, weight: .semibold))
+            .foregroundStyle(theme.ink)
+            .padding(.horizontal, BeonuxLayout.step13)
+            .frame(minHeight: BeonuxLayout.visibleControl)
+        }
+        .buttonStyle(
+          BeonuxSurfaceButtonStyle(
+            background: theme.accent,
+            hoverBorder: theme.ink,
+            activeBorder: theme.ink,
+            cornerRadius: BeonuxLayout.step8
+          )
+        )
+        .disabled(store.quickEntryText.trimmingCharacters(in: .whitespaces).isEmpty)
+      }
+      .padding(.horizontal, BeonuxLayout.step13)
+      .padding(.vertical, BeonuxLayout.step5)
+      .background(theme.card)
+      .clipShape(RoundedRectangle(cornerRadius: BeonuxLayout.step13))
+      .overlay(
+        RoundedRectangle(cornerRadius: BeonuxLayout.step13)
+          .strokeBorder(theme.accent.opacity(0.6), lineWidth: 1)
+      )
+
+      if let preview = store.quickEntryPreview, !preview.title.isEmpty {
+        let dayText = Words.longDate(CivilDay(rawValue: preview.fromDay), today: store.today)
+        let timeText = preview.allDay
+          ? Words.say("All day")
+          : "\(Words.clock(preview.fromMinute)) – \(Words.clock(preview.toMinute))"
+        let placeText = preview.place.isEmpty ? "" : " · \(preview.place)"
+        Text("\(preview.title) · \(dayText) · \(timeText)\(placeText)")
+          .font(BeonuxTheme.font(size: 11, weight: .medium))
+          .foregroundStyle(theme.accent)
+          .padding(.horizontal, BeonuxLayout.step8)
+      }
+    }
+    .padding(.horizontal, BeonuxLayout.outerMargin)
+    .padding(.bottom, BeonuxLayout.step8)
   }
 
   private var viewModeSwitcher: some View {
@@ -274,6 +360,81 @@ public struct CalendarWindowView: View {
         store.showAppMenu = false
         store.toggleSearch()
       }
+
+      menuDivider
+
+      ForEach(CalendarSetPreset.allCases) { preset in
+        BeonuxMenuRow(
+          systemImage: "line.3.horizontal.decrease.circle",
+          title: Words.say(preset.titleKey),
+          shortcut: "",
+          theme: theme,
+          isChecked: store.activeCalendarSet == preset
+        ) {
+          store.activeCalendarSet = preset
+        }
+      }
+
+      menuDivider
+
+      BeonuxMenuRow(
+        systemImage: "icloud",
+        title: Words.say("iCloud Calendars"),
+        shortcut: "",
+        theme: theme,
+        isChecked: store.syncICloudCalendars
+      ) {
+        store.showAppMenu = false
+        store.toggleICloudCalendars()
+      }
+      BeonuxMenuRow(
+        systemImage: "checklist",
+        title: Words.say("Apple Reminders"),
+        shortcut: "",
+        theme: theme,
+        isChecked: store.syncAppleReminders
+      ) {
+        store.showAppMenu = false
+        store.toggleAppleReminders()
+      }
+      BeonuxMenuRow(
+        systemImage: "bell.badge",
+        title: Words.say("Meeting Alerts"),
+        shortcut: "",
+        theme: theme,
+        isChecked: store.meetingAlertsEnabled
+      ) {
+        store.meetingAlertsEnabled.toggle()
+      }
+      Menu {
+        ForEach(SecondaryTimeZone.presets) { tz in
+          Button {
+            store.secondaryTimeZoneId = tz.id
+          } label: {
+            if store.secondaryTimeZoneId == tz.id {
+              Label(tz.label, systemImage: "checkmark")
+            } else {
+              Text(tz.label)
+            }
+          }
+        }
+      } label: {
+        HStack(spacing: BeonuxLayout.step8) {
+          Image(systemName: "globe")
+            .frame(width: 16)
+          Text(Words.say("Secondary Time Zone"))
+            .font(BeonuxTheme.font(size: 13))
+          Spacer()
+          Text(
+            SecondaryTimeZone.presets.first { $0.id == store.secondaryTimeZoneId }?.label ?? "Off"
+          )
+          .font(BeonuxTheme.font(size: 11))
+          .foregroundStyle(theme.quiet)
+        }
+        .padding(.horizontal, BeonuxLayout.step8)
+        .frame(minHeight: BeonuxLayout.visibleControl)
+      }
+      .menuStyle(.borderlessButton)
 
       menuDivider
 

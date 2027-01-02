@@ -11,8 +11,10 @@ use beonux_calendar_core::{Day, Event, Moment, When, Zone, first_weekday};
 use crate::contract::{encode_conflicts, encode_untrusted_preview, load_external_calendar, manifest_json, zone_key};
 use crate::encode::{ViewWindow, encode_cli_list, encode_event, encode_snapshot, parse_date};
 use crate::json::{Object, flag_field, integer_field, parse_object, quote, text_field};
+use crate::nlp::{encode_natural_draft, parse_natural_event};
 use crate::repeat::{CUSTOM_CHOICE, parse_minute, repeat_choice, repeat_from_choice};
 use crate::store::{Store, encode_audit, fallback_moment, read_external};
+use crate::templates::{EventTemplate, delete_template, encode_templates, load_templates, upsert_template};
 
 /// Answer the CLI `list [FIRST [LAST]]` command.
 #[must_use]
@@ -62,6 +64,30 @@ pub fn dispatch(store: &mut Store, line: &str) -> String {
         "import_ics" => import_ics_reply(store, &fields),
         "export_ics" => export_ics_reply(store, &fields),
         "parse_time" => parse_time_reply(&fields),
+        "parse_natural" => {
+            let now = moment_field(&fields, "now_day", "now_minute");
+            encode_natural_draft(&parse_natural_event(
+                text_field(&fields, "text").unwrap_or(""),
+                now.day,
+                now.minute,
+            ))
+        }
+        "list_templates" => format!(
+            "{{\"ok\":true,\"templates\":{}}}",
+            encode_templates(&load_templates(store))
+        ),
+        "save_template" => EventTemplate::from_fields(&fields)
+            .and_then(|tpl| upsert_template(store, tpl).ok())
+            .map_or_else(
+                || error_json("save template failed"),
+                |list| format!("{{\"ok\":true,\"templates\":{}}}", encode_templates(&list)),
+            ),
+        "delete_template" => text_field(&fields, "id")
+            .and_then(|id| delete_template(store, id).ok())
+            .map_or_else(
+                || error_json("delete template failed"),
+                |list| format!("{{\"ok\":true,\"templates\":{}}}", encode_templates(&list)),
+            ),
         "first_weekday" => first_weekday_reply(&fields),
         "manifest" => manifest_json(),
         "audit" => audit_reply(store),
