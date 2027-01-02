@@ -99,6 +99,62 @@ public final class EventKitBridge {
     }
   }
 
+  /// Lists writable system calendars where new events can be created.
+  public func writableCalendars() -> [SystemCalendarInfo] {
+    guard hasCalendarAccess else { return [] }
+    return store.calendars(for: .event)
+      .filter(\.allowsContentModifications)
+      .map { cal in
+        SystemCalendarInfo(
+          id: cal.calendarIdentifier,
+          title: cal.title,
+          sourceTitle: cal.source?.title ?? "System"
+        )
+      }
+  }
+
+  /// Creates a new EventKit event in the specified writable calendar and commits it.
+  public func createEvent(from draft: EditableEvent, calendarId: String) -> CivilDay? {
+    guard hasCalendarAccess,
+      let target = store.calendar(withIdentifier: calendarId),
+      target.allowsContentModifications
+    else {
+      return nil
+    }
+    let cal = Calendar.current
+    let fromParts = CivilDay(rawValue: draft.fromDay).parts
+    let toParts = CivilDay(rawValue: draft.toDay).parts
+    var startComps = DateComponents(year: fromParts.year, month: fromParts.month, day: fromParts.day)
+    var endComps = DateComponents(year: toParts.year, month: toParts.month, day: toParts.day)
+    if !draft.allDay {
+      startComps.hour = draft.fromMinute / 60
+      startComps.minute = draft.fromMinute % 60
+      endComps.hour = draft.toMinute / 60
+      endComps.minute = draft.toMinute % 60
+    }
+    guard let start = cal.date(from: startComps),
+      let end = cal.date(from: endComps)
+    else {
+      return nil
+    }
+    let ev = EKEvent(eventStore: store)
+    ev.calendar = target
+    ev.title = draft.title.trimmingCharacters(in: .whitespaces).isEmpty
+      ? Words.say("Event without a title")
+      : draft.title
+    ev.location = draft.place.isEmpty ? nil : draft.place
+    ev.notes = draft.notes.isEmpty ? nil : draft.notes
+    ev.isAllDay = draft.allDay
+    ev.startDate = start
+    ev.endDate = max(end, start)
+    do {
+      try store.save(ev, span: .thisEvent, commit: true)
+      return CivilDay(rawValue: draft.fromDay)
+    } catch {
+      return nil
+    }
+  }
+
   /// Fetches system EventKit events touching `day` and maps them into `EventOccurrence`.
   public func events(on day: CivilDay) -> [EventOccurrence] {
     events(from: day, through: day)[day.rawValue] ?? []

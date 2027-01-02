@@ -243,6 +243,29 @@ private struct EventEditorView: View {
               store.submitEditor()
             }
 
+            if draft.originalId == nil && store.syncICloudCalendars && !store.writableSystemCalendars.isEmpty {
+              fieldLabel(Words.say("Calendar"))
+              let options = [Words.say("This Computer")] + store.writableSystemCalendars.map { "\($0.title) (\($0.sourceTitle))" }
+              let currentIndex: Int = {
+                guard !draft.targetCalendarId.isEmpty,
+                  let idx = store.writableSystemCalendars.firstIndex(where: { $0.id == draft.targetCalendarId })
+                else { return 0 }
+                return idx + 1
+              }()
+              BeonuxChoiceField(
+                label: Words.say("Calendar"),
+                options: options,
+                selectedIndex: currentIndex,
+                theme: theme
+              ) { chosen in
+                if chosen == 0 {
+                  store.editingEvent?.targetCalendarId = ""
+                } else if chosen - 1 < store.writableSystemCalendars.count {
+                  store.editingEvent?.targetCalendarId = store.writableSystemCalendars[chosen - 1].id
+                }
+              }
+            }
+
             BeonuxSwitchRow(
               title: Words.say("All day"),
               isOn: draft.allDay,

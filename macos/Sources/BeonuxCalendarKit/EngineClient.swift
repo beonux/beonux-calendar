@@ -373,6 +373,8 @@ public struct EditableEvent: Codable, Equatable, Sendable {
   public var repeating: Bool
   /// True when the backing calendar is read-only (e.g. subscribed Holidays/Birthdays).
   public var isReadOnly: Bool
+  /// Destination calendar identifier when creating a new event (`""` = Local `.ics`, or `EKCalendar` id).
+  public var targetCalendarId: String
 
   enum CodingKeys: String, CodingKey {
     case id, title, place, notes, colour, repeating
@@ -403,10 +405,11 @@ public struct EditableEvent: Codable, Equatable, Sendable {
     repeating = try container.decode(Bool.self, forKey: .repeating)
     occurrenceDay = fromDay
     isReadOnly = false
+    targetCalendarId = ""
   }
 
   /// Creates a new unsaved event starting at `(day, minute)` for one hour.
-  public init(startingAt day: CivilDay, minute: Int) {
+  public init(startingAt day: CivilDay, minute: Int, targetCalendarId: String = "") {
     let clamped = min(max(minute, 0), 1_439)
     let endTotal = day.rawValue * 1_440 + clamped + 60
     let endDay = endTotal >= 0 ? endTotal / 1_440 : (endTotal - 1_439) / 1_440
@@ -427,6 +430,7 @@ public struct EditableEvent: Codable, Equatable, Sendable {
     self.repeatEndDay = nil
     self.repeating = false
     self.isReadOnly = false
+    self.targetCalendarId = targetCalendarId
   }
 
   /// Creates an editable event from explicit fields (e.g. an EventKit / iCloud event).
@@ -446,7 +450,8 @@ public struct EditableEvent: Codable, Equatable, Sendable {
     repeatChoice: Int = 0,
     repeatEndDay: Int? = nil,
     repeating: Bool = false,
-    isReadOnly: Bool = false
+    isReadOnly: Bool = false,
+    targetCalendarId: String = ""
   ) {
     self.id = id
     self.originalId = originalId
@@ -464,6 +469,7 @@ public struct EditableEvent: Codable, Equatable, Sendable {
     self.repeatEndDay = repeatEndDay
     self.repeating = repeating
     self.isReadOnly = isReadOnly
+    self.targetCalendarId = targetCalendarId
   }
 }
 

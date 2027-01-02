@@ -161,6 +161,14 @@ public enum Words {
     "Allow Reminders access in System Settings to show Apple Reminders.":
       "Autorisez l’accès aux Rappels dans Réglages Système pour afficher vos Rappels Apple.",
     "This iCloud event could not be opened.": "Cet événement iCloud n’a pas pu être ouvert.",
+    "This Computer": "Cet ordinateur",
+    "Default Calendar": "Calendrier par défaut",
+    "Alerts & Display": "Alertes et affichage",
+    "Meeting Alerts": "Alertes de réunion",
+    "Meeting alerts enabled.": "Alertes de réunion activées.",
+    "Starts in 2 min": "Commence dans 2 min",
+    "Allow Notifications in System Settings for meeting alerts.":
+      "Autorisez les notifications dans Réglages Système pour les alertes de réunion.",
   ]
 
   /// Loaded French translations from `Contents/Resources/fr.txt` merged with macOS menu labels.

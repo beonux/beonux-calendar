@@ -19,6 +19,7 @@ public struct BannerAction: Equatable, Sendable {
     case acceptImport
     case openCalendarSettings
     case openRemindersSettings
+    case openNotificationSettings
   }
 }
 
@@ -108,6 +109,16 @@ public final class CalendarStore {
   public var syncAppleReminders = false {
     didSet { persistPreferences() }
   }
+  /// Opt-in macOS Notification Center pre-meeting alerts (2 minutes before timed events).
+  public var meetingAlertsEnabled = false {
+    didSet { persistPreferences() }
+  }
+  /// Default destination calendar for new events (`""` = This Computer / Local `.ics`, or `EKCalendar` id).
+  public var defaultCreateCalendarId = "" {
+    didSet { persistPreferences() }
+  }
+  /// Writable iCloud / macOS calendars available when `syncICloudCalendars` is enabled.
+  public var writableSystemCalendars: [SystemCalendarInfo] = []
   /// EventKit events keyed by epoch day number for the visible grid range.
   public var systemEventsByDay: [Int: [EventOccurrence]] = [:]
   /// EventKit events loaded for today (for the Menu Bar companion).
@@ -117,6 +128,7 @@ public final class CalendarStore {
 
   private var engine: EngineClient?
   private let eventKit = EventKitBridge()
+  private let notifications = NotificationBridge()
   private var watcher: FileWatcher?
   private var clockTask: Task<Void, Never>?
   private var searchDebounceTask: Task<Void, Never>?
@@ -158,6 +170,8 @@ public final class CalendarStore {
     if self.persistsUserDefaults {
       let defaults = UserDefaults.standard
       self.secondaryTimeZoneId = defaults.string(forKey: "beonux.calendar.secondaryTimeZoneId") ?? ""
+      self.defaultCreateCalendarId = defaults.string(forKey: "beonux.calendar.defaultCreateCalendarId") ?? ""
+      self.meetingAlertsEnabled = defaults.bool(forKey: "beonux.calendar.meetingAlertsEnabled")
       if defaults.bool(forKey: "beonux.calendar.syncICloudCalendars"), eventKit.hasCalendarAccess {
         self.syncICloudCalendars = true
       }
@@ -371,6 +385,7 @@ public final class CalendarStore {
         )
       }
       refreshSystemSources()
+      rescheduleMeetingAlerts()
     } catch {
       showBanner(
         Words.say("Your change could not be saved. Your other events are safe. Try again."),
@@ -484,7 +499,10 @@ public final class CalendarStore {
     let targetDay = day ?? chosenDay
     let startMinute = minute ?? sensibleHourMinute()
     chosenDay = targetDay
-    editingEvent = EditableEvent(startingAt: targetDay, minute: startMinute)
+    let targetCal = syncICloudCalendars && writableSystemCalendars.contains(where: { $0.id == defaultCreateCalendarId })
+      ? defaultCreateCalendarId
+      : ""
+    editingEvent = EditableEvent(startingAt: targetDay, minute: startMinute, targetCalendarId: targetCal)
     editingDurationMinutes = 60
     refresh()
   }
@@ -535,6 +553,21 @@ public final class CalendarStore {
     }
     if draft.originalId?.hasPrefix("ek:") == true {
       if let focus = eventKit.saveEditableEvent(draft, allOccurrences: allOccurrences) {
+        editingEvent = nil
+        chosenDay = focus
+        persistViewState()
+        refresh()
+        showBanner(Words.say("Saved."), action: nil)
+      } else {
+        showBanner(
+          Words.say("Your change could not be saved. Your other events are safe. Try again."),
+          action: nil
+        )
+      }
+      return
+    }
+    if draft.originalId == nil, !draft.targetCalendarId.isEmpty {
+      if let focus = eventKit.createEvent(from: draft, calendarId: draft.targetCalendarId) {
         editingEvent = nil
         chosenDay = focus
         persistViewState()
@@ -708,6 +741,21 @@ public final class CalendarStore {
     draft.allDay = parsed.allDay
     draft.toDay = parsed.toDay
     draft.toMinute = parsed.toMinute
+    if syncICloudCalendars,
+      !defaultCreateCalendarId.isEmpty,
+      writableSystemCalendars.contains(where: { $0.id == defaultCreateCalendarId }),
+      let focus = eventKit.createEvent(from: draft, calendarId: defaultCreateCalendarId)
+    {
+      if overrideText == nil {
+        quickEntryText = ""
+        quickEntryPreview = nil
+        showQuickEntry = false
+      }
+      chosenDay = focus
+      refresh()
+      showBanner(Words.say("Saved."), action: nil)
+      return
+    }
     let local = CivilDay.localNow()
     do {
       let focus = try engine.saveEvent(
@@ -801,6 +849,7 @@ public final class CalendarStore {
       syncICloudCalendars = false
       systemEventsByDay = [:]
       systemTodayEvents = []
+      writableSystemCalendars = []
       return
     }
     Task { @MainActor in
@@ -808,11 +857,34 @@ public final class CalendarStore {
       if granted {
         syncICloudCalendars = true
         refreshSystemSources()
+        rescheduleMeetingAlerts()
         showBanner(Words.say("iCloud calendars connected."), action: nil)
       } else {
         showBanner(
           Words.say("Allow Calendar access in System Settings to show iCloud calendars."),
           action: BannerAction(label: Words.say("Open Settings"), kind: .openCalendarSettings)
+        )
+      }
+    }
+  }
+
+  /// Opt-in toggle for macOS Notification Center pre-meeting alerts (2 minutes before timed events).
+  public func toggleMeetingAlerts() {
+    if meetingAlertsEnabled {
+      meetingAlertsEnabled = false
+      notifications.clearScheduledAlerts()
+      return
+    }
+    Task { @MainActor in
+      let granted = await notifications.requestAuthorization()
+      if granted {
+        meetingAlertsEnabled = true
+        rescheduleMeetingAlerts()
+        showBanner(Words.say("Meeting alerts enabled."), action: nil)
+      } else {
+        showBanner(
+          Words.say("Allow Notifications in System Settings for meeting alerts."),
+          action: BannerAction(label: Words.say("Open Settings"), kind: .openNotificationSettings)
         )
       }
     }
@@ -878,10 +950,21 @@ public final class CalendarStore {
     defaults.set(syncICloudCalendars, forKey: "beonux.calendar.syncICloudCalendars")
     defaults.set(syncAppleReminders, forKey: "beonux.calendar.syncAppleReminders")
     defaults.set(secondaryTimeZoneId, forKey: "beonux.calendar.secondaryTimeZoneId")
+    defaults.set(defaultCreateCalendarId, forKey: "beonux.calendar.defaultCreateCalendarId")
+    defaults.set(meetingAlertsEnabled, forKey: "beonux.calendar.meetingAlertsEnabled")
+  }
+
+  private func rescheduleMeetingAlerts() {
+    if meetingAlertsEnabled {
+      notifications.scheduleAlerts(for: todayAgenda, today: today, nowMinute: nowMinute)
+    } else {
+      notifications.clearScheduledAlerts()
+    }
   }
 
   private func refreshSystemSources() {
     if syncICloudCalendars {
+      writableSystemCalendars = eventKit.writableCalendars()
       let range = visibleSystemRange()
       systemEventsByDay = eventKit.events(from: range.first, through: range.last)
       systemTodayEvents = systemEventsByDay[today.rawValue] ?? eventKit.events(on: today)
@@ -980,6 +1063,10 @@ public final class CalendarStore {
       }
     case .openRemindersSettings:
       if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") {
+        NSWorkspace.shared.open(url)
+      }
+    case .openNotificationSettings:
+      if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
         NSWorkspace.shared.open(url)
       }
     }

@@ -269,6 +269,14 @@ public struct CalendarSettingsView: View {
             set: { _ in store.toggleICloudCalendars() }
           )
         )
+        if store.syncICloudCalendars && !store.writableSystemCalendars.isEmpty {
+          Picker(Words.say("Default Calendar"), selection: $store.defaultCreateCalendarId) {
+            Text(Words.say("This Computer")).tag("")
+            ForEach(store.writableSystemCalendars) { cal in
+              Text("\(cal.title) (\(cal.sourceTitle))").tag(cal.id)
+            }
+          }
+        }
         Toggle(
           Words.say("Apple Reminders"),
           isOn: Binding(
@@ -278,7 +286,14 @@ public struct CalendarSettingsView: View {
         )
       }
 
-      Section(Words.say("Display")) {
+      Section(Words.say("Alerts & Display")) {
+        Toggle(
+          Words.say("Meeting Alerts"),
+          isOn: Binding(
+            get: { store.meetingAlertsEnabled },
+            set: { _ in store.toggleMeetingAlerts() }
+          )
+        )
         Picker(Words.say("Secondary Time Zone"), selection: $store.secondaryTimeZoneId) {
           ForEach(SecondaryTimeZone.presets) { tz in
             Text(tz.id.isEmpty ? Words.say("Off") : tz.label).tag(tz.id)
