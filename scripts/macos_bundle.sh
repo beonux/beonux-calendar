@@ -20,9 +20,9 @@ if [ "${SWIFT_DISABLE_SANDBOX:-0}" = "1" ]; then
 fi
 
 cargo build --release --locked -p beonux-calendar-bridge
-swift build -c release --package-path macos "${swift_flags[@]}"
+swift build -c release --package-path macos ${swift_flags[@]+"${swift_flags[@]}"}
 
-swift_bin=$(swift build -c release --package-path macos "${swift_flags[@]}" --show-bin-path)
+swift_bin=$(swift build -c release --package-path macos ${swift_flags[@]+"${swift_flags[@]}"} --show-bin-path)
 rm -rf "$bundle"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources"
 
@@ -38,7 +38,7 @@ icon_cache_flags=()
 if [ -n "${CLANG_MODULE_CACHE_PATH:-}" ]; then
     icon_cache_flags+=(-module-cache-path "$CLANG_MODULE_CACHE_PATH")
 fi
-swift "${icon_cache_flags[@]}" scripts/macos_icon.swift "$bundle/Contents/Resources/AppIcon.icns"
+swift ${icon_cache_flags[@]+"${icon_cache_flags[@]}"} scripts/macos_icon.swift "$bundle/Contents/Resources/AppIcon.icns"
 
 if command -v codesign > /dev/null 2>&1; then
     identity="${CODESIGN_IDENTITY:--}"
