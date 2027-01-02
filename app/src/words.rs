@@ -44,13 +44,14 @@ pub fn say(text: &str) -> String {
     LANGUAGE.say(text)
 }
 
+/// Whether the person reads French.
+pub fn is_french() -> bool {
+    LANGUAGE.is_other()
+}
+
 /// The language in which the person types.
 pub fn tongue() -> Tongue {
-    if LANGUAGE.is_other() {
-        Tongue::French
-    } else {
-        Tongue::English
-    }
+    if is_french() { Tongue::French } else { Tongue::English }
 }
 
 /// The moment in which something begins.
@@ -63,7 +64,7 @@ pub fn begin(when: When) -> Moment {
 
 /// What stands between a name and what is said about it.
 pub fn colon() -> &'static str {
-    if LANGUAGE.is_other() { "\u{a0}: " } else { ": " }
+    if is_french() { "\u{a0}: " } else { ": " }
 }
 
 /// The region that writes the times and begins the weeks.
@@ -123,7 +124,7 @@ pub fn date(day: Day) -> String {
 fn date_in(day: Day, locale: &str) -> String {
     let parts = day.date();
     let month = say(MONTHS[parts.month as usize - 1]);
-    if LANGUAGE.is_other() {
+    if is_french() {
         let first = if parts.day == 1 { "er" } else { "" };
         return format!("{}{first} {month}", parts.day);
     }

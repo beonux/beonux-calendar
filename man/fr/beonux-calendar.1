@@ -1,0 +1,98 @@
+.\" SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.TH BEONUX-CALENDAR 1 2027-01-02 "beonux-calendar 0.0.1" "Commandes utilisateur"
+.SH NOM
+beonux-calendar \- voir ses journées et noter ce qu’elles contiennent
+.SH SYNOPSIS
+.B beonux-calendar
+.RI [ OPTION ]
+.RI [ FICHIER ...]
+.br
+.B beonux-calendar list
+.RI [ PREMIER " [" DERNIER ]]
+.br
+.B beonux-calendar due
+.br
+.B beonux-calendar plan
+.SH DESCRIPTION
+Calendrier ouvre une fenêtre avec un jour, une semaine, un mois ou une année, et prépare un plan pour les tâches.
+Il propose d’ajouter les événements d’un
+.IR FICHIER ,
+un fichier de calendrier qui se termine par .ics.
+.SH COMMANDES
+.TP
+.BI "list " "PREMIER DERNIER"
+Écrit les événements de ces jours sur une ligne de JSON, et n’ouvre aucune fenêtre.
+Un jour s’écrit 2026\-12\-30.
+Sans
+.IR DERNIER ,
+c’est un seul jour, et sans les deux, c’est aujourd’hui.
+.TP
+.B due
+Affiche une carte pour chaque tâche qui a commencé depuis la dernière fois.
+Ce qui est terminé n’est plus annoncé.
+.TP
+.B plan
+Demande à systemd de lancer
+.B beonux-calendar due
+quand la prochaine tâche commence.
+La fenêtre le fait après chaque changement, et un service après chaque ouverture de session.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Affiche les options.
+.TP
+.B \-\-help\-all
+Affiche toutes les options.
+.TP
+.B \-\-help\-gapplication
+Affiche les options ajoutées par GTK.
+.TP
+.B \-\-gapplication\-service
+Attend sans fenêtre.
+Cette option sert au bus de session.
+.SH TOUCHES
+Ctrl avec 1, 2, 3 et 4 montre le jour, la semaine, le mois et l’année, et avec T aujourd’hui.
+Page précédente et Page suivante reculent et avancent.
+Ctrl et N écrit un nouvel événement, Ctrl et L va à la ligne du bas, Ctrl et F à la recherche.
+Ctrl et Z annule la dernière modification.
+F1 ouvre le guide, et F10 le menu.
+Ctrl et W ferme la fenêtre, Ctrl et Q ferme toutes les fenêtres.
+.SH FICHIERS
+.TP
+.I ~/.local/share/beonux-calendar/calendar.ics
+Tous les événements.
+Seule cette personne peut le lire.
+.TP
+.I ~/.local/share/beonux-calendar/calendar-damaged.ics
+Le fichier d’avant, quand il était illisible.
+.TP
+.I ~/.config/beonux-calendar/rules
+Les heures de planification.
+.TP
+.I ~/.local/state/beonux-calendar/told
+Jusqu’à quand les cartes ont été affichées.
+.PP
+.B XDG_DATA_HOME
+indique un autre dossier à la place de
+.IR ~/.local/share .
+.SH ENVIRONNEMENT
+.TP
+.BR LC_ALL ", " LC_MESSAGES ", " LANG
+La première de ces variables qui est définie choisit l’anglais ou le français, le premier jour de la semaine et la façon d’écrire les heures.
+.SH CODE DE RETOUR
+0 après la fermeture de la dernière fenêtre, ou quand les jours ont été écrits.
+1 quand une option est inconnue, ou quand
+.B list
+ou
+.B plan
+ne peut pas lire le fichier des événements.
+.SH EXEMPLES
+.nf
+beonux-calendar list
+beonux-calendar list 2026\-12\-30 2027\-01\-02
+.fi
+.SH SIGNALER UN DÉFAUT
+https://github.com/beonux/beonux-calendar/issues
+.SH VOIR AUSSI
+Le guide\~: https://github.com/beonux/beonux-calendar/blob/main/docs/USER-MANUAL.fr.md

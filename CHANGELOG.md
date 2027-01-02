@@ -10,6 +10,7 @@
 
 ### Changes
 
+- The user guide and the manual pages are there in French too. F1 opens the guide in the language of the person.
 - In the dark look every event has a line in its colour around it, so that it stands out from the page.
 - The top bar shows the full chosen date beside the b logo, with **+** right beside it. Press the date to open a mini-month and jump to any day.
 - A labelled **Day | Week | Month | Year** switcher replaces the three view icons, collapsing to a menu in narrow windows. **Year** shows all twelve months with subtle colour marks.
