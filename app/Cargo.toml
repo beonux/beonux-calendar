@@ -10,8 +10,8 @@ publish = false
 
 [dependencies]
 beonux-calendar-core = { path = "../core" }
-beonux-look = { git = "https://github.com/beonux/beonux-common", rev = "278b563" }
-beonux-texts = { git = "https://github.com/beonux/beonux-common", rev = "278b563" }
+beonux-look = { git = "https://github.com/beonux/beonux-common", rev = "243974b" }
+beonux-texts = { git = "https://github.com/beonux/beonux-common", rev = "243974b" }
 # The same crate that gtk4 uses, asked for two functions: whether a time zone is known, and where a state is kept.
 glib = { version = "=0.22.11", features = ["v2_72"] }
 gtk = { package = "gtk4", version = "=0.11.5", features = ["v4_14"] }

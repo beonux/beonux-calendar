@@ -26,7 +26,7 @@ version = "0.0.1"
 [[package]]
 name = "beonux-look"
 version = "0.0.1"
-source = "git+https://github.com/beonux/beonux-common?rev=278b563#278b5638fee60ce7847bbc60e3332759af6ca212"
+source = "git+https://github.com/beonux/beonux-common?rev=243974b#243974bded1f26ee65caeb509ab89090d50561cb"
 dependencies = [
  "field-offset",
  "gtk4",
@@ -35,7 +35,7 @@ dependencies = [
 [[package]]
 name = "beonux-texts"
 version = "0.0.1"
-source = "git+https://github.com/beonux/beonux-common?rev=278b563#278b5638fee60ce7847bbc60e3332759af6ca212"
+source = "git+https://github.com/beonux/beonux-common?rev=243974b#243974bded1f26ee65caeb509ab89090d50561cb"
 
 [[package]]
 name = "bitflags"
