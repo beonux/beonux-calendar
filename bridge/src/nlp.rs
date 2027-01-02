@@ -235,19 +235,26 @@ impl ParseState {
 
     fn try_time(&mut self, tokens: &[&str], idx: usize) -> Option<usize> {
         let lower = clean_token(tokens[idx]);
-        if lower == "for" && idx + 1 < tokens.len() {
-            if let Some((mins, used)) = parse_duration(&tokens[idx + 1..]) {
-                self.duration_minutes = mins;
-                return self.mark(idx, 1 + used);
-            }
+        self.try_duration(tokens, idx, &lower)
+            .or_else(|| self.try_range(tokens, idx))
+            .or_else(|| self.try_clock_token(tokens, idx, &lower))
+    }
+
+    fn try_duration(&mut self, tokens: &[&str], idx: usize, lower: &str) -> Option<usize> {
+        if lower != "for" || idx + 1 >= tokens.len() {
+            return None;
         }
-        if let Some((from_m, to_m)) = parse_time_range(tokens[idx]) {
-            self.start_minute = Some(from_m);
-            self.end_minute = Some(to_m);
-            self.consume_prefix(tokens, idx, "at");
-            return self.mark(idx, 1);
-        }
-        self.try_clock_token(tokens, idx, &lower)
+        let (mins, used) = parse_duration(&tokens[idx + 1..])?;
+        self.duration_minutes = mins;
+        self.mark(idx, 1 + used)
+    }
+
+    fn try_range(&mut self, tokens: &[&str], idx: usize) -> Option<usize> {
+        let (from_m, to_m) = parse_time_range(tokens[idx])?;
+        self.start_minute = Some(from_m);
+        self.end_minute = Some(to_m);
+        self.consume_prefix(tokens, idx, "at");
+        self.mark(idx, 1)
     }
 
     fn try_clock_token(&mut self, tokens: &[&str], idx: usize, lower: &str) -> Option<usize> {

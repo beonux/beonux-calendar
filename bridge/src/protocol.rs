@@ -84,33 +84,38 @@ fn dispatch_ics(store: &mut Store, command: &str, fields: &Object) -> Option<Str
 fn dispatch_helpers(store: &Store, command: &str, fields: &Object) -> Option<String> {
     Some(match command {
         "parse_time" => parse_time_reply(fields),
-        "parse_natural" => {
-            let now = moment_field(fields, "now_day", "now_minute");
-            encode_natural_draft(&parse_natural_event(
-                text_field(fields, "text").unwrap_or(""),
-                now.day,
-                now.minute,
-            ))
-        }
-        "list_templates" => format!(
-            "{{\"ok\":true,\"templates\":{}}}",
-            encode_templates(&load_templates(store))
-        ),
-        "save_template" => EventTemplate::from_fields(fields)
-            .and_then(|tpl| upsert_template(store, tpl).ok())
-            .map_or_else(
-                || error_json("save template failed"),
-                |list| format!("{{\"ok\":true,\"templates\":{}}}", encode_templates(&list)),
-            ),
-        "delete_template" => text_field(fields, "id")
-            .and_then(|id| delete_template(store, id).ok())
-            .map_or_else(
-                || error_json("delete template failed"),
-                |list| format!("{{\"ok\":true,\"templates\":{}}}", encode_templates(&list)),
-            ),
+        "parse_natural" => parse_natural_reply(fields),
+        "list_templates" => templates_json(&load_templates(store)),
+        "save_template" => save_template_reply(store, fields),
+        "delete_template" => delete_template_reply(store, fields),
         "first_weekday" => first_weekday_reply(fields),
         _ => return dispatch_siblings(store, command, fields),
     })
+}
+
+fn parse_natural_reply(fields: &Object) -> String {
+    let now = moment_field(fields, "now_day", "now_minute");
+    encode_natural_draft(&parse_natural_event(
+        text_field(fields, "text").unwrap_or(""),
+        now.day,
+        now.minute,
+    ))
+}
+
+fn templates_json(list: &[EventTemplate]) -> String {
+    format!("{{\"ok\":true,\"templates\":{}}}", encode_templates(list))
+}
+
+fn save_template_reply(store: &Store, fields: &Object) -> String {
+    EventTemplate::from_fields(fields)
+        .and_then(|tpl| upsert_template(store, tpl).ok())
+        .map_or_else(|| error_json("save template failed"), |list| templates_json(&list))
+}
+
+fn delete_template_reply(store: &Store, fields: &Object) -> String {
+    text_field(fields, "id")
+        .and_then(|id| delete_template(store, id).ok())
+        .map_or_else(|| error_json("delete template failed"), |list| templates_json(&list))
 }
 
 fn dispatch_siblings(store: &Store, command: &str, fields: &Object) -> Option<String> {
