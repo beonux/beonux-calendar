@@ -260,17 +260,9 @@ fn verify_about_sheet(seen: &Seen) {
     until("the about window opens", || toplevel("About Calendar").is_some());
     let dialog = toplevel("About Calendar").unwrap();
     until("the about window has its size", || dialog.width() > 0);
-    assert!(labels_in(dialog.upcast_ref()).iter().any(|t| t.contains("Prodigy")));
+    assert!(labels_in(dialog.upcast_ref()).iter().any(|t| t == "Version 0.0.1"));
     reach::assert_that_each_control_is_reached(&dialog);
-    let keys = dialog
-        .observe_controllers()
-        .into_iter()
-        .filter_map(|item| item.ok()?.downcast::<gtk::EventControllerKey>().ok())
-        .next()
-        .unwrap();
-    let none = gtk::gdk::ModifierType::empty();
-    let _: bool = keys.emit_by_name("key-pressed", &[&gtk::gdk::Key::Return.into_glib(), &0_u32, &none]);
-    let _: bool = keys.emit_by_name("key-pressed", &[&gtk::gdk::Key::Escape.into_glib(), &0_u32, &none]);
+    press_escape(&dialog);
     until("the about window closes on Escape", || {
         toplevel("About Calendar").is_none()
     });
@@ -278,6 +270,38 @@ fn verify_about_sheet(seen: &Seen) {
     until("the about window opens again", || toplevel("About Calendar").is_some());
     close_button(&toplevel("About Calendar").unwrap()).emit_clicked();
     until("the about window closes", || toplevel("About Calendar").is_none());
+    verify_guide(seen);
+}
+
+/// The guide opens once.
+fn verify_guide(seen: &Seen) {
+    seen.act("guide");
+    until("the guide opens", || toplevel("Calendar User Guide").is_some());
+    let guide = toplevel("Calendar User Guide").unwrap();
+    seen.act("guide");
+    assert_eq!(
+        toplevel("Calendar User Guide").as_ref(),
+        Some(&guide),
+        "there is only one"
+    );
+    guide.close();
+    until("the guide closes", || toplevel("Calendar User Guide").is_none());
+}
+
+/// Use the shortcut for Escape of this window.
+fn press_escape(dialog: &gtk::Window) {
+    let controllers = dialog.observe_controllers();
+    let keys = (0..controllers.n_items())
+        .filter_map(|place| controllers.item(place)?.downcast::<gtk::ShortcutController>().ok());
+    let mut all = keys.flat_map(|keys| (0..keys.n_items()).filter_map(move |place| keys.item(place)));
+    let escape = all
+        .find_map(|one| {
+            let one = one.downcast::<gtk::Shortcut>().ok()?;
+            (one.trigger()?.to_str() == "Escape").then_some(one)
+        })
+        .expect("Escape closes it");
+    let leave = escape.action().unwrap();
+    assert!(leave.activate(gtk::ShortcutActionFlags::empty(), dialog, None));
 }
 
 fn labels_in(root: &gtk::Widget) -> Vec<String> {

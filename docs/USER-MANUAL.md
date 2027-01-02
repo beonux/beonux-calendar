@@ -84,24 +84,26 @@ Ctrl and F looks in titles, places, notes and labels. What comes next stands fir
 
 Open a file that ends in `.ics`, such as an invitation in an email. Calendar says how many events it has, and adds them only when you press Add Them.
 
-Ctrl and S saves a copy of all your events as such a file. Other calendars can read it, and some of them show its colours. They do not show your labels.
+**Save a Copy** in the menu of the b writes all your events into such a file. Other calendars can read it, and some of them show its colours. They do not show your labels.
 
 ## Keys
 
 | Key | What it does |
 | :--- | :--- |
-| Ctrl+L | Type what you want to do |
+| Ctrl+L or Ctrl+K | Type what you want to do |
 | Ctrl+N | New event |
 | Ctrl+T | Today |
 | Page Up, Page Down | Back, forward |
 | Ctrl+1, Ctrl+2, Ctrl+3, Ctrl+4 | Day, week, month, year (or D, W, M, Y) |
-| Ctrl+F | Search |
+| Ctrl+F or / | Search |
 | Ctrl+Z | Take the last change back |
 | Ctrl+O | Open a calendar file |
-| Ctrl+S | Save a copy |
+| Ctrl+S | Keep the event that is open |
 | Escape | Leave the fields or the search |
-| F1 | Open Calendar User Guide |
-| Ctrl+W, Ctrl+Q | Close the window |
+| F1 | This guide |
+| F10 | Menu |
+| Ctrl+W | Close the window |
+| Ctrl+Q | Close every window |
 
 ## Where your events are
 

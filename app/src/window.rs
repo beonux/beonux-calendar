@@ -15,7 +15,7 @@ use beonux_calendar_core::{Calendar, Day, Event, Moment};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
-use crate::app_menu::{self, AppInfo};
+use crate::about;
 use crate::ask::Ask;
 use crate::day::List;
 use crate::edit::Editor;
@@ -27,7 +27,7 @@ use crate::store::Store;
 use crate::week::{Add, Marks, Open, Week};
 use crate::words::{full_date, month, now, say};
 use crate::year::Year;
-use bar::{Bar, about_words, bar, date_popover};
+use bar::{Bar, bar, date_popover};
 use note::Note;
 use pages::{VIEWS, View, beside, body, framed, search, stack};
 use plan::{Question, Waiting};
@@ -90,18 +90,11 @@ const DOES: [(&str, Does); 25] = [
     ("not-now", Window::not_now),
     ("plan-back", Window::plan_back),
     ("planning", Window::open_planning),
-    ("guide", |_| app_menu::open_guide("beonux-calendar")),
+    ("guide", |this| {
+        about::guide(&this.window);
+    }),
     ("about", |this| {
-        let (title, summary, guide, about, quit, close) = about_words();
-        let info = AppInfo {
-            title: &title,
-            summary: &summary,
-            guide_label: &guide,
-            about_label: &about,
-            quit_label: &quit,
-            close_label: &close,
-        };
-        app_menu::show_about(&this.window, &info);
+        about::open(&this.window);
     }),
 ];
 

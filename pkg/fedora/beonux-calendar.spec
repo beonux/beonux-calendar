@@ -55,7 +55,8 @@ python3 -I scripts/crate_licences.py > %{buildroot}%{_datadir}/licenses/%{name}/
 %{_userunitdir}/beonux-calendar.service
 %{_datadir}/applications/org.beonux.Calendar.desktop
 %{_datadir}/bash-completion/completions/beonux-calendar
-%{_datadir}/doc/beonux-calendar/USER-MANUAL.md
+%dir %{_docdir}/%{name}
+%{_docdir}/%{name}/USER-MANUAL.md
 %{_datadir}/fish/vendor_completions.d/beonux-calendar.fish
 %{_mandir}/man1/beonux-calendar.1*
 %{_datadir}/zsh/site-functions/_beonux-calendar

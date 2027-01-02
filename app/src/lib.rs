@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-mod app_menu;
+mod about;
 mod ask;
 mod calls;
 mod card;

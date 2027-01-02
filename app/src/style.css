@@ -232,5 +232,3 @@ button.piece.old, button.row.old { border: 1px dashed var(--bx-edge); background
 
 /* The card that comes when something begins, and the About sheet. */
 .due { padding: 34px 21px 21px 21px; }
-.menu-sep { min-height: 1px; margin: 4px 8px; background: var(--bx-rim); }
-.about { padding: 34px 21px 21px 21px; }
