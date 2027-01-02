@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 
-# beonux-calendar: user manual
+# Calendar: user manual
 
 Calendar shows what is on your days, and finds the time for what you have to do. Everything stays on this computer. It makes no sound: the alarms of [Clock](https://github.com/beonux/beonux-clock) ring.
 
