@@ -64,7 +64,7 @@ pub fn week(seen: &Seen) {
     seen.act("back");
     assert_eq!(seen.texts("number"), numbers);
     seen.act("month");
-    assert_eq!(seen.of_class::<gtk::Button>("day").len(), 42);
+    assert!([35, 42].contains(&seen.of_class::<gtk::Button>("day").len()));
 }
 
 /// The line that says "Saved." takes height away, and the event of a late hour is still seen whole.
@@ -125,7 +125,7 @@ pub fn open_day(seen: &Seen) {
     seen.view("year");
     let june = seen.of_class::<gtk::Button>("year-month-head").remove(5);
     june.emit_clicked();
-    assert_eq!(seen.of_class::<gtk::Button>("day").len(), 42);
+    assert!([35, 42].contains(&seen.of_class::<gtk::Button>("day").len()));
     assert!(seen.text("title").contains("June"), "{}", seen.text("title"));
 }
 

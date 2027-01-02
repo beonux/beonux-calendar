@@ -47,7 +47,7 @@ A plan that got a no does not come again by itself until its question is a diffe
 
 ## The card
 
-When a task begins, a small window says so. It makes no sound: what must not be missed belongs into Clock. A program that waits all day would take memory for one moment, so systemd starts the card.
+Ten minutes before an appointment, and when a task begins, a small window says so. It makes no sound: what must not be missed belongs into Clock. A program that waits all day would take memory for one moment, so systemd starts the card.
 
 ## What it leaves out in 0.0.1
 

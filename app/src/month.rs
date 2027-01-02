@@ -20,8 +20,9 @@ pub struct Month {
     pub all: gtk::Box,
     grid: gtk::Grid,
     cells: Vec<Cell_>,
-    /// How many events fit into a day.
-    fits: Cell<usize>,
+    /// The height of all weeks together.
+    high: Cell<i32>,
+    is_small: bool,
 }
 
 /// The place of one day.
@@ -56,7 +57,8 @@ impl Month {
             all,
             grid,
             cells,
-            fits: Cell::new(0),
+            high: Cell::new(0),
+            is_small,
         });
         for (at, cell) in page.cells.iter().enumerate() {
             page.grid.attach(&cell.button, at as i32 % 7, at as i32 / 7, 1, 1);
@@ -65,20 +67,30 @@ impl Month {
         page
     }
 
-    /// Count again how many events fit into a day. The answer says whether it is another number.
+    /// Look again how high the page is. The answer says whether that is another height.
     pub fn measure(&self) -> bool {
-        let room = self.grid.height() / 6 - HEAD - 4;
-        let fits = (room / LINE).max(0) as usize;
-        self.fits.replace(fits) != fits
+        let high = self.grid.height();
+        self.high.replace(high) != high
+    }
+
+    /// A week that belongs to the next month only would take room from the others. A small page keeps its height.
+    fn weeks(&self, sixth: Day, month: Day) -> i32 {
+        let has_six = self.is_small || sixth.month_start() == month;
+        for cell in &self.cells[35..] {
+            cell.button.set_visible(has_six);
+        }
+        if has_six { 6 } else { 5 }
     }
 
     /// Show the month of this day.
     pub fn show(&self, calendar: &Calendar, chosen: Day, today: Day) {
         let days = chosen.month_page(week_begins());
         let events = calendar.between(days[0], days[41]);
+        let weeks = self.weeks(days[35], chosen.month_start());
+        let fits = ((self.high.get() / weeks - HEAD - 4) / LINE).max(0) as usize;
         for (cell, &day) in self.cells.iter().zip(&days) {
             let on: Vec<_> = events.iter().filter(|shown| touches(shown, day)).copied().collect();
-            cell.show(day, &on, self.fits.get());
+            cell.show(day, &on, fits);
             let other_month = day.month_start() != chosen.month_start();
             for (class, holds) in [
                 ("other", other_month),

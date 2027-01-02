@@ -10,6 +10,12 @@
 
 ### Changes
 
+- While a plan is asked, a press on the old place of a task opens that task. It opened an empty form.
+- A card comes ten minutes before an appointment too. Only a task had one. It looks like the card of Clock.
+- "Undo" also takes back the last plan, days later. A second entry in the menu is gone. What another program wrote stays.
+- A plan shows its reason at once, without the button "Why?".
+- What lasts several days is one bar in a week. The beginning and the end of an event have their names beside them.
+- Today is filled and the chosen day has a ring. A day alone says its weekday, and a month shows more events.
 - The user guide and the manual pages are there in French too. F1 opens the guide in the language of the person.
 - In the dark look every event has a line in its colour around it, so that it stands out from the page.
 - The top bar shows the full chosen date beside the b logo, with **+** right beside it. Press the date to open a mini-month and jump to any day.
@@ -24,8 +30,8 @@
 - An event can have one of eight colours, each with a value for light and one for dark. A colour can have a label, such as "Work", and every
   event of that colour has it. The search finds labels. Both are kept in the calendar file.
 - A card comes when a task begins. systemd starts it, so no program waits.
-- A plan never puts one task over another that has a good time, and looks through other orders before it says that there is no time. When it did not try every order, **Why?** says so. A plan that is undone gives back the calendar from before.
-- A plan names the event that lies on the time of a task. Without a free time, **Why?** shows the length, the deadline and the planning hours.
+- A plan never puts one task over another that has a good time, and looks through other orders before it says that there is no time. When it did not try every order, it says so. A plan that is undone gives back the calendar from before.
+- A plan names the event that lies on the time of a task. Without a free time, it shows the length, the deadline and the planning hours.
 - The hours fade out where the page goes on, and a line parts them from a plan. In a small window the reasons of a plan scroll, and the line at the foot stays in sight.
 - The cross beside "Saved." closes only that line. Before, it also refused a plan and closed the fields of an event.
 - A plan for a task of an odd length, such as 50 minutes, begins at a quarter of an hour.

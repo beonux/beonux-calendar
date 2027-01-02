@@ -106,6 +106,22 @@ fn full_date_in(day: Day, locale: &str) -> String {
     }
 }
 
+/// What stands over the page. One day alone has the name of its weekday there, as nothing else says it. Where there is
+/// little room, this year goes without saying.
+pub fn heading(day: Day, today: Day, is_alone: bool, is_slim: bool) -> String {
+    let is_this_year = day.date().year == today.date().year;
+    let date = if is_slim && is_this_year {
+        date(day)
+    } else {
+        full_date(day)
+    };
+    match (is_alone, is_slim) {
+        (false, _) => date,
+        (true, true) => format!("{} {date}", short(day)),
+        (true, false) => format!("{} {date}", weekday(day)),
+    }
+}
+
 /// The day of the week, such as `Wednesday`.
 pub fn weekday(day: Day) -> String {
     say(WEEKDAYS[day.weekday() as usize])
@@ -353,6 +369,11 @@ mod tests {
         assert_eq!(long_date(day, day), "Wednesday 30 December");
         assert_eq!(long_date(day.plus(2), day), "Friday 1 January 2027");
         assert_eq!(month(day), "December 2026");
+        let next = day.plus(2);
+        assert_eq!(heading(next, day, true, false), "Friday 1 January 2027");
+        assert_eq!(heading(next, day, false, false), "1 January 2027");
+        assert_eq!(heading(next, next, true, true), "Fri 1 January");
+        assert_eq!(heading(next, day, false, true), "1 January 2027");
         assert_eq!(full_date(day.plus(2)), "1 January 2027");
         assert_eq!(full_date_in(day.plus(2), "en_US.UTF-8"), "January 1, 2027");
         assert_eq!(date_in(day, "en_US.UTF-8"), "December 30");

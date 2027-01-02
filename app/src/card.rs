@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The card that comes when a task begins. It makes no sound, and opens nothing.
+//! The card that comes when a task begins, and ten minutes before an appointment. It makes no sound, and opens nothing.
+//! It looks like the card of Clock.
 
 use std::rc::Rc;
 
@@ -12,7 +13,7 @@ use crate::ask::moment;
 use crate::calls::{self, Call};
 use crate::month::title;
 use crate::store::Store;
-use crate::words::{now, say};
+use crate::words::{begin, clock, now, say};
 
 /// The name by which the desktop knows the calendar.
 const ME: &str = "org.beonux.Calendar";
@@ -47,8 +48,22 @@ pub fn app() -> gtk::Application {
 }
 
 fn line(text: &str, class: &str) -> gtk::Label {
-    let line = gtk::Label::builder().label(text).xalign(0.0).wrap(true);
+    let line = gtk::Label::builder()
+        .label(text)
+        .halign(gtk::Align::Center)
+        .justify(gtk::Justification::Center)
+        .wrap(true);
     line.css_classes([class]).build()
+}
+
+/// What the card says: how long it is until an appointment, or that it is time.
+fn news(call: &Call) -> String {
+    let name = title(&call.event.title);
+    match call.left {
+        0 => say(&format!("Time for: {name}")),
+        1 => say(&format!("In 1 minute: {name}")),
+        left => say(&format!("In {left} minutes: {name}")),
+    }
 }
 
 /// A card for one event.
@@ -57,13 +72,26 @@ fn show(app: &gtk::Application, store: &Rc<Store>, call: &Call) {
         .orientation(gtk::Orientation::Vertical)
         .spacing(13)
         .css_classes(["due"])
-        .width_request(377)
+        .width_request(476)
+        .height_request(294)
         .build();
-    let head = line(&say(&format!("Time for: {}", title(&call.event.title))), "title");
+    let time = line(&clock(begin(call.when).minute), "clock");
+    time.set_vexpand(true);
+    time.set_valign(gtk::Align::End);
+    all.append(&time);
+    let head = line(&news(call), "title");
     head.set_accessible_role(gtk::AccessibleRole::Heading);
     all.append(&head);
     all.append(&line(&moment(call.when, now().day), "quiet"));
-    let hands = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    if !call.event.place.trim().is_empty() {
+        all.append(&line(&call.event.place, "quiet"));
+    }
+    let hands = gtk::Box::builder()
+        .spacing(13)
+        .homogeneous(true)
+        .vexpand(true)
+        .valign(gtk::Align::Start)
+        .build();
     all.append(&hands);
     let window = gtk::Window::builder()
         .application(app)
@@ -74,6 +102,8 @@ fn show(app: &gtk::Application, store: &Rc<Store>, call: &Call) {
         .resizable(false)
         .css_classes(["beonux"])
         .build();
+    // What ends it stands on the left, as in Clock.
+    hands.append(&button("Close", "main", &window, gtk::Window::close));
     if call.event.task.is_some() && call.event.repeat.is_none() {
         let (store, call) = (store.clone(), call.clone());
         hands.append(&button("Snooze 15 min", "plain", &window, move |card| {
@@ -81,7 +111,6 @@ fn show(app: &gtk::Application, store: &Rc<Store>, call: &Call) {
             card.close();
         }));
     }
-    hands.append(&button("Close", "main", &window, gtk::Window::close));
     close_with_escape(&window);
     window.present();
 }

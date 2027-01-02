@@ -55,6 +55,9 @@ fn others(calendar: &Calendar, new: &[Event], plan: &Plan, rules: Rules) -> Vec<
     all.take(OTHERS).collect()
 }
 
+/// What follows the name of a task at the place that a plan would take it from.
+pub(super) const WAS: &str = " was";
+
 impl Window {
     /// Do what the line at the foot says: write an event down, or find a time for a task.
     pub(super) fn ask(self: &Rc<Self>) {
@@ -236,7 +239,6 @@ impl Window {
     pub(super) fn plan_back(self: &Rc<Self>) {
         let back = self.store.with(|calendar| calendar.before_the_plan(now()));
         let Some((_, first)) = back.first().cloned() else {
-            self.note.say(&say("There is no plan to undo."), None);
             return;
         };
         // What came with the plan goes away, and the page stays where it is.
@@ -276,7 +278,7 @@ impl Window {
             for one in &waits.plan.moves {
                 marks.new.push(one.id.clone());
                 let Some(from) = one.from else { continue };
-                let old = format!("{} was", one.id);
+                let old = format!("{}{WAS}", one.id);
                 let name = calendar
                     .find(&one.id)
                     .map_or_else(String::new, |event| title(&event.title));

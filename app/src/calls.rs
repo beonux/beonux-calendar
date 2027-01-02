@@ -29,17 +29,20 @@ pub struct Call {
     pub event: Event,
     /// When it is this time.
     pub when: When,
+    /// So many minutes are left until it begins. None for what has begun.
+    pub left: i64,
 }
 
-/// What began after the last time that somebody was told, and still goes on.
+/// What somebody has to be told of since the last time, and is not over yet.
 pub fn due(calendar: &Calendar, told: Option<Moment>, now: Moment) -> Vec<Call> {
     let first = now.plus(-BACK);
     let after = told.map_or(first, |told| told.max(first).min(now));
     let begun = calendar.calls(after, now).into_iter();
-    let on = begun.filter(|(_, to, _)| *to > now);
-    on.map(|(from, to, event)| Call {
-        event: event.clone(),
-        when: When::times(from, to),
+    let on = begun.filter(|one| one.to > now);
+    on.map(|one| Call {
+        event: one.event.clone(),
+        when: When::times(one.from, one.to),
+        left: (one.from.minutes() - now.minutes()).max(0),
     })
     .collect()
 }
@@ -94,8 +97,14 @@ fn commands(next: Option<i64>) -> Vec<String> {
 pub fn next(calendar: &Calendar) -> Option<Moment> {
     let now = now();
     let end = now.plus(AHEAD * 1_440 - i64::from(now.minute));
-    let first = calendar.calls(now, end).first().map(|(from, ..)| *from);
-    first.or_else(|| calendar.events.iter().any(Event::calls).then_some(end))
+    let first = calendar.calls(now, end).first().map(|one| one.at);
+    first.or_else(|| {
+        calendar
+            .events
+            .iter()
+            .any(|event| event.lead().is_some())
+            .then_some(end)
+    })
 }
 
 /// Plan the next call after a sign-in. What began while the computer was off is told in a moment. A file that nobody can read stays as it is, and the journal hears of it.
@@ -164,6 +173,26 @@ mod tests {
         assert_eq!(names(Some(at(8, 0)), at(14, 30)), ["report"]);
         // Somebody has set the clock back.
         assert!(names(Some(at(20, 0)), at(13, 0)).is_empty());
+    }
+
+    #[test]
+    fn an_appointment_is_told_ten_minutes_before() {
+        let day = Day::new(2027, 1, 6).unwrap();
+        let at = |minute| Moment::new(day, minute).unwrap();
+        let event = Event::new("dentist", "Dentist", When::times(at(600), at(660)));
+        let calendar = Calendar {
+            events: vec![event],
+            ..Calendar::default()
+        };
+        let told = |from, now| {
+            let due = due(&calendar, Some(at(from)), at(now)).into_iter();
+            due.map(|call| call.left).collect::<Vec<_>>()
+        };
+        assert!(told(500, 589).is_empty());
+        assert_eq!(told(500, 590), [10]);
+        // It slept until after the beginning.
+        assert_eq!(told(500, 610), [0]);
+        assert!(told(590, 600).is_empty(), "it is told once");
     }
 
     #[test]

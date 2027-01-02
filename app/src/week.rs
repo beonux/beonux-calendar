@@ -8,7 +8,7 @@ use beonux_calendar_core::{Calendar, Day, Event, Lane, Moment, Shown, When, lane
 use gtk::accessible::Property;
 use gtk::prelude::*;
 
-use crate::month::{empty, line, set_class, title, touches};
+use crate::month::{line, set_class, title, touches};
 use crate::words::{clock, long_date, say, short, week_begins};
 
 /// The height of an hour, so that half of one has room for a finger.
@@ -56,6 +56,10 @@ pub struct Week {
     /// Everything.
     pub all: gtk::Box,
     columns: Vec<Column>,
+    /// The names of the days. One day alone has its name in the title.
+    top: gtk::Box,
+    /// What lasts whole days, each as one bar over all of its days.
+    wholes: gtk::Grid,
     scroll: gtk::ScrolledWindow,
     open: Open,
     begun: Cell<bool>,
@@ -70,12 +74,9 @@ type Places = Rc<RefCell<Vec<(gtk::Widget, i64, i64, Lane)>>>;
 
 /// One day of the week.
 struct Column {
-    /// What stands above the hours: the next two.
-    top: gtk::Box,
     head: gtk::Button,
     number: gtk::Label,
     name: gtk::Label,
-    whole: gtk::Box,
     hours: gtk::Overlay,
     places: Places,
     day: Rc<Cell<Day>>,
@@ -90,9 +91,7 @@ impl Week {
         hours.append(&scale());
         let days = [(); 2].map(|()| gtk::Box::builder().homogeneous(true).hexpand(true).build());
         for column in &columns {
-            column.top.append(&column.head);
-            column.top.append(&column.whole);
-            days[0].append(&column.top);
+            days[0].append(&column.head);
             days[1].append(&column.hours);
             let (day, choose) = (column.day.clone(), choose.clone());
             column.head.connect_clicked(move |_| choose(day.get()));
@@ -108,11 +107,22 @@ impl Week {
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["week"])
             .build();
+        let (above, wholes) = (
+            row(),
+            gtk::Grid::builder().column_homogeneous(true).hexpand(true).build(),
+        );
+        wholes.add_css_class("wholes");
+        wholes.set_row_spacing(2);
+        above.append(&gtk::Label::builder().css_classes(["hour"]).build());
+        above.append(&wholes);
         all.append(&top);
+        all.append(&above);
         all.append(&scroll);
         Self {
             all,
             columns,
+            top,
+            wholes,
             scroll,
             open,
             begun: Cell::new(false),
@@ -130,10 +140,10 @@ impl Week {
     pub fn take(&self, days: i64) {
         for (at, column) in self.columns.iter().enumerate() {
             let seen = (at as i64) < days;
-            column.top.set_visible(seen);
+            column.head.set_visible(seen);
             column.hours.set_visible(seen);
-            column.head.set_visible(days > 1);
         }
+        self.top.set_visible(days > 1);
         self.days.set(days);
     }
 
@@ -145,6 +155,7 @@ impl Week {
             chosen
         };
         let events = calendar.between(first, first.plus(6));
+        self.span(first, &events);
         for (at, column) in self.columns.iter().enumerate() {
             let day = first.plus(at as i64);
             let on: Vec<_> = events.iter().filter(|shown| touches(shown, day)).copied().collect();
@@ -154,6 +165,34 @@ impl Week {
         if !self.begun.replace(true) {
             let is_seen = (0..self.days.get()).any(|at| first.plus(at) == now.day);
             self.begin(is_seen.then_some(i64::from(now.minute)));
+        }
+    }
+
+    /// One bar for each event that lasts whole days, over all of them that are seen. Those that share a day go below each other.
+    fn span(&self, first: Day, events: &[Shown<'_>]) {
+        while let Some(old) = self.wholes.first_child() {
+            self.wholes.remove(&old);
+        }
+        let days = self.days.get();
+        for at in 0..days {
+            // Every day keeps its column, also an empty one.
+            let place = gtk::Box::builder().hexpand(true).build();
+            self.wholes.attach(&place, at as i32, 0, 1, 1);
+        }
+        let mut lanes: Vec<i64> = Vec::new();
+        for shown in events {
+            let is_whole = |at: &i64| lasts_all(shown, first.plus(*at));
+            let Some(from) = (0..days).find(is_whole) else {
+                continue;
+            };
+            let to = (from..days).take_while(is_whole).last().unwrap_or(from);
+            let lane = lanes.iter().position(|end| *end < from).unwrap_or(lanes.len());
+            lanes.resize(lanes.len().max(lane + 1), to);
+            lanes[lane] = to;
+            let day = first.plus(from);
+            let bar = button(&line(shown, day), shown, day, &self.open);
+            self.wholes
+                .attach(&bar, from as i32, lane as i32 + 1, (to - from + 1) as i32, 1);
         }
     }
 
@@ -241,15 +280,9 @@ impl Column {
         let day = Rc::new(Cell::new(Day::from_number(0)));
         crate::week_input::bind_drag_create(&hours, day.clone(), add);
         Self {
-            top: gtk::Box::new(gtk::Orientation::Vertical, 2),
             head: gtk::Button::builder().child(&both).css_classes(["head"]).build(),
             number,
             name,
-            whole: gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(2)
-                .css_classes(["wholes"])
-                .build(),
             hours,
             places,
             day,
@@ -262,15 +295,11 @@ impl Column {
         self.number.set_label(&day.date().day.to_string());
         self.head.update_property(&[Property::Label(&long_date(day, now.day))]);
         set_class(&self.head, "today", day == now.day);
-        empty(&self.whole);
         for (part, ..) in self.places.take() {
             self.hours.remove_overlay(&part);
         }
         // What lasts the whole of this day stands above the hours.
-        let (whole, timed): (Vec<_>, Vec<_>) = events.iter().partition(|shown| minutes(shown.when, day) == (0, 1_440));
-        for shown in whole {
-            self.whole.append(&button(&line(shown, day), shown, day, open));
-        }
+        let timed: Vec<_> = events.iter().filter(|shown| !lasts_all(shown, day)).collect();
         let pieces: Vec<_> = timed
             .iter()
             .map(|shown| minutes(shown.when, day))
@@ -294,6 +323,11 @@ impl Column {
         self.places.replace(parts.clone());
         parts.iter().for_each(|(part, ..)| self.hours.add_overlay(part));
     }
+}
+
+/// Whether an event takes this day from its first to its last minute.
+fn lasts_all(shown: &Shown<'_>, day: Day) -> bool {
+    touches(shown, day) && minutes(shown.when, day) == (0, 1_440)
 }
 
 /// The minutes of this day that an event takes.

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::colour::Colour;
 use crate::day::{Day, Moment};
-use crate::event::{Event, When};
+use crate::event::{AHEAD, Event, When};
 
 /// All events of a person.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -13,6 +13,19 @@ pub struct Calendar {
     pub events: Vec<Event>,
     /// What the person calls each colour, in the order of [`Colour::ALL`]. One without a label is empty.
     pub labels: [String; 8],
+}
+
+/// Something that the person is told of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Notice<'a> {
+    /// When the person is told.
+    pub at: Moment,
+    /// When it begins.
+    pub from: Moment,
+    /// When it ends.
+    pub to: Moment,
+    /// The event.
+    pub event: &'a Event,
 }
 
 /// One time that an event happens.
@@ -56,19 +69,22 @@ impl Calendar {
         all
     }
 
-    /// What the person is told of from one moment until another: when it begins, and when it ends. The moment `after`
-    /// itself does not count, and `until` does.
+    /// What the person is told of from one moment until another, the first one first. The moment `after` itself does
+    /// not count, and `until` does.
     #[must_use]
-    pub fn calls(&self, after: Moment, until: Moment) -> Vec<(Moment, Moment, &Event)> {
-        let shown = self.between(after.day, until.day).into_iter();
-        let calls = shown.filter(|shown| shown.event.calls());
-        let times = calls.filter_map(|shown| match shown.when {
-            When::Times(from, to) => Some((from, to, shown.event)),
-            When::Days(..) => None,
+    pub fn calls(&self, after: Moment, until: Moment) -> Vec<Notice<'_>> {
+        let shown = self.between(after.day, until.plus(AHEAD).day).into_iter();
+        let all = shown.filter_map(|shown| {
+            let (When::Times(from, to), Some(lead)) = (shown.when, shown.event.lead()) else {
+                return None;
+            };
+            let (at, event) = (from.plus(-lead), shown.event);
+            Some(Notice { at, from, to, event })
         });
-        times
-            .filter(|(from, ..)| crate::due::is_due(from.minutes(), after.minutes(), until.minutes()))
-            .collect()
+        let is_due = |one: &Notice<'_>| crate::due::is_due(one.at.minutes(), after.minutes(), until.minutes());
+        let mut all: Vec<_> = all.filter(is_due).collect();
+        all.sort_by_key(|one| one.at);
+        all
     }
 
     /// What the person calls this colour.

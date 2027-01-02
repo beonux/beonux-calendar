@@ -147,7 +147,7 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | Hands | Mouse, touch and keyboard, each control at least 44 by 44 pixels, a day 43 wide in a window below 308 | Works in the tests |
 | Narrow windows | Everything below each other, from 377 pixels on | Works in the tests |
 | Languages | English and French, and the first day of the week as in your region | Works in the tests |
-| A card | It says when a task begins, without a sound | Works in the tests |
+| A card | It comes ten minutes before an appointment and when a task begins, without a sound | Works in the tests |
 | In Beonux | From the launcher and the top bar | Works in the test images |
 
 ---
@@ -248,7 +248,7 @@ assert_eq!(class.between(monday, monday.plus(6)).len(), 7);
 ## When not to use beonux-calendar
 
 - **On more than one device.** Nothing is sent to a phone or to another computer.
-- **To be reminded with a sound.** A card comes without one, and only for tasks.
+- **To be reminded with a sound.** A card comes without one.
 - **To invite other people.** It sends no mail and knows no accounts.
 - **For work that cannot wait.** It is in preparation.
 
