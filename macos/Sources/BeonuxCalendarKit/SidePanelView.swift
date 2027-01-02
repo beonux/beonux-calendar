@@ -76,9 +76,7 @@ private struct DayListView: View {
             ForEach(items) { occurrence in
               VStack(alignment: .leading, spacing: BeonuxLayout.step3) {
                 Button {
-                  if occurrence.sourceName == nil {
-                    store.openEvent(identifier: occurrence.id, occurrenceDay: occurrence.occurrenceDay)
-                  }
+                  store.openEvent(identifier: occurrence.id, occurrenceDay: occurrence.occurrenceDay)
                 } label: {
                   VStack(alignment: .leading, spacing: BeonuxLayout.step2) {
                     HStack(spacing: BeonuxLayout.step5) {
@@ -245,6 +243,14 @@ private struct EventEditorView: View {
       VStack(alignment: .leading, spacing: 8) {
         ScrollView {
           VStack(alignment: .leading, spacing: 8) {
+            if draft.originalId?.hasPrefix("ek:") == true {
+              HStack(spacing: BeonuxLayout.step5) {
+                Image(systemName: "icloud")
+                Text(Words.say("iCloud Event"))
+              }
+              .font(BeonuxTheme.font(size: 11, weight: .semibold))
+              .foregroundStyle(theme.accent)
+            }
             beonuxField(placeholder: Words.say("What is it?"), text: titleBinding) {
               store.submitEditor()
             }

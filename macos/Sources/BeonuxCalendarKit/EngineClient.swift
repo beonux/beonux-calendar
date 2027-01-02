@@ -366,6 +366,41 @@ public struct EditableEvent: Codable, Equatable, Sendable {
     self.repeatEndDay = nil
     self.repeating = false
   }
+
+  /// Creates an editable event from explicit fields (e.g. an EventKit / iCloud event).
+  public init(
+    id: String,
+    originalId: String?,
+    occurrenceDay: Int,
+    title: String,
+    place: String,
+    notes: String,
+    colour: String,
+    allDay: Bool,
+    fromDay: Int,
+    fromMinute: Int,
+    toDay: Int,
+    toMinute: Int,
+    repeatChoice: Int = 0,
+    repeatEndDay: Int? = nil,
+    repeating: Bool = false
+  ) {
+    self.id = id
+    self.originalId = originalId
+    self.occurrenceDay = occurrenceDay
+    self.title = title
+    self.place = place
+    self.notes = notes
+    self.colour = colour
+    self.allDay = allDay
+    self.fromDay = fromDay
+    self.fromMinute = fromMinute
+    self.toDay = toDay
+    self.toMinute = toMinute
+    self.repeatChoice = repeatChoice
+    self.repeatEndDay = repeatEndDay
+    self.repeating = repeating
+  }
 }
 
 /// Errors raised while communicating with `beonux-calendar-engine`.

@@ -384,10 +384,21 @@ public final class CalendarStore {
     refresh()
   }
 
-  /// Opens an existing event occurrence in the inline editor.
+  /// Opens an existing event occurrence (local or iCloud/EventKit) in the inline editor.
   public func openEvent(identifier: String, occurrenceDay: Int) {
-    guard let engine else { return }
     chosenDay = CivilDay(rawValue: occurrenceDay)
+    if identifier.hasPrefix("ek:") {
+      if let loaded = eventKit.fetchEditableEvent(identifier: identifier, occurrenceDay: occurrenceDay) {
+        editingEvent = loaded
+        let span = (loaded.toDay * 1_440 + loaded.toMinute) - (loaded.fromDay * 1_440 + loaded.fromMinute)
+        editingDurationMinutes = max(span, 0)
+        refresh()
+      } else {
+        showBanner(Words.say("This iCloud event could not be opened."), action: nil)
+      }
+      return
+    }
+    guard let engine else { return }
     do {
       let loaded = try engine.fetchEvent(identifier: identifier, occurrenceDay: occurrenceDay)
       editingEvent = loaded
@@ -403,13 +414,6 @@ public final class CalendarStore {
   /// Saves the open editor (for all occurrences or only the opened one).
   public func saveOpenEvent(allOccurrences: Bool) {
     guard var draft = editingEvent else { return }
-    guard let engine else {
-      showBanner(
-        Words.say("Your change could not be saved. Your other events are safe. Try again."),
-        action: nil
-      )
-      return
-    }
     if !draft.allDay {
       if let typedFrom = Words.parseMinute(fromTimeText) {
         draft.fromMinute = typedFrom
@@ -423,6 +427,28 @@ public final class CalendarStore {
         draft.toDay = draft.fromDay
         draft.toMinute = draft.fromMinute
       }
+    }
+    if draft.originalId?.hasPrefix("ek:") == true {
+      if let focus = eventKit.saveEditableEvent(draft, allOccurrences: allOccurrences) {
+        editingEvent = nil
+        chosenDay = focus
+        persistViewState()
+        refresh()
+        showBanner(Words.say("Saved."), action: nil)
+      } else {
+        showBanner(
+          Words.say("Your change could not be saved. Your other events are safe. Try again."),
+          action: nil
+        )
+      }
+      return
+    }
+    guard let engine else {
+      showBanner(
+        Words.say("Your change could not be saved. Your other events are safe. Try again."),
+        action: nil
+      )
+      return
     }
     let local = CivilDay.localNow()
     do {
@@ -461,7 +487,22 @@ public final class CalendarStore {
 
   /// Deletes the open event (all occurrences or only the opened one).
   public func deleteOpenEvent(allOccurrences: Bool) {
-    guard let engine, let draft = editingEvent, let originalId = draft.originalId else { return }
+    guard let draft = editingEvent, let originalId = draft.originalId else { return }
+    if originalId.hasPrefix("ek:") {
+      if eventKit.deleteEvent(identifier: originalId, occurrenceDay: draft.occurrenceDay, allOccurrences: allOccurrences) {
+        editingEvent = nil
+        chosenDay = CivilDay(rawValue: draft.occurrenceDay)
+        refresh()
+        showBanner(Words.say("Deleted."), action: nil)
+      } else {
+        showBanner(
+          Words.say("Your change could not be saved. Your other events are safe. Try again."),
+          action: nil
+        )
+      }
+      return
+    }
+    guard let engine else { return }
     let local = CivilDay.localNow()
     do {
       try engine.deleteEvent(
