@@ -138,9 +138,7 @@ fn compact_views() -> (gtk::MenuButton, gtk::Label) {
             .build();
         let pop = popover.downgrade();
         item.connect_clicked(move |_| {
-            if let Some(pop) = pop.upgrade() {
-                pop.popdown();
-            }
+            pop.upgrade().iter().for_each(gtk::Popover::popdown);
         });
         list.append(&item);
     }

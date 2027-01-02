@@ -160,13 +160,15 @@ Calendar keeps one calendar on one computer. For accounts, reminders with a soun
 
 | Scenario | Result | Limit | Environment |
 | :--- | ---: | ---: | :--- |
-| A month out of 10,000 events | 1.2 milliseconds | 15 milliseconds | Apple computer, 30 December 2026 |
-| Read a file of 10,000 events | 11.7 milliseconds | 350 milliseconds | Apple computer, 30 December 2026 |
-| Write it | 12.7 milliseconds | 150 milliseconds | Apple computer, 30 December 2026 |
-| Search in it | 0.6 milliseconds | 60 milliseconds | Apple computer, 30 December 2026 |
-| Place 1,000 events that overlap | 7 microseconds | 10,000 microseconds | Apple computer, 30 December 2026 |
-| A plan for 200 tasks | 5.5 milliseconds | 15 milliseconds | PC with a Ryzen processor, 1 January 2027 |
-| Understand a typed line | 1 microsecond | 100 microseconds | PC with a Ryzen processor, 1 January 2027 |
+| A month out of 10,000 events | 0.6 milliseconds | 15 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| A full year out of 10,000 events | 4.1 milliseconds | 120 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Merge 10,000 events into 10,000 | 1.8 milliseconds | 120 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Read a file of 10,000 events | 4.7 milliseconds | 350 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Write it | 8.9 milliseconds | 150 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Search in it | 0.4 milliseconds | 60 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Place 1,000 events that overlap | 5 microseconds | 10,000 microseconds | PC with a Ryzen processor, 2 January 2027 |
+| A plan for 200 tasks | 2.2 milliseconds | 15 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Understand a typed line | 1 microsecond | 100 microseconds | PC with a Ryzen processor, 2 January 2027 |
 
 `make bench` fails when a limit is passed. Nobody has measured the memory of the window yet.
 
@@ -253,7 +255,7 @@ assert_eq!(class.between(monday, monday.plus(6)).len(), 7);
 
 [DEVELOPMENT.md](DEVELOPMENT.md) lists each command and what it needs.
 
-`make check` runs the lint and the tests of the rules on any system. `make window` uses the app as a person would, on a screen that nobody sees; it needs Linux, GTK 4.16 or later and xvfb. `make coverage` names each piece of the rules that no test reaches. `make fuzz` sends random files and rhythms; what it found once is tried again with every `make check`. `make lean` checks [proofs](proofs/CalendarProofs) about a model of the columns, the weeks and the months, written by hand from the code.
+`make check` runs the lint and the tests of the rules on any system. `make window` uses the app as a person would, on a screen that nobody sees; it needs Linux, GTK 4.16 or later and xvfb. `make coverage` names each piece of the rules that no test reaches. `make fuzz` sends random files and rhythms; what it found once is tried again with every `make check`. `make lean` checks [proofs](proofs/CalendarProofs) about a model of the columns, the weeks, the months and the polling windows. `make anneal` checks the compiled Rust decisions against their Lean specifications in [proofs/anneal](proofs/anneal).
 
 ---
 

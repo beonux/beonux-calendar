@@ -9,7 +9,8 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use beonux_calendar_core::{
-    Calendar, Day, End, Event, Every, Hours, Moment, Repeat, Task, Tongue, When, lanes, plan, read, understand, write,
+    Calendar, Colour, Day, End, Event, Every, Hours, Moment, Repeat, Task, Tongue, When, lanes, plan, read, understand,
+    write,
 };
 
 /// The fastest of five rounds, so that another program does not count.
@@ -38,13 +39,30 @@ fn full() -> Calendar {
             When::times(from, from.plus(60)),
         );
         event.notes = "Bring the plan and something to write.".into();
+        event.colour = Colour::ALL[(number as usize) % Colour::ALL.len()];
         event.repeat = (number % 10 == 0).then(|| Repeat::new(Every::Week(1 << from.day.weekday())));
         event
     };
-    Calendar {
+    let mut calendar = Calendar {
         events: (0..10_000).map(one).collect(),
         ..Calendar::default()
+    };
+    calendar.call(Colour::Blue, "Work");
+    calendar.call(Colour::Green, "Personal");
+    calendar
+}
+
+/// Whether merging another 10,000 events stays linear with a UID index.
+fn merging(calendar: &Calendar) -> bool {
+    let mut other = calendar.clone();
+    for (at, event) in other.events.iter_mut().enumerate().skip(5_000) {
+        event.id = format!("extra-{at}");
     }
+    is_fast("merge 10,000 events into 10,000", 120.0, || {
+        let mut target = calendar.clone();
+        target.take(other.clone());
+        black_box(target.events.len());
+    })
 }
 
 /// Whether reading and writing are fast.
@@ -99,13 +117,19 @@ fn plans(calendar: &Calendar, now: Moment) -> bool {
 fn main() -> ExitCode {
     let calendar = full();
     let page = Day::new(2026, 12, 30).expect("a day").month_page(0);
+    let year_from = Day::new(2026, 1, 1).expect("a day");
+    let year_to = Day::new(2026, 12, 31).expect("a day");
     let good = [
         is_fast("a month of 10,000 events", 15.0, || {
             black_box(calendar.between(page[0], page[41]));
         }),
+        is_fast("a full year of 10,000 events", 120.0, || {
+            black_box(calendar.between(year_from, year_to));
+        }),
         is_fast("search in it", 60.0, || {
             black_box(calendar.search("something else").count());
         }),
+        merging(&calendar),
         files(&calendar, Moment::new(page[0], 0).expect("midnight")),
         rules(page[0], page[41]),
         plans(&calendar, Moment::new(page[0], 480).expect("a moment")),

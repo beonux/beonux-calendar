@@ -93,11 +93,15 @@ pub fn month(day: Day) -> String {
 
 /// `1 January 2027`, or `January 1, 2027` where people write it like this.
 pub fn full_date(day: Day) -> String {
+    full_date_in(day, &region())
+}
+
+fn full_date_in(day: Day, locale: &str) -> String {
     let year = day.date().year;
-    if !LANGUAGE.is_other() && region().starts_with("en_US") {
-        format!("{}, {year}", date(day))
+    if !LANGUAGE.is_other() && locale.starts_with("en_US") {
+        format!("{}, {year}", date_in(day, locale))
     } else {
-        format!("{} {year}", date(day))
+        format!("{} {year}", date_in(day, locale))
     }
 }
 
@@ -113,13 +117,17 @@ pub fn short(day: Day) -> String {
 
 /// `30 December`, or `December 30` where people write it like this.
 pub fn date(day: Day) -> String {
+    date_in(day, &region())
+}
+
+fn date_in(day: Day, locale: &str) -> String {
     let parts = day.date();
     let month = say(MONTHS[parts.month as usize - 1]);
     if LANGUAGE.is_other() {
         let first = if parts.day == 1 { "er" } else { "" };
         return format!("{}{first} {month}", parts.day);
     }
-    if region().starts_with("en_US") {
+    if locale.starts_with("en_US") {
         format!("{month} {}", parts.day)
     } else {
         format!("{} {month}", parts.day)
@@ -198,7 +206,10 @@ fn parts(digits: &str) -> Option<(u16, u16)> {
         3 | 4 => digits.split_at(digits.len() - 2),
         _ => return None,
     };
-    Some((hour.parse().ok()?, minute.parse().ok()?))
+    Some((
+        hour.parse().expect("ascii digits"),
+        minute.parse().expect("ascii digits"),
+    ))
 }
 
 /// This moment, on the wall of the person.
@@ -342,5 +353,8 @@ mod tests {
         assert_eq!(long_date(day.plus(2), day), "Friday 1 January 2027");
         assert_eq!(month(day), "December 2026");
         assert_eq!(full_date(day.plus(2)), "1 January 2027");
+        assert_eq!(full_date_in(day.plus(2), "en_US.UTF-8"), "January 1, 2027");
+        assert_eq!(date_in(day, "en_US.UTF-8"), "December 30");
+        assert_eq!(begin(When::days(day, day)), at(0, 0));
     }
 }

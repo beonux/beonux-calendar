@@ -157,7 +157,8 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
         return done;
     }
     // So that the name survives a power cut too. Not every file system can do this.
-    File::open(folder)?.sync_all().or(Ok(()))
+    let _ = File::open(folder).and_then(|dir| dir.sync_all());
+    Ok(())
 }
 
 fn write_temp(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -167,8 +168,7 @@ fn write_temp(path: &Path, bytes: &[u8]) -> io::Result<()> {
         .truncate(true)
         .mode(0o600)
         .open(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
+    file.write_all(bytes).and_then(|()| file.sync_all())
 }
 
 /// The events in a file of another calendar.
@@ -221,17 +221,16 @@ mod tests {
         let can_read = |mode| fs::set_permissions(&file, fs::Permissions::from_mode(mode)).unwrap();
         let store = Store::at(file.clone());
         can_read(0o000);
-        // Such as a file that somebody else has put back from a copy. Root can read it all the same.
-        if fs::read(&file).is_err() {
-            assert!(
-                !store.look() && store.with(|calendar| calendar.events.len()) == 1,
-                "it still shows them"
-            );
-            store.change(|calendar| calendar.put(event("b"))).unwrap_err();
-            Store::at(file.clone())
-                .change(|calendar| calendar.put(event("c")))
-                .unwrap_err();
-        }
+        assert!(fs::read(&file).is_err());
+        assert!(
+            !store.look() && store.with(|calendar| calendar.events.len()) == 1,
+            "it still shows them"
+        );
+        store.change(|calendar| calendar.put(event("b"))).unwrap_err();
+        Store::at(file.clone())
+            .change(|calendar| calendar.put(event("c")))
+            .unwrap_err();
+        assert!(write_whole(Path::new(""), b"x").is_err());
         can_read(0o600);
         assert_eq!(Store::at(file).with(|calendar| calendar.events[0].title.clone()), "a");
         fs::remove_dir_all(folder).unwrap();
@@ -346,11 +345,10 @@ mod tests {
         // A failed undo leaves memory and undo history intact.
         store.change(|calendar| calendar.put(event("b"))).unwrap();
         fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
-        if fs::read(&file).is_err() {
-            assert!(store.undo().is_err());
-            assert!(store.can_undo(), "failed undo keeps the prior state");
-            assert_eq!(store.with(|calendar| calendar.events.len()), 2);
-        }
+        assert!(fs::read(&file).is_err());
+        assert!(store.undo().is_err());
+        assert!(store.can_undo(), "failed undo keeps the prior state");
+        assert_eq!(store.with(|calendar| calendar.events.len()), 2);
         fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
         fs::remove_dir_all(folder).unwrap();
     }

@@ -122,3 +122,16 @@ fn next(event: &Event, today: Day) -> Day {
         .or_else(past)
         .unwrap_or(event.when.touches().0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn past_event_returns_its_last_occurrence() {
+        let today = Day::new(2027, 1, 10).unwrap();
+        let past_day = Day::new(2026, 12, 1).unwrap();
+        let event = Event::new("p", "Old", When::days(past_day, past_day));
+        assert_eq!(next(&event, today), past_day);
+    }
+}

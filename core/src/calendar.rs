@@ -66,7 +66,9 @@ impl Calendar {
             When::Times(from, to) => Some((from, to, shown.event)),
             When::Days(..) => None,
         });
-        times.filter(|(from, ..)| after < *from && *from <= until).collect()
+        times
+            .filter(|(from, ..)| crate::due::is_due(from.minutes(), after.minutes(), until.minutes()))
+            .collect()
     }
 
     /// What the person calls this colour.

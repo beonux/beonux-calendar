@@ -10,8 +10,8 @@ use gtk::prelude::*;
 use crate::words::{WEEKDAYS, clock, long_date, say, week_begins};
 
 /// The height of the number of a day with the space around it, and of one line for an event.
-const HEAD: i32 = 34;
-const LINE: i32 = 21;
+const HEAD: i32 = 24;
+const LINE: i32 = 17;
 
 /// The page of a month.
 #[derive(Debug)]
@@ -22,8 +22,6 @@ pub struct Month {
     cells: Vec<Cell_>,
     /// How many events fit into a day.
     fits: Cell<usize>,
-    /// The days are squares, and only a line under the number tells of events.
-    is_small: bool,
 }
 
 /// The place of one day.
@@ -40,7 +38,7 @@ impl Month {
     pub fn new(
         is_small: bool,
         choose: impl Fn(Day) + Clone + 'static,
-        add: impl Fn(Day) + Clone + 'static,
+        add: Option<impl Fn(Day) + Clone + 'static>,
     ) -> std::rc::Rc<Self> {
         let grid = gtk::Grid::builder()
             .row_homogeneous(true)
@@ -59,30 +57,18 @@ impl Month {
             grid,
             cells,
             fits: Cell::new(0),
-            is_small,
         });
         for (at, cell) in page.cells.iter().enumerate() {
             page.grid.attach(&cell.button, at as i32 % 7, at as i32 / 7, 1, 1);
-            let (weak, choose) = (std::rc::Rc::downgrade(&page), choose.clone());
-            cell.button.connect_clicked(move |_| {
-                weak.upgrade().iter().for_each(|page| choose(page.cells[at].day.get()));
-            });
-            let (weak, add) = (std::rc::Rc::downgrade(&page), add.clone());
-            twice(&cell.button, move || {
-                weak.upgrade().iter().for_each(|page| add(page.cells[at].day.get()));
-            });
+            bind_cell(&page, cell, at, choose.clone(), add.clone());
         }
         page
     }
 
     /// Count again how many events fit into a day. The answer says whether it is another number.
     pub fn measure(&self) -> bool {
-        let room = self.grid.height() / 6 - HEAD - 8;
-        let fits = if self.is_small {
-            0
-        } else {
-            (room / LINE).max(0) as usize
-        };
+        let room = self.grid.height() / 6 - HEAD - 4;
+        let fits = (room / LINE).max(0) as usize;
         self.fits.replace(fits) != fits
     }
 
@@ -111,6 +97,26 @@ impl Month {
     pub fn focus(&self, day: Day) {
         self.cells.iter().filter(|cell| cell.day.get() == day).for_each(|cell| {
             cell.button.grab_focus();
+        });
+    }
+}
+
+/// Wire single-click and optional double-click handlers for one cell.
+fn bind_cell(
+    page: &std::rc::Rc<Month>,
+    cell: &Cell_,
+    at: usize,
+    choose: impl Fn(Day) + 'static,
+    add: Option<impl Fn(Day) + 'static>,
+) {
+    let weak = std::rc::Rc::downgrade(page);
+    cell.button.connect_clicked(move |_| {
+        weak.upgrade().iter().for_each(|page| choose(page.cells[at].day.get()));
+    });
+    if let Some(add) = add {
+        let weak = std::rc::Rc::downgrade(page);
+        twice(&cell.button, move || {
+            weak.upgrade().iter().for_each(|page| add(page.cells[at].day.get()));
         });
     }
 }

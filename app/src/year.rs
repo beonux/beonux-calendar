@@ -40,8 +40,8 @@ impl Year {
             .homogeneous(true)
             .min_children_per_line(1)
             .max_children_per_line(4)
-            .column_spacing(13)
-            .row_spacing(13)
+            .column_spacing(10)
+            .row_spacing(10)
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["year-grid"])
             .build();
@@ -201,7 +201,10 @@ fn bind_day_press(
 }
 
 fn day_at(grid: &gtk::Grid, slots: &[Option<Day>; 42], x: f64, y: f64) -> Option<Day> {
-    let (wide, high) = (f64::from(grid.width()), f64::from(grid.height()));
+    day_at_point(f64::from(grid.width()), f64::from(grid.height()), slots, x, y)
+}
+
+fn day_at_point(wide: f64, high: f64, slots: &[Option<Day>; 42], x: f64, y: f64) -> Option<Day> {
     if wide <= 0.0 || high <= 0.0 {
         return None;
     }
@@ -233,5 +236,42 @@ fn paint_cell(label: &gtk::Label, day: Option<Day>, chosen: Day, today: Day, mar
         label.set_tooltip_text(Some(&tip));
     } else {
         label.set_tooltip_text(Some(&long_date(day, today)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn day_at_point_maps_grid_cells_and_ignores_header_or_outside() {
+        let jan1 = Day::new(2027, 1, 1).unwrap();
+        let mut slots = [None; 42];
+        slots[4] = Some(jan1);
+        assert_eq!(day_at_point(0.0, 140.0, &slots, 10.0, 30.0), None);
+        assert_eq!(day_at_point(140.0, 0.0, &slots, 10.0, 30.0), None);
+        // Header row (y in 0..20) has no day.
+        assert_eq!(day_at_point(140.0, 140.0, &slots, 90.0, 10.0), None);
+        // Row 0, col 4 hits jan1; col 0 is empty slot.
+        assert_eq!(day_at_point(140.0, 140.0, &slots, 90.0, 30.0), Some(jan1));
+        assert_eq!(day_at_point(140.0, 140.0, &slots, 10.0, 30.0), None);
+        // Outside grid returns None.
+        assert_eq!(day_at_point(140.0, 140.0, &slots, -1.0, 30.0), None);
+        assert_eq!(day_at_point(140.0, 140.0, &slots, 150.0, 30.0), None);
+    }
+
+    #[test]
+    fn collect_marks_caps_tooltip_titles_at_four() {
+        let day = Day::new(2027, 1, 4).unwrap();
+        let mut cal = Calendar::default();
+        for i in 0..5 {
+            cal.put(beonux_calendar_core::Event::new(
+                &format!("e{i}"),
+                &format!("Item {i}"),
+                beonux_calendar_core::When::days(day, day),
+            ));
+        }
+        let marks = collect_marks(&cal, day, day);
+        assert_eq!(marks[&day].titles.len(), 4);
     }
 }

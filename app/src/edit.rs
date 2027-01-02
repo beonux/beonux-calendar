@@ -68,7 +68,7 @@ impl Editor {
         let this = Rc::new(Self {
             all: gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
-                .spacing(8)
+                .spacing(5)
                 .css_classes(["editor"])
                 .build(),
             mode_row,
@@ -80,7 +80,7 @@ impl Editor {
             whole: gtk::Switch::new(),
             from: (DayField::new(&say("First day")), TimeField::new(&say("Beginning"))),
             to: (DayField::new(&say("Last day")), TimeField::new(&say("End"))),
-            times_box: gtk::Box::new(gtk::Orientation::Vertical, 5),
+            times_box: gtk::Box::new(gtk::Orientation::Vertical, 4),
             end_day_box: gtk::Box::new(gtk::Orientation::Vertical, 3),
             more_toggle,
             more_box,
@@ -105,7 +105,7 @@ impl Editor {
     }
 
     fn build(self: &Rc<Self>) {
-        let fields = gtk::Box::new(gtk::Orientation::Vertical, 5);
+        let fields = gtk::Box::new(gtk::Orientation::Vertical, 4);
         fields.append(&self.mode_row);
         let title_row = gtk::Box::new(gtk::Orientation::Horizontal, 5);
         title_row.append(&self.title);
@@ -144,7 +144,7 @@ impl Editor {
     }
 
     fn build_when(self: &Rc<Self>) -> gtk::Box {
-        let when = gtk::Box::new(gtk::Orientation::Vertical, 5);
+        let when = gtk::Box::new(gtk::Orientation::Vertical, 4);
         when.append(&self.from.0.button);
         when.append(&switch(&say("All day"), &self.whole));
         self.times_box.append(&self.from.1.all);

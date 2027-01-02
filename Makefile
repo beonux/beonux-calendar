@@ -1,4 +1,4 @@
-.PHONY: licences app install uninstall check window test bench fuzz coverage lean complexity dependencies quick verify-install
+.PHONY: licences app install uninstall check window test bench fuzz coverage lean anneal complexity dependencies quick verify-install
 
 DESTDIR ?=
 PREFIX ?= /usr
@@ -99,6 +99,11 @@ fuzz:
 lean:
 	@! grep -rnwE "sorry|admit|axiom|native_decide" proofs --include="*.lean" --exclude-dir=.lake
 	@PATH="$$HOME/.elan/bin:$$PATH" bash -c "cd proofs && lake build"
+
+# What is proved about the compiled Rust, checked by Anneal.
+anneal:
+	@cargo anneal verify --request proofs/anneal/due.json
+	@cargo anneal verify --request proofs/anneal/overlap.json
 
 # It needs rust-code-analysis-cli 0.0.25.
 complexity:

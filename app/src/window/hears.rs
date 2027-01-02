@@ -42,7 +42,7 @@ impl Window {
 
     /// Another program, such as the top bar, may write the same file.
     fn watch(self: &Rc<Self>) -> Option<gio::FileMonitor> {
-        let folder = gio::File::for_path(self.store.file().parent()?);
+        let folder = gio::File::for_path(self.store.file().parent().expect("calendar path has a parent"));
         let watch = folder.monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE);
         let weak = Rc::downgrade(self);
         let looks = move |this: &Rc<Self>| {
@@ -70,14 +70,15 @@ fn fits(surface: &gtk::gdk::Surface, weak: &Weak<Window>) {
 }
 
 fn watch_dpi(weak: Weak<Window>) {
-    if let Some(settings) = gtk::Settings::default() {
+    gtk::Settings::default().iter().for_each(|settings| {
+        let weak = weak.clone();
         settings.connect_gtk_xft_dpi_notify(move |_| {
             weak.upgrade()
                 .iter()
                 .filter(|this| this.window.width() > 0)
                 .for_each(|this| this.fit(this.window.width()));
         });
-    }
+    });
 }
 
 /// Single-key shortcuts when no text field has the keys: D, W, M, Y, N, C, T and /.
@@ -99,19 +100,27 @@ fn shortcuts(window: &gtk::ApplicationWindow) -> gtk::EventControllerKey {
     keys
 }
 
+fn bare_action(key: gtk::gdk::Key, mods: gtk::gdk::ModifierType, typing: bool) -> Option<&'static str> {
+    let has_mod = mods.intersects(gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK);
+    if has_mod || typing {
+        return None;
+    }
+    let ch = key.to_unicode()?.to_ascii_lowercase();
+    BARE_KEYS
+        .iter()
+        .find(|(bound, _)| *bound == ch)
+        .map(|(_, action)| *action)
+}
+
 fn handle_key(
     win: &glib::WeakRef<gtk::ApplicationWindow>,
     key: gtk::gdk::Key,
     mods: gtk::gdk::ModifierType,
 ) -> glib::Propagation {
-    let has_mod = mods.intersects(gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK);
-    let Some(win) = win.upgrade().filter(|win| !has_mod && !is_typing(win)) else {
+    let Some(win) = win.upgrade() else {
         return glib::Propagation::Proceed;
     };
-    let Some(ch) = key.to_unicode().map(|ch| ch.to_ascii_lowercase()) else {
-        return glib::Propagation::Proceed;
-    };
-    let Some((_, action)) = BARE_KEYS.iter().find(|(bound, _)| *bound == ch) else {
+    let Some(action) = bare_action(key, mods, is_typing(&win)) else {
         return glib::Propagation::Proceed;
     };
     let _ = WidgetExt::activate_action(&win, action, None);
@@ -130,4 +139,32 @@ fn is_typing(window: &gtk::ApplicationWindow) -> bool {
         current = widget.parent();
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bare_action_maps_shortcuts_only_when_unmodified_and_not_typing() {
+        let none = gtk::gdk::ModifierType::empty();
+        assert_eq!(bare_action(gtk::gdk::Key::d, none, false), Some("win.day"));
+        assert_eq!(bare_action(gtk::gdk::Key::W, none, false), Some("win.week"));
+        assert_eq!(bare_action(gtk::gdk::Key::m, none, false), Some("win.month"));
+        assert_eq!(bare_action(gtk::gdk::Key::y, none, false), Some("win.year"));
+        assert_eq!(bare_action(gtk::gdk::Key::n, none, false), Some("win.new"));
+        assert_eq!(bare_action(gtk::gdk::Key::slash, none, false), Some("win.search"));
+        assert_eq!(bare_action(gtk::gdk::Key::x, none, false), None);
+        assert_eq!(bare_action(gtk::gdk::Key::Shift_L, none, false), None);
+        assert_eq!(bare_action(gtk::gdk::Key::d, none, true), None);
+        assert_eq!(
+            bare_action(gtk::gdk::Key::d, gtk::gdk::ModifierType::CONTROL_MASK, false),
+            None
+        );
+        let dead: glib::WeakRef<gtk::ApplicationWindow> = glib::WeakRef::new();
+        assert_eq!(handle_key(&dead, gtk::gdk::Key::d, none), glib::Propagation::Proceed);
+        let day = beonux_calendar_core::Day::new(2027, 1, 4).unwrap();
+        assert_eq!(super::super::at_a_good_hour_at(day, 10).minute, 600);
+        assert_eq!(super::super::at_a_good_hour_at(day, 23).minute, 540);
+    }
 }

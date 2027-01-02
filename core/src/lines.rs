@@ -41,6 +41,10 @@ pub struct Line {
 
 impl Line {
     fn new(all: &str) -> Result<Option<Self>, Fault> {
+        // A line starting with space or tab is a folding continuation, never a property of its own.
+        if all.starts_with([' ', '\t']) {
+            return Ok(None);
+        }
         let mut quoted = false;
         let Some(colon) = all.char_indices().find(|&(_, sign)| {
             quoted ^= sign == '"';

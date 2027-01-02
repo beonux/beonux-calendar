@@ -178,6 +178,16 @@ pub fn touch_swipe(seen: &Seen) {
     tap.emit_by_name::<()>("released", &[&1_i32, &40.0_f64, &82.0_f64]);
     assert!(!seen.of_class::<gtk::Box>("editor").is_empty());
     seen.act("cancel");
+    let drag = hours
+        .observe_controllers()
+        .into_iter()
+        .filter_map(|item| item.ok()?.downcast::<gtk::GestureDrag>().ok())
+        .next()
+        .expect("hours must have a mouse drag gesture");
+    drag.emit_by_name::<()>("drag-begin", &[&40.0_f64, &800.0_f64]);
+    drag.emit_by_name::<()>("drag-end", &[&0.0_f64, &90.0_f64]);
+    assert!(!seen.of_class::<gtk::Box>("editor").is_empty());
+    seen.act("cancel");
     check_year_and_month_touch(seen);
 }
 
@@ -193,6 +203,11 @@ fn check_year_and_month_touch(seen: &Seen) {
     year_click.emit_by_name::<()>("pressed", &[&1_i32, &40.0_f64, &60.0_f64]);
     year_click.emit_by_name::<()>("released", &[&1_i32, &40.0_f64, &200.0_f64]);
     assert_eq!(seen.of_class::<gtk::Button>("year-month-head").len(), 12);
+    // Tapping a day cell in Year view opens that day.
+    let (w, h) = (f64::from(year_grid.width()), f64::from(year_grid.height()));
+    year_click.emit_by_name::<()>("pressed", &[&1_i32, &(w * 0.5), &(h * 0.5)]);
+    year_click.emit_by_name::<()>("released", &[&1_i32, &(w * 0.5), &(h * 0.5)]);
+    assert!(seen.of_class::<gtk::Button>("head").is_empty());
     seen.view("month");
     let month = seen.of_class::<gtk::Grid>("month").remove(0);
     assert_no_drag(&month);

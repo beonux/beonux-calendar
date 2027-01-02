@@ -63,19 +63,22 @@ impl Window {
     /// Write all events into a file of the person.
     fn copy_to(self: &Rc<Self>, file: &gio::File) {
         let text = self.store.with(|calendar| write(calendar, now()));
-        let done = file.replace_contents(
-            text.as_bytes(),
-            None,
-            false,
-            gio::FileCreateFlags::PRIVATE,
-            gio::Cancellable::NONE,
-        );
-        let said = if done.is_ok() {
-            say("The copy is saved.")
-        } else {
-            say("Your change could not be saved. Your other events are safe. Try again.")
-        };
-        self.note.say(&said, None);
+        self.note.say(&save_copy_text(file, &text), None);
+    }
+}
+
+fn save_copy_text(file: &gio::File, text: &str) -> String {
+    let done = file.replace_contents(
+        text.as_bytes(),
+        None,
+        false,
+        gio::FileCreateFlags::PRIVATE,
+        gio::Cancellable::NONE,
+    );
+    if done.is_ok() {
+        say("The copy is saved.")
+    } else {
+        say("Your change could not be saved. Your other events are safe. Try again.")
     }
 }
 
@@ -161,9 +164,24 @@ mod tests {
         let small = dir.join("small.ics");
         std::fs::write(&small, b"hello").unwrap();
         assert_eq!(read_file(&small), Some(5));
-        if std::path::Path::new("/dev/zero").exists() {
-            assert_eq!(read_file(std::path::Path::new("/dev/zero")), None);
-        }
+        assert_eq!(read_file(&dir.join("missing.ics")), None);
+        assert_eq!(read_file(std::path::Path::new("/dev/zero")), None);
+        // Save copy reports success on writable file and safe error on unwritable path.
+        let copy = dir.join("copy.ics");
+        assert_eq!(
+            save_copy_text(&gio::File::for_path(&copy), "BEGIN:VCALENDAR\r\n"),
+            say("The copy is saved.")
+        );
+        assert!(save_copy_text(&gio::File::for_path(&dir), "x").contains("could not be saved"));
+        // Dialog builds with Calendar files filter.
+        assert!(gtk::init().is_ok());
+        assert!(dialog().default_filter().is_some());
+        // Calling finish twice invokes the callback at most once.
+        let calls = Cell::new(0_usize);
+        let slot = RefCell::new(Some(|_| calls.set(calls.get() + 1)));
+        finish(&slot, None);
+        finish(&slot, None);
+        assert_eq!(calls.get(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

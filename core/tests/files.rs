@@ -440,3 +440,12 @@ fn taking_many_events_stays_fast() {
     assert_eq!(cal.events.len(), 30_000);
     assert_eq!(cal.find("a0").unwrap().title, "updated");
 }
+
+#[test]
+fn orphan_folded_lines_do_not_break_round_trip() {
+    let text = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20260714T0800\n\n :orphan\n\t:tab\nEND:VEVENT\nEND:VCALENDAR\n";
+    let cal = read(text, &clock).unwrap();
+    let written = write(&cal, Moment::new(day(2026, 7, 14), 0).unwrap());
+    let again = read(&written, &clock).unwrap();
+    assert_eq!(again, cal);
+}

@@ -38,7 +38,7 @@ fn floor(minute: i64) -> i64 {
 }
 
 pub(crate) fn is_over(one: Span, other: Span) -> bool {
-    one.0 < other.1 && other.0 < one.1
+    crate::overlap::overlaps(one.0, one.1, other.0, other.1)
 }
 
 pub(crate) fn span(when: When) -> Option<Span> {

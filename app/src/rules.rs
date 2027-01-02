@@ -124,10 +124,9 @@ mod tests {
         assert!(!dir_target.with_extension("new").exists());
         // A file that cannot be read falls back to safe defaults and is never written over.
         fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
-        if fs::read(&file).is_err() {
-            assert_eq!(Rules::read(&file), Rules::default());
-            assert!(Rules::default().keep(&file).is_err());
-        }
+        assert!(fs::read(&file).is_err());
+        assert_eq!(Rules::read(&file), Rules::default());
+        assert!(Rules::default().keep(&file).is_err());
         fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
         assert_eq!(Rules::read(&file), rules);
         fs::remove_dir_all(folder).unwrap();

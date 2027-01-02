@@ -12,7 +12,7 @@ use crate::month::{empty, line, set_class, title, touches};
 use crate::words::{clock, long_date, say, short, week_begins};
 
 /// The height of an hour, so that half of one has room for a finger.
-const HOUR: i32 = 89;
+pub(crate) const HOUR: i32 = 89;
 /// So much is seen above and below an event that was just written.
 const AROUND: f64 = 8.0;
 /// The shortest event is drawn as long as this, in minutes.
@@ -239,7 +239,7 @@ impl Column {
         let places = Places::default();
         let hours = hours(places.clone());
         let day = Rc::new(Cell::new(Day::from_number(0)));
-        bind_drag_create(&hours, day.clone(), add);
+        crate::week_input::bind_drag_create(&hours, day.clone(), add);
         Self {
             top: gtk::Box::new(gtk::Orientation::Vertical, 2),
             head: gtk::Button::builder().child(&both).css_classes(["head"]).build(),
@@ -317,6 +317,7 @@ fn text(shown: &Shown<'_>, on: Day) -> gtk::Box {
         .label(title(&shown.event.title))
         .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["piece-title"])
         .build();
     let time = gtk::Label::builder()
         .label(crate::words::time(shown.when, on))
@@ -357,92 +358,6 @@ fn button(text: &impl IsA<gtk::Widget>, shown: &Shown<'_>, on: Day, open: &Open)
     crate::keys::mark(&button, "hours", &id, on);
     button.connect_clicked(move |_| open(&id, first));
     button
-}
-
-/// Mouse clicks or drags create an event; with a finger, a swipe scrolls and a tap creates an event.
-fn bind_drag_create(hours: &gtk::Overlay, day: Rc<Cell<Day>>, add: Add) {
-    bind_mouse_drag(hours, day.clone(), add.clone());
-    bind_touch_tap(hours, day, add);
-}
-
-fn bind_mouse_drag(hours: &gtk::Overlay, day: Rc<Cell<Day>>, add: Add) {
-    let drag = gtk::GestureDrag::new();
-    drag.set_button(1);
-    drag.connect_begin(|drag, seq| {
-        if is_touch_event(drag, seq) {
-            drag.set_state(gtk::EventSequenceState::Denied);
-        }
-    });
-    let start_y = Rc::new(Cell::new(0.0_f64));
-    let begin_y = start_y.clone();
-    drag.connect_drag_begin(move |_, _, y| begin_y.set(y));
-    drag.connect_drag_end(move |drag, _, dy| {
-        let seq = drag.last_updated_sequence();
-        if is_touch_event(drag, seq.as_ref()) || is_denied(drag, seq.as_ref()) {
-            return;
-        }
-        if let Some((from, to)) = drag_span(day.get(), start_y.get(), dy) {
-            add(from, to);
-        }
-    });
-    hours.add_controller(drag);
-}
-
-fn bind_touch_tap(hours: &gtk::Overlay, day: Rc<Cell<Day>>, add: Add) {
-    let tap = gtk::GestureClick::new();
-    tap.set_touch_only(true);
-    let origin = Rc::new(Cell::new((0.0_f64, 0.0_f64)));
-    let press_origin = origin.clone();
-    tap.connect_pressed(move |_, _, x, y| press_origin.set((x, y)));
-    tap.connect_released(move |tap, _, x, y| {
-        let seq = tap.last_updated_sequence();
-        let (x0, y0) = origin.get();
-        if is_denied(tap, seq.as_ref()) || (x - x0).hypot(y - y0) >= 12.0 {
-            return;
-        }
-        let start = ((y as i32 * 2 / HOUR).clamp(0, 47) * 30) as u16;
-        if let Some(from) = Moment::new(day.get(), start) {
-            add(from, from.plus(60));
-        }
-    });
-    hours.add_controller(tap);
-}
-
-fn drag_span(day: Day, y0: f64, dy: f64) -> Option<(Moment, Moment)> {
-    let (top, bottom) = if dy >= 0.0 { (y0, y0 + dy) } else { (y0 + dy, y0) };
-    let start = ((top as i32 * 2 / HOUR).clamp(0, 47) * 30) as u16;
-    let from = Moment::new(day, start)?;
-    let span = if dy.abs() < 12.0 {
-        60
-    } else {
-        let end_q = ((bottom as i32 * 4 / HOUR).clamp(1, 96) * 15) as i64;
-        (end_q - i64::from(start)).max(30)
-    };
-    Some((from, from.plus(span)))
-}
-
-fn is_touch_event(gesture: &impl IsA<gtk::Gesture>, seq: Option<&gtk::gdk::EventSequence>) -> bool {
-    if seq.is_some() {
-        return true;
-    }
-    let Some(event) = gesture.last_event(seq) else {
-        return false;
-    };
-    let touch_type = matches!(
-        event.event_type(),
-        gtk::gdk::EventType::TouchBegin
-            | gtk::gdk::EventType::TouchUpdate
-            | gtk::gdk::EventType::TouchEnd
-            | gtk::gdk::EventType::TouchCancel
-    );
-    touch_type
-        || event
-            .device()
-            .is_some_and(|dev| dev.source() == gtk::gdk::InputSource::Touchscreen)
-}
-
-fn is_denied(gesture: &impl IsA<gtk::Gesture>, seq: Option<&gtk::gdk::EventSequence>) -> bool {
-    seq.is_some_and(|s| gesture.sequence_state(s) == gtk::EventSequenceState::Denied)
 }
 
 /// The current-time accent line with a subtle leading dot.

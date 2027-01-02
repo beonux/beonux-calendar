@@ -22,6 +22,7 @@ mod store;
 mod task;
 mod tell;
 mod week;
+mod week_input;
 mod when;
 mod window;
 mod words;

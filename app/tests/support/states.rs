@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use gtk::glib::translate::IntoGlib;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
@@ -16,10 +17,188 @@ use crate::seen::{Seen, all, kept, until};
 /// Run all edge-state checks plus the universal `b` app menu and view-switch checks.
 pub fn check(app: &gtk::Application) {
     view_switch_stays_mapped(app);
+    inspector_and_views(app);
     app_menu_check(app);
     first_start();
     power_cut_leftover(app);
     unreadable_files(app);
+}
+
+fn inspector_and_views(app: &gtk::Application) {
+    let _ = fs::remove_file(kept());
+    app.activate();
+    let seen = Seen(app.windows().remove(0));
+    until("the window has its size", || seen.0.width() > 0);
+    inspector_nlp_and_chips(&seen);
+    inspector_task_due_and_done(&seen);
+    date_popover_check(&seen);
+    narrow_view_picker_check(&seen);
+    bare_shortcuts_and_noops(&seen);
+    stale_plan_refresh(&seen);
+    seen.0.close();
+    until("the window is closed", || app.windows().is_empty());
+}
+
+fn send_key(ctrls: &[gtk::EventControllerKey], key: gtk::gdk::Key) {
+    let none = gtk::gdk::ModifierType::empty();
+    for ctrl in ctrls {
+        let _: bool = ctrl.emit_by_name("key-pressed", &[&key.into_glib(), &0_u32, &none]);
+    }
+}
+
+fn bare_shortcuts_and_noops(seen: &Seen) {
+    // Empty ask, take without offer, accept without plan, delete without open event.
+    seen.act("ask");
+    seen.act("take");
+    seen.act("accept");
+    seen.act("delete-all");
+    // Open an all-day event to exercise When::Days editor fill.
+    seen.act("new");
+    seen.entry("What is it?").set_text("Holiday");
+    flip_switch(seen, 0);
+    seen.act("save-all");
+    seen.piece("Holiday").emit_clicked();
+    seen.act("cancel");
+    // Bare single-key shortcut controller: active on non-editable focus, ignored while typing.
+    let ctrls: Vec<_> = seen
+        .0
+        .observe_controllers()
+        .into_iter()
+        .filter_map(|item| item.ok()?.downcast::<gtk::EventControllerKey>().ok())
+        .collect();
+    GtkWindowExt::set_focus(&seen.0, None::<&gtk::Widget>);
+    send_key(&ctrls, gtk::gdk::Key::w);
+    assert_eq!(seen.of_class::<gtk::Button>("head").len(), 7);
+    send_key(&ctrls, gtk::gdk::Key::x);
+    seen.entry("Example: 2 hours for the report by Friday").grab_focus();
+    send_key(&ctrls, gtk::gdk::Key::d);
+    assert_eq!(seen.of_class::<gtk::Button>("head").len(), 7);
+    seen.act("day");
+    // App quit action terminates cleanly on a standalone app instance.
+    let quit_app = beonux_calendar::app();
+    quit_app.set_application_id(None);
+    quit_app.set_flags(quit_app.flags() | gio::ApplicationFlags::NON_UNIQUE);
+    quit_app.register(gio::Cancellable::NONE).unwrap();
+    ActionGroupExt::activate_action(&quit_app, "quit", None);
+}
+
+fn inspector_nlp_and_chips(seen: &Seen) {
+    // NLP event & task live preview and save from inspector title.
+    seen.act("new");
+    seen.entry("What is it?").set_text("Lunch tomorrow at 12");
+    seen.act("save-all");
+    seen.act("new");
+    seen.entry("What is it?").set_text("2 hours for slides by Friday");
+    seen.act("save-all");
+    // Duration chip sets manual time and updates end time.
+    seen.act("new");
+    seen.entry("What is it?").set_text("Quick sync");
+    seen.press("30 min");
+    seen.act("save-all");
+}
+
+fn flip_switch(seen: &Seen, at: usize) {
+    let switches = seen.parts::<gtk::Switch>();
+    switches[at].set_active(true);
+}
+
+fn inspector_task_due_and_done(seen: &Seen) {
+    seen.act("new");
+    seen.entry("What is it?").set_text("Submit form");
+    seen.press("Task");
+    // Switch 0 = All day, switch 1 = Has a due date.
+    flip_switch(seen, 1);
+    seen.act("save-all");
+    seen.piece("Submit form").emit_clicked();
+    // Switch 2 = Mark as done.
+    flip_switch(seen, 2);
+    seen.act("save-all");
+}
+
+fn popover_buttons(root: &gtk::Widget) -> Vec<gtk::Button> {
+    all(root)
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Button>().ok())
+        .collect()
+}
+
+fn date_popover_check(seen: &Seen) {
+    let anchor = seen
+        .parts::<gtk::MenuButton>()
+        .into_iter()
+        .find(|btn| btn.has_css_class("date-anchor"))
+        .expect("date anchor");
+    anchor.popup();
+    let pop = anchor.popover().unwrap().child().unwrap();
+    until("date popover opens", || !popover_buttons(&pop).is_empty());
+    let click_tip = |tip: &str| {
+        popover_buttons(&pop)
+            .into_iter()
+            .find(|b| b.tooltip_text().is_some_and(|t| t == tip))
+            .unwrap()
+            .emit_clicked();
+    };
+    click_tip("Next month");
+    click_tip("Month before");
+    let day_btn = popover_buttons(&pop)
+        .into_iter()
+        .find(|b| b.has_css_class("day") && !b.has_css_class("other"))
+        .unwrap();
+    double_click_day(&day_btn, seen);
+    day_btn.emit_clicked();
+}
+
+fn double_click_day(day_btn: &gtk::Button, seen: &Seen) {
+    let click = day_btn
+        .observe_controllers()
+        .into_iter()
+        .filter_map(|item| item.ok()?.downcast::<gtk::GestureClick>().ok())
+        .next();
+    if let Some(click) = click {
+        click.emit_by_name::<()>("pressed", &[&1_i32, &10.0_f64, &10.0_f64]);
+        click.emit_by_name::<()>("pressed", &[&2_i32, &10.0_f64, &10.0_f64]);
+        seen.act("cancel");
+    }
+}
+
+fn narrow_view_picker_check(seen: &Seen) {
+    seen.0.set_default_size(420, 610);
+    let picker = || {
+        seen.parts::<gtk::MenuButton>()
+            .into_iter()
+            .find(|btn| btn.has_css_class("view-picker") && btn.is_visible())
+    };
+    until("compact view picker appears", || picker().is_some());
+    let menu = picker().unwrap();
+    menu.popup();
+    let list = menu.popover().unwrap().child().unwrap();
+    let item = all(&list)
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::ToggleButton>().ok())
+        .find(|b| b.label().is_some_and(|l| l == "Week"))
+        .unwrap();
+    item.emit_clicked();
+    seen.0.set_default_size(987, 610);
+    until("wide segmented view returns", || {
+        !seen.of_class::<gtk::Box>("segmented").is_empty()
+    });
+}
+
+fn stale_plan_refresh(seen: &Seen) {
+    seen.entry("Example: 2 hours for the report by Friday")
+        .set_text("1 hour for review by Friday");
+    seen.act("ask");
+    until("plan offer appears", || !seen.of_class::<gtk::Box>("offer").is_empty());
+    // Externally mutate calendar.ics while the plan waits so Accept sees a stale calendar.
+    let mut text = fs::read_to_string(kept()).unwrap();
+    let extra = "BEGIN:VEVENT\r\nUID:ext-1\r\nSUMMARY:External\r\nDTSTART;VALUE=DATE:20270501\r\nEND:VEVENT\r\n";
+    text = text.replace("END:VCALENDAR", &format!("{extra}END:VCALENDAR"));
+    fs::write(kept(), text).unwrap();
+    seen.act("accept");
+    until("updated plan notice appears", || {
+        !seen.of_class::<gtk::Box>("note").is_empty() && seen.note().contains("updated plan")
+    });
+    seen.act("not-now");
 }
 
 /// Switching between Day, Week, Month, and Year never unmaps the segmented view bar.
@@ -66,17 +245,39 @@ fn app_menu_check(app: &gtk::Application) {
     for expected in ["Calendar User Guide", "About Calendar", "Quit Calendar"] {
         assert!(names.iter().any(|n| n == expected), "missing {expected} in {names:?}");
     }
-    bee.popdown();
-    seen.act("about");
+    // Clicking About inside the b menu opens the About sheet and closes the popover.
+    popover_buttons(&list)
+        .into_iter()
+        .find(|b| labels_in(b.upcast_ref()).iter().any(|l| l == "About Calendar"))
+        .unwrap()
+        .emit_clicked();
+    verify_about_sheet(&seen);
+    seen.0.close();
+    until("the window is closed", || app.windows().is_empty());
+}
+
+fn verify_about_sheet(seen: &Seen) {
     until("the about window opens", || toplevel("About Calendar").is_some());
     let dialog = toplevel("About Calendar").unwrap();
     until("the about window has its size", || dialog.width() > 0);
     assert!(labels_in(dialog.upcast_ref()).iter().any(|t| t.contains("Prodigy")));
     reach::assert_that_each_control_is_reached(&dialog);
-    close_button(&dialog).emit_clicked();
+    let keys = dialog
+        .observe_controllers()
+        .into_iter()
+        .filter_map(|item| item.ok()?.downcast::<gtk::EventControllerKey>().ok())
+        .next()
+        .unwrap();
+    let none = gtk::gdk::ModifierType::empty();
+    let _: bool = keys.emit_by_name("key-pressed", &[&gtk::gdk::Key::Return.into_glib(), &0_u32, &none]);
+    let _: bool = keys.emit_by_name("key-pressed", &[&gtk::gdk::Key::Escape.into_glib(), &0_u32, &none]);
+    until("the about window closes on Escape", || {
+        toplevel("About Calendar").is_none()
+    });
+    seen.act("about");
+    until("the about window opens again", || toplevel("About Calendar").is_some());
+    close_button(&toplevel("About Calendar").unwrap()).emit_clicked();
     until("the about window closes", || toplevel("About Calendar").is_none());
-    seen.0.close();
-    until("the window is closed", || app.windows().is_empty());
 }
 
 fn labels_in(root: &gtk::Widget) -> Vec<String> {
@@ -137,6 +338,8 @@ fn first_start() {
     assert!(!home.join("data/beonux-calendar/calendar.ics").exists());
     assert!(!home.join("config/beonux-calendar/rules").exists());
     assert!(!home.join("state/beonux-calendar/told").exists());
+    let due = isolated(program, &home).arg("due").output().unwrap();
+    assert!(due.status.success(), "{:?}", due.status);
     let _ = fs::remove_dir_all(&home);
 }
 

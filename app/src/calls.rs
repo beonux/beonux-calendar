@@ -201,12 +201,15 @@ mod tests {
         keep_told(&file, second.minutes()).unwrap();
         assert!(!new.exists());
         assert_eq!(read_told(&file), Some(second));
+        // Corrupt text returns None cleanly.
+        let bad = folder.join("bad");
+        fs::write(&bad, "not-a-number").unwrap();
+        assert_eq!(read_told(&bad), None);
         // An unreadable told file degrades cleanly and is never written over.
         fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
-        if fs::read(&file).is_err() {
-            assert_eq!(read_told(&file), None);
-            assert!(keep_told(&file, first.minutes()).is_err());
-        }
+        assert!(fs::read(&file).is_err());
+        assert_eq!(read_told(&file), None);
+        assert!(keep_told(&file, first.minutes()).is_err());
         fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
         assert_eq!(read_told(&file), Some(second));
         fs::remove_dir_all(folder).unwrap();

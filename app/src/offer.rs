@@ -349,4 +349,40 @@ mod tests {
             "Book needs 10 h by Tuesday 5 January, 14:00."
         );
     }
+
+    #[test]
+    fn room_and_partial_reasons_are_shown() {
+        let monday = Day::new(2027, 1, 4).unwrap();
+        let at = |day: i64, hour: u16| Moment::new(monday.plus(day), hour * 60).unwrap();
+        let whole = Event::new("whole", "Whole", When::days(monday, monday));
+        let cal = Calendar {
+            events: vec![whole],
+            ..Calendar::default()
+        };
+        let plan = Plan {
+            moves: vec![Move {
+                id: "m".into(),
+                from: Some(When::times(at(0, 9), at(0, 10))),
+                to: When::times(at(0, 10), at(0, 11)),
+                why: Why::Room,
+                is_nearest: false,
+            }],
+            left: vec!["whole".into()],
+            is_partly: true,
+        };
+        let told = Proposal {
+            calendar: &cal,
+            new: &[],
+            plan: &plan,
+            others: &[],
+            is_chosen: false,
+            hours: Hours::default(),
+            today: monday,
+        };
+        let reasons = told.reasons();
+        assert!(reasons.iter().any(|r| r.contains("earlier-due task")));
+        assert!(reasons.iter().any(|r| r.contains("not every order was tried")));
+        assert!(reasons.iter().any(|r| r.contains("Whole needs")));
+        assert_eq!(told.due("missing"), None);
+    }
 }

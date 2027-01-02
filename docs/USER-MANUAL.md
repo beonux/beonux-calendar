@@ -100,6 +100,7 @@ Ctrl and S saves a copy of all your events as such a file. Other calendars can r
 | Ctrl+O | Open a calendar file |
 | Ctrl+S | Save a copy |
 | Escape | Leave the fields or the search |
+| F1 | Open Calendar User Guide |
 | Ctrl+W, Ctrl+Q | Close the window |
 
 ## Where your events are

@@ -52,7 +52,8 @@ Figure 1. The way of an event. The window gives it to the rules, keeps the whole
 | :--- | :--- | :--- |
 | Tests of the rules | Every day of 9,999 years, 4,000 full weeks with a plan, rhythms, files of other programs | [core/tests](../core/tests) |
 | Tests of the window | What a person does, in a wide and in a narrow window | [app/tests](../app/tests) |
-| Lean | The first free time of a plan covers nothing and lies within the hours, events that overlap never share a column, a week holds its days, and every day finds its month again | [proofs](../proofs/CalendarProofs) |
+| Lean | The first free time of a plan covers nothing and lies within the hours, events that overlap never share a column, a week holds its days, a 42-day month page covers its month, weekday rotations invert, and polling windows partition without duplicates | [proofs](../proofs/CalendarProofs) |
+| Anneal | Compiled Rust MIR matches the Lean specifications for task due windows (`due::is_due`) and span overlap (`overlap::overlaps`) | [proofs/anneal](../proofs/anneal) |
 | Fuzzing | Random files, which are written and read again, random rhythms, compared with counting day by day, and typed lines | [fuzz](../fuzz) |
 | Benchmarks | A limit of time for each step | [core/benches](../core/benches) |
 | cargo-deny | Licences and advisories of the packages | [deny.toml](../deny.toml) |

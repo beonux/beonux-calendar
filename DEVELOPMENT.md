@@ -9,6 +9,7 @@
 | `make bench` | Fails when a limit of time is passed | Rust |
 | `make coverage` | Names each region of `core` that no test reaches | the llvm-tools of Rust |
 | `make lean` | Checks the proofs | the Lean toolchain in `proofs/lean-toolchain` |
+| `make anneal` | Checks compiled Rust decisions against their Lean specifications | `cargo-anneal` (`0.2.0-alpha.19`) |
 | `make fuzz` | Sends random files and rhythms | cargo-fuzz, nightly Rust |
 | `make install DESTDIR=...` | Builds the app and puts it into a system tree | as `make window` |
 

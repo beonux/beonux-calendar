@@ -469,9 +469,9 @@ fn build_views(weak: &Weak<Window>, open: &Open, add: &Add) -> (Rc<Month>, Year,
         let from = at_a_good_hour(day);
         new(from, from.plus(60));
     };
-    let month = Month::new(false, open_day.clone(), |_| {});
+    let month = Month::new(false, open_day.clone(), None::<fn(Day)>);
     let year = Year::new(open_month, open_day.clone());
-    let small = Month::new(true, choose, on_day);
+    let small = Month::new(true, choose, Some(on_day));
     let week = Week::new(open_day, open.clone(), add);
     (month, year, small, week)
 }
@@ -484,7 +484,10 @@ fn next(event: &Event, from: Day) -> Day {
 
 /// The next full hour on this day, or nine o'clock when that would be tomorrow.
 fn at_a_good_hour(day: Day) -> Moment {
-    let hour = now().minute / 60 + 1;
-    let hour = if hour < 23 { hour } else { 9 };
+    at_a_good_hour_at(day, now().minute / 60 + 1)
+}
+
+pub(crate) fn at_a_good_hour_at(day: Day, next_hour: u16) -> Moment {
+    let hour = if next_hour < 23 { next_hour } else { 9 };
     Moment::new(day, hour * 60).expect("a day has this hour")
 }

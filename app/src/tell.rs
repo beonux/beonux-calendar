@@ -105,6 +105,11 @@ mod tests {
         assert!(
             ask(&["list", "2026-12-30", "nonsense"]).is_some_and(|answer| answer.is_ok_and(|a| a.starts_with('[')))
         );
-        assert!(day("2026-12").is_none() && day("2026-12-x").is_none() && day("2026-02-30").is_none());
+        assert!(
+            day("2026-12").is_none()
+                && day("2026-12-x").is_none()
+                && day("2026-02-30").is_none()
+                && day("3000000000-01-01").is_none()
+        );
     }
 }
