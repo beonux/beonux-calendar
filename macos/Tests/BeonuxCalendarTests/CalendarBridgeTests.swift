@@ -86,6 +86,7 @@ struct CalendarBridgeTests {
     var draft = EditableEvent(startingAt: today, minute: 540)
     draft.title = "Dentist"
     draft.place = "High Street"
+    draft.colour = "green"
 
     let focus = try client.saveEvent(draft, allOccurrences: true, nowDay: today, nowMinute: 500)
     #expect(focus == today)
@@ -102,6 +103,7 @@ struct CalendarBridgeTests {
     #expect(snapshot.week.count == 7)
     #expect(snapshot.side.count == 1)
     #expect(snapshot.side[0].title == "Dentist")
+    #expect(snapshot.side[0].colour == "green")
 
     let undone = try client.undo(nowDay: today, nowMinute: 505)
     #expect(undone == true)

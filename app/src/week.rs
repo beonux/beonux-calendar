@@ -272,6 +272,9 @@ fn text(shown: &Shown<'_>, on: Day) -> gtk::Label {
 
 fn button(label: &gtk::Label, shown: &Shown<'_>, on: Day, open: &Open) -> gtk::Button {
     let button = gtk::Button::builder().child(label).css_classes(["piece"]).build();
+    if !shown.event.colour.is_empty() {
+        button.add_css_class(&format!("colour-{}", shown.event.colour));
+    }
     let about = format!("{}, {}", title(&shown.event.title), crate::words::time(shown.when, on));
     button.set_tooltip_text(Some(&about));
     button.update_property(&[Property::Label(&about), Property::Description(&say("Open this event"))]);

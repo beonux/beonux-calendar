@@ -59,6 +59,8 @@ pub struct Event {
     pub place: String,
     /// What a person wrote about it.
     pub notes: String,
+    /// Optional event colour name (RFC 7986 `COLOR`, empty for default accent).
+    pub colour: String,
     /// When it is for the first time.
     pub when: When,
     /// Whether and how it comes back.
@@ -78,6 +80,7 @@ impl Event {
             title: title.to_owned(),
             place: String::new(),
             notes: String::new(),
+            colour: String::new(),
             when,
             repeat: None,
             skipped: Vec::new(),

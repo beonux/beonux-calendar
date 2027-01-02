@@ -87,7 +87,7 @@ private struct DayListView: View {
                 .frame(maxWidth: .infinity, minHeight: BeonuxLayout.minTarget, alignment: .leading)
                 .overlay(alignment: .leading) {
                   RoundedRectangle(cornerRadius: BeonuxLayout.step2)
-                    .fill(theme.accent)
+                    .fill(theme.eventColor(for: occurrence.colour))
                     .frame(width: BeonuxLayout.step3)
                     .padding(.vertical, BeonuxLayout.step5)
                 }
@@ -232,6 +232,9 @@ private struct EventEditorView: View {
 
             beonuxField(placeholder: Words.say("Place"), text: placeBinding)
 
+            fieldLabel(Words.say("Colour"))
+            colourSelectorRow(selected: draft.colour)
+
             fieldLabel(Words.say("Notes"))
             TextEditor(text: notesBinding)
               .font(BeonuxTheme.font(size: 13))
@@ -268,6 +271,32 @@ private struct EventEditorView: View {
     Text(title)
       .font(BeonuxTheme.font(size: 12))
       .foregroundStyle(theme.quiet)
+  }
+
+  private func colourSelectorRow(selected: String) -> some View {
+    HStack(spacing: BeonuxLayout.step3) {
+      ForEach(BeonuxTheme.eventColourChoices, id: \.key) { choice in
+        let isSelected = selected.lowercased() == choice.key
+        Button {
+          store.editingEvent?.colour = choice.key
+        } label: {
+          Circle()
+            .fill(theme.eventColor(for: choice.key))
+            .frame(width: BeonuxLayout.step21, height: BeonuxLayout.step21)
+            .overlay(
+              Circle()
+                .strokeBorder(isSelected ? theme.text : theme.edge, lineWidth: isSelected ? 3 : 1)
+            )
+            .frame(width: BeonuxLayout.visibleControl, height: BeonuxLayout.visibleControl)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(Words.say(choice.label))
+        .accessibilityLabel("\(Words.say("Colour")), \(Words.say(choice.label))")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("cal:colour:\(choice.key.isEmpty ? "default" : choice.key)")
+      }
+    }
   }
 
   private func beonuxField(

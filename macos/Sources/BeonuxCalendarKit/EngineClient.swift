@@ -11,6 +11,8 @@ public struct EventOccurrence: Codable, Hashable, Identifiable, Sendable {
   public let title: String
   /// Event location.
   public let place: String
+  /// Optional RFC 7986 event colour name (`""`, `"blue"`, `"green"`, `"amber"`, `"red"`, `"purple"`).
+  public let colour: String
   /// True for whole-day events.
   public let allDay: Bool
   /// Epoch day number of the occurrence start.
@@ -31,7 +33,7 @@ public struct EventOccurrence: Codable, Hashable, Identifiable, Sendable {
   public let endsOnDay: Bool
 
   enum CodingKeys: String, CodingKey {
-    case id, title, place, year, month, date
+    case id, title, place, colour, year, month, date
     case allDay = "all_day"
     case occurrenceDay = "occurrence_day"
     case fromMinute = "from_minute"
@@ -68,6 +70,8 @@ public struct TimedBlock: Codable, Hashable, Identifiable, Sendable {
   public let title: String
   /// Event location.
   public let place: String
+  /// Optional event colour name.
+  public let colour: String
   /// Epoch day number of this occurrence's start.
   public let occurrenceDay: Int
   /// Start minute within this column (`0...1440`).
@@ -80,7 +84,7 @@ public struct TimedBlock: Codable, Hashable, Identifiable, Sendable {
   public let lanes: Int
 
   enum CodingKeys: String, CodingKey {
-    case id, title, place, lane, lanes
+    case id, title, place, colour, lane, lanes
     case occurrenceDay = "occurrence_day"
     case fromMinute = "from_minute"
     case toMinute = "to_minute"
@@ -159,6 +163,8 @@ public struct EditableEvent: Codable, Equatable, Sendable {
   public var place: String
   /// Notes text.
   public var notes: String
+  /// Event colour name (`""` for default accent).
+  public var colour: String
   /// Whether the event lasts whole days.
   public var allDay: Bool
   /// Start day number.
@@ -177,7 +183,7 @@ public struct EditableEvent: Codable, Equatable, Sendable {
   public var repeating: Bool
 
   enum CodingKeys: String, CodingKey {
-    case id, title, place, notes, repeating
+    case id, title, place, notes, colour, repeating
     case allDay = "all_day"
     case fromDay = "from_day"
     case fromMinute = "from_minute"
@@ -194,6 +200,7 @@ public struct EditableEvent: Codable, Equatable, Sendable {
     title = try container.decode(String.self, forKey: .title)
     place = try container.decode(String.self, forKey: .place)
     notes = try container.decode(String.self, forKey: .notes)
+    colour = try container.decodeIfPresent(String.self, forKey: .colour) ?? ""
     allDay = try container.decode(Bool.self, forKey: .allDay)
     fromDay = try container.decode(Int.self, forKey: .fromDay)
     fromMinute = try container.decode(Int.self, forKey: .fromMinute)
@@ -217,6 +224,7 @@ public struct EditableEvent: Codable, Equatable, Sendable {
     self.title = ""
     self.place = ""
     self.notes = ""
+    self.colour = ""
     self.allDay = false
     self.fromDay = day.rawValue
     self.fromMinute = clamped
@@ -372,6 +380,7 @@ public final class EngineClient: @unchecked Sendable {
       "title": event.title,
       "place": event.place,
       "notes": event.notes,
+      "colour": event.colour,
       "all_day": event.allDay,
       "from_day": event.fromDay,
       "from_minute": event.fromMinute,
@@ -461,6 +470,7 @@ public final class EngineClient: @unchecked Sendable {
       "title": event.title,
       "place": event.place,
       "notes": event.notes,
+      "colour": event.colour,
       "all_day": event.allDay,
       "from_day": event.fromDay,
       "from_minute": event.fromMinute,

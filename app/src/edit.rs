@@ -26,6 +26,16 @@ pub const REPEATS: [&str; 8] = [
 ];
 const AS_NOW: usize = 7;
 
+/// Event colour choices (empty is the default theme accent).
+pub const COLOURS: [(&str, &str); 6] = [
+    ("", "Default"),
+    ("blue", "Blue"),
+    ("green", "Green"),
+    ("amber", "Amber"),
+    ("red", "Red"),
+    ("purple", "Purple"),
+];
+
 /// The fields of one event.
 pub struct Editor {
     /// Everything.
@@ -40,6 +50,8 @@ pub struct Editor {
     last: Rc<DayField>,
     ends_row: gtk::Box,
     place: gtk::Entry,
+    colour: RefCell<String>,
+    swatches: Vec<(String, gtk::ToggleButton)>,
     notes: gtk::TextView,
     /// Minutes, or days when it lasts whole ones. They stay when the start moves.
     long: Cell<i64>,
@@ -75,6 +87,8 @@ impl Editor {
             last: DayField::new(&say("Last time on")),
             ends_row: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
             place: entry(&say("Place")),
+            colour: RefCell::new(String::new()),
+            swatches: make_swatches(),
             notes: gtk::TextView::builder()
                 .wrap_mode(gtk::WrapMode::WordChar)
                 .accepts_tab(false)
@@ -119,6 +133,14 @@ impl Editor {
         self.ends_row.append(&self.last.button);
         fields.append(&self.ends_row);
         fields.append(&self.place);
+        fields.append(
+            &gtk::Label::builder()
+                .label(say("Colour"))
+                .xalign(0.0)
+                .css_classes(["quiet"])
+                .build(),
+        );
+        fields.append(&swatch_row(&self.swatches));
         fields.append(
             &gtk::Label::builder()
                 .label(say("Notes"))
@@ -166,6 +188,17 @@ impl Editor {
             // The first button of the window that saves. An event that repeats asks for a choice.
             let _ = title.activate_action("win.enter", None);
         });
+        for (key, button) in &self.swatches {
+            let weak = Rc::downgrade(self);
+            let chosen = key.clone();
+            button.connect_toggled(move |button| {
+                if button.is_active() {
+                    if let Some(this) = weak.upgrade() {
+                        this.colour.replace(chosen.clone());
+                    }
+                }
+            });
+        }
     }
 
     /// The start has moved, and the end goes with it.
@@ -248,6 +281,7 @@ impl Editor {
     fn fill(self: &Rc<Self>, event: &Event, when: When) {
         self.title.set_text(&event.title);
         self.place.set_text(&event.place);
+        self.select_colour(&event.colour);
         self.notes.buffer().set_text(&event.notes);
         let (from, to) = match when {
             When::Times(from, to) => (from, to),
@@ -301,6 +335,7 @@ impl Editor {
         };
         event.title = self.title.text().trim().to_owned();
         event.place = self.place.text().trim().to_owned();
+        event.colour = self.colour.borrow().clone();
         let notes = self.notes.buffer();
         event.notes = notes
             .text(&notes.start_iter(), &notes.end_iter(), false)
@@ -317,6 +352,44 @@ impl Editor {
         }
         event
     }
+
+    fn select_colour(&self, wanted: &str) {
+        self.colour.replace(wanted.to_owned());
+        for (key, button) in &self.swatches {
+            button.set_active(key == wanted);
+        }
+    }
+}
+
+fn make_swatches() -> Vec<(String, gtk::ToggleButton)> {
+    let mut group: Option<gtk::ToggleButton> = None;
+    COLOURS
+        .iter()
+        .map(|&(key, label)| {
+            let button = gtk::ToggleButton::builder()
+                .css_classes(["swatch"])
+                .tooltip_text(say(label))
+                .build();
+            if !key.is_empty() {
+                button.add_css_class(&format!("colour-{key}"));
+            }
+            if let Some(first) = &group {
+                button.set_group(Some(first));
+            } else {
+                button.set_active(true);
+                group = Some(button.clone());
+            }
+            (key.to_owned(), button)
+        })
+        .collect()
+}
+
+fn swatch_row(swatches: &[(String, gtk::ToggleButton)]) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 5);
+    for (_, button) in swatches {
+        row.append(button);
+    }
+    row
 }
 
 /// The line of the list for how an event comes back, and its last day.

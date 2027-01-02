@@ -60,6 +60,29 @@ public struct BeonuxTheme: Equatable, Sendable {
     colorScheme == .dark ? .dusk : .porcelain
   }
 
+  /// Canonical six event colours shared across Linux GTK4 and macOS SwiftUI.
+  public static let eventColourChoices: [(key: String, label: String)] = [
+    ("", "Default"),
+    ("blue", "Blue"),
+    ("green", "Green"),
+    ("amber", "Amber"),
+    ("red", "Red"),
+    ("purple", "Purple"),
+  ]
+
+  /// Returns the WCAG-tuned swatch colour for an event colour key (empty = theme accent).
+  public func eventColor(for key: String) -> Color {
+    let dark = self == .dusk
+    switch key.lowercased() {
+    case "blue": return dark ? colorFromHex(0x7CC4FF) : colorFromHex(0x1D5FA7)
+    case "green": return dark ? colorFromHex(0x7CE3A6) : colorFromHex(0x1D6F42)
+    case "amber": return dark ? colorFromHex(0xF6C86E) : colorFromHex(0x9A5B00)
+    case "red": return dark ? colorFromHex(0xFFA9A3) : colorFromHex(0xA62626)
+    case "purple": return dark ? colorFromHex(0xD5A6FF) : colorFromHex(0x6B2FA0)
+    default: return accent
+    }
+  }
+
   /// Uses `Beonux Sans` when installed on macOS, falling back to the system font.
   public static let hasBeonuxFont: Bool = NSFont(name: "Beonux Sans", size: 13) != nil
 

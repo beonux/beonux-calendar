@@ -112,9 +112,9 @@ public struct WeekView: View {
             .buttonStyle(
               BeonuxSurfaceButtonStyle(
                 background: theme.raised,
-                border: theme.accent,
-                hoverBorder: theme.accent,
-                activeBorder: theme.accent,
+                border: theme.eventColor(for: occurrence.colour),
+                hoverBorder: theme.eventColor(for: occurrence.colour),
+                activeBorder: theme.eventColor(for: occurrence.colour),
                 cornerRadius: 5
               )
             )
@@ -199,9 +199,9 @@ private struct WeekColumnGridView: View {
             BeonuxSurfaceButtonStyle(
               background: theme.raised,
               hoverBackground: theme.card,
-              border: theme.edge,
-              hoverBorder: theme.accent,
-              activeBorder: theme.accent,
+              border: theme.eventColor(for: block.colour),
+              hoverBorder: theme.eventColor(for: block.colour),
+              activeBorder: theme.eventColor(for: block.colour),
               cornerRadius: 8
             )
           )

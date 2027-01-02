@@ -137,6 +137,7 @@ impl<'a> Found<'a> {
             "SUMMARY" => self.event.title = text(),
             "LOCATION" => self.event.place = text(),
             "DESCRIPTION" => self.event.notes = text(),
+            "COLOR" => self.event.colour = text(),
             "DTSTART" => self.from = self.time(line, &line.value),
             "DTEND" => self.to = self.time(line, &line.value),
             "DURATION" => self.long = duration(&line.value),

@@ -117,13 +117,14 @@ pub fn encode_event(event: &Event) -> String {
     let end_json = end_day.map_or_else(|| "null".to_owned(), |day| day.number().to_string());
     let repeating = event.repeat.is_some();
     format!(
-        "{{\"ok\":true,\"id\":{},\"title\":{},\"place\":{},\"notes\":{},\"all_day\":{all_day},\
+        "{{\"ok\":true,\"id\":{},\"title\":{},\"place\":{},\"notes\":{},\"colour\":{},\"all_day\":{all_day},\
          \"from_day\":{},\"from_minute\":{from_minute},\"to_day\":{},\"to_minute\":{to_minute},\
          \"repeat_choice\":{choice},\"repeat_end_day\":{end_json},\"repeating\":{repeating}}}",
         quote(&event.id),
         quote(&event.title),
         quote(&event.place),
         quote(&event.notes),
+        quote(&event.colour),
         from_day.number(),
         to_day.number(),
     )
@@ -226,10 +227,11 @@ fn encode_week_column(day: Day, events: &[Shown<'_>]) -> String {
 fn encode_timed_block(shown: Shown<'_>, from: i64, to: i64, lane: Lane) -> String {
     let first = shown.when.touches().0;
     format!(
-        "{{\"id\":{},\"title\":{},\"place\":{},\"occurrence_day\":{},\"from_minute\":{from},\"to_minute\":{to},\"lane\":{},\"lanes\":{}}}",
+        "{{\"id\":{},\"title\":{},\"place\":{},\"colour\":{},\"occurrence_day\":{},\"from_minute\":{from},\"to_minute\":{to},\"lane\":{},\"lanes\":{}}}",
         quote(&shown.event.id),
         quote(&shown.event.title),
         quote(&shown.event.place),
+        quote(&shown.event.colour),
         first.number(),
         lane.at,
         lane.of
@@ -262,12 +264,13 @@ fn encode_search_list(calendar: &Calendar, query: &str, today: Day) -> String {
 fn encode_search_hit(event: &Event, day: Day) -> String {
     let date = day.date();
     format!(
-        "{{\"id\":{},\"title\":{},\"place\":{},\"all_day\":true,\"occurrence_day\":{},\
+        "{{\"id\":{},\"title\":{},\"place\":{},\"colour\":{},\"all_day\":true,\"occurrence_day\":{},\
          \"year\":{},\"month\":{},\"date\":{},\"from_minute\":null,\"to_minute\":null,\
          \"starts_on_day\":true,\"ends_on_day\":true}}",
         quote(&event.id),
         quote(&event.title),
         quote(&event.place),
+        quote(&event.colour),
         day.number(),
         date.year,
         date.month,
@@ -283,12 +286,13 @@ fn encode_occurrence(shown: Shown<'_>, on: Day) -> String {
         When::Times(from, to) => (false, from.minute.to_string(), to.minute.to_string()),
     };
     format!(
-        "{{\"id\":{},\"title\":{},\"place\":{},\"all_day\":{all_day},\"occurrence_day\":{},\
+        "{{\"id\":{},\"title\":{},\"place\":{},\"colour\":{},\"all_day\":{all_day},\"occurrence_day\":{},\
          \"year\":{},\"month\":{},\"date\":{},\"from_minute\":{from_json},\"to_minute\":{to_json},\
          \"starts_on_day\":{},\"ends_on_day\":{}}}",
         quote(&shown.event.id),
         quote(&shown.event.title),
         quote(&shown.event.place),
+        quote(&shown.event.colour),
         first.number(),
         date.year,
         date.month,

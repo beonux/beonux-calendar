@@ -53,6 +53,7 @@ fn one(event: &Event, now: Moment, into: &mut String) {
         ("SUMMARY", &event.title),
         ("LOCATION", &event.place),
         ("DESCRIPTION", &event.notes),
+        ("COLOR", &event.colour),
     ] {
         if !text.is_empty() {
             line(&format!("{name}:{}", escaped(text)));

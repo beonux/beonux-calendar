@@ -156,13 +156,13 @@ private struct MonthCellView: View {
         .overlay {
           if occurrence.allDay {
             RoundedRectangle(cornerRadius: 3)
-              .strokeBorder(theme.accent, lineWidth: 1)
+              .strokeBorder(theme.eventColor(for: occurrence.colour), lineWidth: 1)
           }
         }
         .overlay(alignment: .leading) {
           if !occurrence.allDay {
             Rectangle()
-              .fill(theme.accent)
+              .fill(theme.eventColor(for: occurrence.colour))
               .frame(width: 2)
           }
         }

@@ -375,6 +375,7 @@ struct SaveInput {
     title: String,
     place: String,
     notes: String,
+    colour: String,
     when: When,
     repeat_choice: usize,
     repeat_end_day: Option<Day>,
@@ -403,6 +404,7 @@ impl SaveInput {
             title: text_field(fields, "title").unwrap_or("").trim().to_owned(),
             place: text_field(fields, "place").unwrap_or("").trim().to_owned(),
             notes: text_field(fields, "notes").unwrap_or("").trim_end().to_owned(),
+            colour: text_field(fields, "colour").unwrap_or("").trim().to_lowercase(),
             when,
             repeat_choice: integer_field(fields, "repeat_choice").unwrap_or(0).max(0) as usize,
             repeat_end_day: day_field(fields, "repeat_end_day"),
@@ -429,6 +431,7 @@ fn build_event(input: &SaveInput, original: Option<&Event>) -> Event {
     event.title = input.title.clone();
     event.place = input.place.clone();
     event.notes = input.notes.clone();
+    event.colour = input.colour.clone();
     apply_repeat(&mut event, input, original.is_some());
     event
 }

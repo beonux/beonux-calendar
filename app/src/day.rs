@@ -100,6 +100,9 @@ impl List {
             parts.append(&line(&event.place, "quiet"));
         }
         let button = gtk::Button::builder().child(&parts).css_classes(["row"]).build();
+        if !event.colour.is_empty() {
+            button.add_css_class(&format!("colour-{}", event.colour));
+        }
         let (id, open) = (event.id.clone(), self.open.clone());
         button.connect_clicked(move |_| open(&id, first));
         self.list.append(&button);

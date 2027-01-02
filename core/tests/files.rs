@@ -59,6 +59,7 @@ fn what_is_written_is_read_again() {
         );
         event.place = "Rue de l’Église; 3".into();
         event.notes = "https://example.org/?a=b:c".into();
+        event.colour = if number % 2 == 0 { "blue".into() } else { String::new() };
         event.repeat = every.map(|every| Repeat { every, step, end });
         event.skipped = vec![first.plus(7), first.plus(70)];
         event.other = vec![

@@ -117,6 +117,13 @@ public enum Words {
     "Open a Calendar File": "Ouvrir un fichier de calendrier",
     "Save a Copy": "Enregistrer une copie",
     "App menu": "Menu de l’app",
+    "Colour": "Couleur",
+    "Default": "Par défaut",
+    "Blue": "Bleu",
+    "Green": "Vert",
+    "Amber": "Ambre",
+    "Red": "Rouge",
+    "Purple": "Violet",
     "About Calendar": "À propos de Calendrier",
     "Quit Calendar": "Quitter Calendrier",
   ]
