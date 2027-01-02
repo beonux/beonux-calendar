@@ -4,7 +4,10 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-use beonux_calendar_core::{Calendar, Day, Moment, write};
+use beonux_calendar_bridge::Store as BridgeStore;
+use beonux_calendar_bridge::nlp::parse_natural_event;
+use beonux_calendar_bridge::templates::{EventTemplate, upsert_template};
+use beonux_calendar_core::{Calendar, Day, Event, Moment, When, write};
 use beonux_look::button::{round, toggle};
 use beonux_look::menu::{self, Line};
 use gtk::prelude::*;
@@ -18,8 +21,10 @@ use crate::week::{Add, Open, Week};
 use crate::words::{month, now, say};
 
 /// The keys of each action.
-pub const KEYS: [(&str, &[&str]); 12] = [
+pub const KEYS: [(&str, &[&str]); 14] = [
     ("win.new", &["<Control>n"]),
+    ("win.quick", &["<Control>k"]),
+    ("win.duplicate", &["<Control>d"]),
     ("win.today", &["<Control>t"]),
     ("win.back", &["Page_Up"]),
     ("win.on", &["Page_Down"]),
@@ -54,6 +59,7 @@ pub struct Window {
     both: gtk::Box,
     side: gtk::Stack,
     search: gtk::SearchEntry,
+    quick: gtk::Entry,
     list: List,
     editor: Rc<Editor>,
     note: Note,
@@ -109,11 +115,17 @@ impl Window {
             .css_classes(["field"])
             .visible(false)
             .build();
+        let quick = gtk::Entry::builder()
+            .placeholder_text(say("Lunch with Sarah next Friday at 12:30 for 1h"))
+            .css_classes(["field"])
+            .visible(false)
+            .build();
         let beside = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(8)
             .css_classes(["beside"])
             .build();
+        beside.append(&quick);
         beside.append(&search);
         beside.append(&side);
         let both = gtk::Box::builder()
@@ -157,6 +169,7 @@ impl Window {
             both,
             side,
             search,
+            quick,
             list,
             editor,
             note,
@@ -180,6 +193,9 @@ impl Window {
         let weak = Rc::downgrade(self);
         self.search
             .connect_search_changed(move |_| weak.upgrade().iter().for_each(Self::show));
+        let weak = Rc::downgrade(self);
+        self.quick
+            .connect_activate(move |_| weak.upgrade().iter().for_each(Self::commit_quick));
         // Another program, such as the top bar, may write the same file.
         let folder = self.store.file().parent().map(gio::File::for_path);
         let watch = folder.and_then(|folder| {
@@ -376,16 +392,96 @@ impl Window {
         }
     }
 
-    /// Escape closes what lies on top: the note, the fields, or the search.
+    /// Escape closes what lies on top: the note, the fields, quick entry, or the search.
     fn cancel(self: &Rc<Self>) {
         self.offered.take();
         if self.side.visible_child_name().as_deref() == Some("event") {
             self.side.set_visible_child_name("day");
             self.month.focus(self.chosen.get());
+        } else if self.quick.is_visible() {
+            self.quick.set_visible(false);
+            self.quick.set_text("");
         } else if self.search.is_visible() {
             self.search();
         }
         self.note.all.set_visible(false);
+    }
+
+    fn toggle_quick(self: &Rc<Self>) {
+        let on = !self.quick.is_visible();
+        self.quick.set_visible(on);
+        self.quick.set_text("");
+        if on {
+            self.quick.grab_focus();
+        }
+    }
+
+    fn commit_quick(self: &Rc<Self>) {
+        let text = self.quick.text().trim().to_owned();
+        if text.is_empty() {
+            return;
+        }
+        let now = now();
+        let draft = parse_natural_event(&text, self.chosen.get(), now.minute);
+        let when = if draft.all_day {
+            When::days(draft.from_day, draft.to_day)
+        } else {
+            let from = Moment::new(draft.from_day, draft.from_minute).unwrap_or(now);
+            let to = Moment::new(draft.to_day, draft.to_minute).unwrap_or_else(|| from.plus(60));
+            When::times(from, to)
+        };
+        let id = glib::uuid_string_random().to_string();
+        let mut event = Event::new(&id, if draft.title.is_empty() { &text } else { &draft.title }, when);
+        event.place = draft.place;
+        event.colour = draft.colour;
+        let focus = draft.from_day;
+        let kept = self.store.change(|calendar| calendar.put(event));
+        self.quick.set_text("");
+        self.quick.set_visible(false);
+        self.after(kept, &say("Saved."), focus);
+    }
+
+    fn duplicate(self: &Rc<Self>) {
+        if self.side.visible_child_name().as_deref() != Some("event") {
+            return;
+        }
+        self.editor.duplicate_as_new();
+        self.note.say(&say("Duplicated. Press Done to save the copy."), None);
+    }
+
+    fn save_template(self: &Rc<Self>) {
+        if self.side.visible_child_name().as_deref() != Some("event") {
+            return;
+        }
+        let id = glib::uuid_string_random().to_string();
+        let event = self.editor.read(&id, true);
+        let name = if event.title.is_empty() {
+            say("New Event")
+        } else {
+            event.title.clone()
+        };
+        let (all_day, duration_minutes) = match event.when {
+            When::Days(..) => (true, 60),
+            When::Times(from, to) => (false, (to.minutes() - from.minutes()).clamp(15, 1_440)),
+        };
+        let template = EventTemplate {
+            id,
+            name,
+            title: event.title,
+            place: event.place,
+            notes: event.notes,
+            colour: event.colour,
+            all_day,
+            duration_minutes,
+            repeat_choice: 0,
+        };
+        let bridge_store = BridgeStore::at(self.store.file().to_path_buf());
+        let text = if upsert_template(&bridge_store, template).is_ok() {
+            say("Template saved.")
+        } else {
+            say("Your change could not be saved. Your other events are safe. Try again.")
+        };
+        self.note.say(&text, None);
     }
 
     fn search(self: &Rc<Self>) {
@@ -467,8 +563,11 @@ impl Window {
     }
 
     fn add_actions(self: &Rc<Self>) {
-        let does: [(&str, Does); 16] = [
+        let does: [(&str, Does); 19] = [
             ("new", |this| this.write_new(at_a_good_hour(this.chosen.get()))),
+            ("quick", Self::toggle_quick),
+            ("duplicate", Self::duplicate),
+            ("save-template", Self::save_template),
             ("today", |this| this.choose(now().day)),
             ("back", |this| this.turn(-1)),
             ("on", |this| this.turn(1)),
@@ -591,8 +690,9 @@ fn bar(title: &gtk::Label) -> gtk::Box {
 }
 
 fn menu() -> gtk::MenuButton {
-    let (new, undo, open, copy) = (
+    let (new, quick, undo, open, copy) = (
         say("New Event"),
+        say("Quick Entry"),
         say("Undo"),
         say("Open a Calendar File"),
         say("Save a Copy"),
@@ -607,6 +707,7 @@ fn menu() -> gtk::MenuButton {
         &say("App menu"),
         &[
             line("list-add-symbolic", &new, "Ctrl N", "win.new"),
+            line("starred-symbolic", &quick, "Ctrl K", "win.quick"),
             line("edit-undo-symbolic", &undo, "Ctrl Z", "win.undo"),
             line("document-open-symbolic", &open, "Ctrl O", "win.open"),
             line("document-save-as-symbolic", &copy, "", "win.copy"),

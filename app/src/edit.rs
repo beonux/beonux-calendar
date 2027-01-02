@@ -59,6 +59,8 @@ pub struct Editor {
     was: RefCell<Option<(Event, Day)>>,
     alone: gtk::Box,
     many: gtk::Box,
+    duplicate: gtk::Button,
+    save_template: gtk::Button,
     delete: gtk::Button,
 }
 
@@ -98,6 +100,8 @@ impl Editor {
             was: RefCell::default(),
             alone: gtk::Box::builder().spacing(8).homogeneous(true).build(),
             many: gtk::Box::builder().orientation(gtk::Orientation::Vertical).build(),
+            duplicate: action(&say("Duplicate"), "win.duplicate", "plain"),
+            save_template: action(&say("Save Template"), "win.save-template", "plain"),
             delete: action(&say("Delete Event"), "win.delete-all", "danger"),
         });
         this.build();
@@ -150,6 +154,8 @@ impl Editor {
         );
         self.notes.update_property(&[Property::Label(&say("Notes"))]);
         fields.append(&self.notes);
+        fields.append(&self.save_template);
+        fields.append(&self.duplicate);
         fields.append(&self.delete);
         let room = gtk::ScrolledWindow::builder()
             .child(&fields)
@@ -261,6 +267,7 @@ impl Editor {
             &Event::new("", "", When::times(at, at.plus(60))),
             When::times(at, at.plus(60)),
         );
+        self.duplicate.set_visible(false);
         self.delete.set_visible(false);
     }
 
@@ -275,7 +282,17 @@ impl Editor {
             say("Delete Event")
         };
         self.delete.set_label(&name);
+        self.duplicate.set_visible(true);
         self.delete.set_visible(true);
+    }
+
+    /// Turn the open event into a fresh unsaved copy so pressing Done creates a duplicate.
+    pub fn duplicate_as_new(&self) {
+        self.was.replace(None);
+        self.duplicate.set_visible(false);
+        self.delete.set_visible(false);
+        self.shows();
+        self.title.grab_focus();
     }
 
     fn fill(self: &Rc<Self>, event: &Event, when: When) {

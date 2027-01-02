@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The chosen day beside the page, with everything that is on it. The same list shows what a search has found.
 
+use beonux_calendar_bridge::nlp::extract_meeting_link;
 use beonux_calendar_core::{Calendar, Day, Event, When};
+use gtk::gio;
 use gtk::prelude::*;
 
 use crate::month::{empty, title};
@@ -106,6 +108,17 @@ impl List {
         let (id, open) = (event.id.clone(), self.open.clone());
         button.connect_clicked(move |_| open(&id, first));
         self.list.append(&button);
+        if let Some(link) = extract_meeting_link(&event.place, &event.notes) {
+            let join = gtk::Button::builder()
+                .label(format!("{} {}", say("Join"), link.provider))
+                .css_classes(["main"])
+                .build();
+            let url = link.url;
+            join.connect_clicked(move |_| {
+                gtk::UriLauncher::new(&url).launch(gtk::Window::NONE, gio::Cancellable::NONE, |_| ());
+            });
+            self.list.append(&join);
+        }
     }
 }
 
