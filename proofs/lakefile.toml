@@ -1,0 +1,6 @@
+name = "calendar_proofs"
+version = "0.0.1"
+defaultTargets = ["CalendarProofs"]
+
+[[lean_lib]]
+name = "CalendarProofs"

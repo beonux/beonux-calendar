@@ -1,0 +1,17 @@
+[package]
+name = "beonux-calendar-core"
+description = "Days, events that repeat, and calendar files, without a package"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+# It goes to crates.io with the release, by hand.
+publish = false
+
+[lints]
+workspace = true
+
+[[bench]]
+name = "pages"
+harness = false

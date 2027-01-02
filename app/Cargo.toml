@@ -1,0 +1,28 @@
+[package]
+name = "beonux-calendar"
+description = "A calendar that stays on the computer"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.92"
+license = "GPL-3.0-or-later"
+repository.workspace = true
+publish = false
+
+[dependencies]
+beonux-calendar-core = { path = "../core" }
+beonux-look = { git = "https://github.com/beonux/beonux-common", rev = "70116ba" }
+beonux-texts = { git = "https://github.com/beonux/beonux-common", rev = "70116ba" }
+# The same crate that gtk4 uses, asked for two functions: whether a time zone is known, and where a state is kept.
+glib = { version = "=0.22.11", features = ["v2_72"] }
+gtk = { package = "gtk4", version = "=0.11.5", features = ["v4_14"] }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "beonux-calendar"
+test = false
+
+[[test]]
+name = "window"
+harness = false

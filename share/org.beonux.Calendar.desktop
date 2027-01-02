@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Calendar
+Name[fr]=Calendrier
+Comment=See your days and write down what is on them
+Comment[fr]=Voir vos journées et y noter vos rendez-vous
+Exec=beonux-calendar %F
+Icon=office-calendar
+Categories=Office;Calendar;
+MimeType=text/calendar;
+Keywords=Date;Day;Week;Month;Event;Appointment;
+Keywords[fr]=Date;Jour;Semaine;Mois;Événement;Rendez-vous;
+StartupNotify=true
