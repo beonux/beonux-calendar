@@ -47,23 +47,11 @@ private struct DayListView: View {
     let items = store.visibleSideEvents
 
     VStack(alignment: .leading, spacing: 8) {
-      HStack {
-        Text(searching ? Words.say("Found") : Words.longDate(store.chosenDay, today: store.today))
-          .font(BeonuxTheme.font(size: 18, weight: .semibold))
-          .foregroundStyle(theme.text)
-          .lineLimit(1)
-        Spacer()
-        if store.activeCalendarSet != .all {
-          Text(Words.say(store.activeCalendarSet.titleKey))
-            .font(BeonuxTheme.font(size: 10, weight: .semibold))
-            .foregroundStyle(theme.accent)
-            .padding(.horizontal, BeonuxLayout.step5)
-            .padding(.vertical, BeonuxLayout.step2)
-            .background(theme.raised)
-            .clipShape(RoundedRectangle(cornerRadius: BeonuxLayout.step5))
-        }
-      }
-      .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+      Text(searching ? Words.say("Found") : Words.longDate(store.chosenDay, today: store.today))
+        .font(BeonuxTheme.font(size: 18, weight: .semibold))
+        .foregroundStyle(theme.text)
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
 
       ScrollView {
         LazyVStack(alignment: .leading, spacing: BeonuxLayout.step5) {
@@ -245,8 +233,8 @@ private struct EventEditorView: View {
           VStack(alignment: .leading, spacing: 8) {
             if draft.originalId?.hasPrefix("ek:") == true {
               HStack(spacing: BeonuxLayout.step5) {
-                Image(systemName: "icloud")
-                Text(Words.say("iCloud Event"))
+                Image(systemName: draft.isReadOnly ? "lock.icloud" : "icloud")
+                Text(Words.say(draft.isReadOnly ? "Read-only iCloud Calendar" : "iCloud Event"))
               }
               .font(BeonuxTheme.font(size: 11, weight: .semibold))
               .foregroundStyle(theme.accent)
@@ -369,18 +357,20 @@ private struct EventEditorView: View {
               }
             }
 
-            HStack(spacing: BeonuxLayout.step5) {
-              secondaryButton(title: Words.say("Save Template")) {
-                store.saveOpenEventAsTemplate()
-              }
-              if draft.originalId != nil {
-                secondaryButton(title: Words.say("Duplicate")) {
-                  store.duplicateOpenEvent()
+            if !draft.isReadOnly {
+              HStack(spacing: BeonuxLayout.step5) {
+                secondaryButton(title: Words.say("Save Template")) {
+                  store.saveOpenEventAsTemplate()
+                }
+                if draft.originalId != nil {
+                  secondaryButton(title: Words.say("Duplicate")) {
+                    store.duplicateOpenEvent()
+                  }
                 }
               }
             }
 
-            if draft.originalId != nil {
+            if draft.originalId != nil && !draft.isReadOnly {
               dangerButton(title: Words.say(draft.repeating ? "Delete All" : "Delete Event")) {
                 store.deleteOpenEvent(allOccurrences: true)
               }
@@ -508,7 +498,11 @@ private struct EventEditorView: View {
 
   @ViewBuilder
   private func actionButtons(for draft: EditableEvent) -> some View {
-    if draft.originalId != nil && draft.repeating {
+    if draft.isReadOnly {
+      secondaryButton(title: Words.say("Done")) {
+        store.cancelTopLayer()
+      }
+    } else if draft.originalId != nil && draft.repeating {
       VStack(spacing: 5) {
         dangerButton(title: Words.say("Delete Only This One")) {
           store.deleteOpenEvent(allOccurrences: false)

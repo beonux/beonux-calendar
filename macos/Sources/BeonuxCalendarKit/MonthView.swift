@@ -17,7 +17,7 @@ public struct MonthView: View {
     VStack(spacing: 5) {
       weekdayHeader
       GeometryReader { proxy in
-        let cells = store.snapshot?.month ?? []
+        let cells = store.visibleMonthCells
         let rowHeight = max((proxy.size.height - 5 * BeonuxLayout.step3) / 6, BeonuxLayout.minTarget)
         let maxLines = max(Int((rowHeight - BeonuxLayout.step34 - BeonuxLayout.step8) / BeonuxLayout.step21), 0)
         LazyVGrid(
@@ -34,8 +34,7 @@ public struct MonthView: View {
               maxLines: maxLines,
               rowHeight: rowHeight,
               today: store.today,
-              onSelect: { store.chooseDay(cell.civilDay) },
-              onDoubleTap: { store.beginNewEvent(on: cell.civilDay) }
+              onSelect: { store.chooseDay(cell.civilDay) }
             )
           }
         }
@@ -73,7 +72,6 @@ private struct MonthCellView: View {
   let rowHeight: CGFloat
   let today: CivilDay
   let onSelect: () -> Void
-  let onDoubleTap: () -> Void
   @StateObject private var hover = CellHoverBox()
 
   var body: some View {
@@ -97,10 +95,7 @@ private struct MonthCellView: View {
     )
     .contentShape(Rectangle())
     .onHover { hover.isHovered = $0 }
-    .onTapGesture(count: 2) {
-      onDoubleTap()
-    }
-    .onTapGesture(count: 1) {
+    .onTapGesture {
       onSelect()
     }
     .accessibilityElement(children: .ignore)

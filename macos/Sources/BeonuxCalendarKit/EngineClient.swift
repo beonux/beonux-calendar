@@ -37,6 +37,8 @@ public struct EventOccurrence: Codable, Hashable, Identifiable, Sendable {
   public let meetingProvider: String?
   /// Optional external calendar name (e.g. iCloud calendar title).
   public let sourceName: String?
+  /// True when the backing calendar is read-only (e.g. subscribed Holidays/Birthdays).
+  public let isReadOnly: Bool?
 
   public init(
     id: String,
@@ -54,7 +56,8 @@ public struct EventOccurrence: Codable, Hashable, Identifiable, Sendable {
     endsOnDay: Bool,
     meetingUrl: String? = nil,
     meetingProvider: String? = nil,
-    sourceName: String? = nil
+    sourceName: String? = nil,
+    isReadOnly: Bool? = nil
   ) {
     self.id = id
     self.title = title
@@ -72,6 +75,7 @@ public struct EventOccurrence: Codable, Hashable, Identifiable, Sendable {
     self.meetingUrl = meetingUrl
     self.meetingProvider = meetingProvider
     self.sourceName = sourceName
+    self.isReadOnly = isReadOnly
   }
 
   enum CodingKeys: String, CodingKey {
@@ -85,6 +89,7 @@ public struct EventOccurrence: Codable, Hashable, Identifiable, Sendable {
     case meetingUrl = "meeting_url"
     case meetingProvider = "meeting_provider"
     case sourceName = "source_name"
+    case isReadOnly = "is_read_only"
   }
 }
 
@@ -102,6 +107,15 @@ public struct DayCell: Codable, Hashable, Identifiable, Sendable {
   public let weekday: Int
   /// Events touching this day.
   public let events: [EventOccurrence]
+
+  public init(day: Int, year: Int, month: Int, date: Int, weekday: Int, events: [EventOccurrence]) {
+    self.day = day
+    self.year = year
+    self.month = month
+    self.date = date
+    self.weekday = weekday
+    self.events = events
+  }
 
   public var id: Int { day }
   public var civilDay: CivilDay { CivilDay(rawValue: day) }
@@ -132,6 +146,32 @@ public struct TimedBlock: Codable, Hashable, Identifiable, Sendable {
   /// Optional video-conferencing provider name.
   public let meetingProvider: String?
 
+  public init(
+    id: String,
+    title: String,
+    place: String,
+    colour: String,
+    occurrenceDay: Int,
+    fromMinute: Int,
+    toMinute: Int,
+    lane: Int,
+    lanes: Int,
+    meetingUrl: String? = nil,
+    meetingProvider: String? = nil
+  ) {
+    self.id = id
+    self.title = title
+    self.place = place
+    self.colour = colour
+    self.occurrenceDay = occurrenceDay
+    self.fromMinute = fromMinute
+    self.toMinute = toMinute
+    self.lane = lane
+    self.lanes = lanes
+    self.meetingUrl = meetingUrl
+    self.meetingProvider = meetingProvider
+  }
+
   enum CodingKeys: String, CodingKey {
     case id, title, place, colour, lane, lanes
     case occurrenceDay = "occurrence_day"
@@ -158,6 +198,24 @@ public struct WeekColumn: Codable, Hashable, Identifiable, Sendable {
   public let whole: [EventOccurrence]
   /// Timed events with lane assignments.
   public let timed: [TimedBlock]
+
+  public init(
+    day: Int,
+    year: Int,
+    month: Int,
+    date: Int,
+    weekday: Int,
+    whole: [EventOccurrence],
+    timed: [TimedBlock]
+  ) {
+    self.day = day
+    self.year = year
+    self.month = month
+    self.date = date
+    self.weekday = weekday
+    self.whole = whole
+    self.timed = timed
+  }
 
   public var id: Int { day }
   public var civilDay: CivilDay { CivilDay(rawValue: day) }
@@ -313,6 +371,8 @@ public struct EditableEvent: Codable, Equatable, Sendable {
   public var repeatEndDay: Int?
   /// True when the stored event currently repeats.
   public var repeating: Bool
+  /// True when the backing calendar is read-only (e.g. subscribed Holidays/Birthdays).
+  public var isReadOnly: Bool
 
   enum CodingKeys: String, CodingKey {
     case id, title, place, notes, colour, repeating
@@ -342,6 +402,7 @@ public struct EditableEvent: Codable, Equatable, Sendable {
     repeatEndDay = try container.decodeIfPresent(Int.self, forKey: .repeatEndDay)
     repeating = try container.decode(Bool.self, forKey: .repeating)
     occurrenceDay = fromDay
+    isReadOnly = false
   }
 
   /// Creates a new unsaved event starting at `(day, minute)` for one hour.
@@ -365,6 +426,7 @@ public struct EditableEvent: Codable, Equatable, Sendable {
     self.repeatChoice = 0
     self.repeatEndDay = nil
     self.repeating = false
+    self.isReadOnly = false
   }
 
   /// Creates an editable event from explicit fields (e.g. an EventKit / iCloud event).
@@ -383,7 +445,8 @@ public struct EditableEvent: Codable, Equatable, Sendable {
     toMinute: Int,
     repeatChoice: Int = 0,
     repeatEndDay: Int? = nil,
-    repeating: Bool = false
+    repeating: Bool = false,
+    isReadOnly: Bool = false
   ) {
     self.id = id
     self.originalId = originalId
@@ -400,6 +463,7 @@ public struct EditableEvent: Codable, Equatable, Sendable {
     self.repeatChoice = repeatChoice
     self.repeatEndDay = repeatEndDay
     self.repeating = repeating
+    self.isReadOnly = isReadOnly
   }
 }
 

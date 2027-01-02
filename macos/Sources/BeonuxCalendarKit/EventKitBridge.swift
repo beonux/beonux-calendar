@@ -101,42 +101,99 @@ public final class EventKitBridge {
 
   /// Fetches system EventKit events touching `day` and maps them into `EventOccurrence`.
   public func events(on day: CivilDay) -> [EventOccurrence] {
-    guard hasCalendarAccess else { return [] }
-    let parts = day.parts
+    events(from: day, through: day)[day.rawValue] ?? []
+  }
+
+  /// Fetches system EventKit events across `[firstDay, lastDay]` grouped by epoch day number.
+  ///
+  /// Used to populate Month, Week, Day, and Year grids in one fast EventKit query.
+  public func events(from firstDay: CivilDay, through lastDay: CivilDay) -> [Int: [EventOccurrence]] {
+    guard hasCalendarAccess, lastDay.rawValue >= firstDay.rawValue else { return [:] }
     let cal = Calendar.current
-    guard let start = cal.date(from: DateComponents(year: parts.year, month: parts.month, day: parts.day)),
-      let end = cal.date(byAdding: .day, value: 1, to: start)
+    let startParts = firstDay.parts
+    let endParts = lastDay.parts
+    guard let start = cal.date(from: DateComponents(year: startParts.year, month: startParts.month, day: startParts.day)),
+      let endDayStart = cal.date(from: DateComponents(year: endParts.year, month: endParts.month, day: endParts.day)),
+      let end = cal.date(byAdding: .day, value: 1, to: endDayStart)
     else {
-      return []
+      return [:]
     }
     let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
-    return store.events(matching: predicate).map { ev in
-      let fromComps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: ev.startDate)
-      let toComps = cal.dateComponents([.hour, .minute], from: ev.endDate)
-      let fromMin = ev.isAllDay ? nil : ((fromComps.hour ?? 0) * 60 + (fromComps.minute ?? 0))
-      let toMin = ev.isAllDay ? nil : ((toComps.hour ?? 0) * 60 + (toComps.minute ?? 0))
+    var byDay: [Int: [EventOccurrence]] = [:]
+    for ev in store.events(matching: predicate) {
+      let startComps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: ev.startDate)
+      let endComps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: ev.endDate)
+      guard let evStartDay = CivilDay(
+        year: startComps.year ?? startParts.year,
+        month: startComps.month ?? startParts.month,
+        day: startComps.day ?? startParts.day
+      ) else { continue }
+      let rawEndDay = CivilDay(
+        year: endComps.year ?? evStartDay.parts.year,
+        month: endComps.month ?? evStartDay.parts.month,
+        day: endComps.day ?? evStartDay.parts.day
+      ) ?? evStartDay
+      // All-day events in EventKit can end at 23:59:59 of the same day; timed events ending at 00:00 belong to the previous day.
+      let evEndDay: CivilDay = (!ev.isAllDay && (endComps.hour ?? 0) == 0 && (endComps.minute ?? 0) == 0 && rawEndDay.rawValue > evStartDay.rawValue)
+        ? rawEndDay.addingDays(-1)
+        : rawEndDay
+
+      let clampedFirst = max(evStartDay.rawValue, firstDay.rawValue)
+      let clampedLast = min(evEndDay.rawValue, lastDay.rawValue)
+      guard clampedFirst <= clampedLast else { continue }
+
+      let fromMin = ev.isAllDay ? nil : ((startComps.hour ?? 0) * 60 + (startComps.minute ?? 0))
+      let toMin = ev.isAllDay ? nil : ((endComps.hour ?? 0) * 60 + (endComps.minute ?? 0))
       let link = Self.detectMeetingLink(
         in: [ev.url?.absoluteString ?? "", ev.location ?? "", ev.notes ?? ""].joined(separator: " ")
       )
-      return EventOccurrence(
-        id: "ek:\(ev.eventIdentifier ?? UUID().uuidString)",
-        title: ev.title ?? "",
-        place: ev.location ?? ev.calendar.title,
-        colour: "blue",
-        allDay: ev.isAllDay,
-        occurrenceDay: day.rawValue,
-        year: fromComps.year ?? parts.year,
-        month: fromComps.month ?? parts.month,
-        date: fromComps.day ?? parts.day,
-        fromMinute: fromMin,
-        toMinute: toMin,
-        startsOnDay: true,
-        endsOnDay: true,
-        meetingUrl: link?.url,
-        meetingProvider: link?.provider,
-        sourceName: ev.calendar.title
-      )
+      let mappedColour = Self.beonuxColour(for: ev.calendar.cgColor)
+      let readOnly = !ev.calendar.allowsContentModifications
+      let ekId = "ek:\(ev.eventIdentifier ?? UUID().uuidString)"
+
+      for rawDay in clampedFirst...clampedLast {
+        let current = CivilDay(rawValue: rawDay)
+        let parts = current.parts
+        let occurrence = EventOccurrence(
+          id: ekId,
+          title: ev.title ?? "",
+          place: ev.location ?? ev.calendar.title,
+          colour: mappedColour,
+          allDay: ev.isAllDay,
+          occurrenceDay: evStartDay.rawValue,
+          year: parts.year,
+          month: parts.month,
+          date: parts.day,
+          fromMinute: fromMin,
+          toMinute: toMin,
+          startsOnDay: rawDay == evStartDay.rawValue,
+          endsOnDay: rawDay == evEndDay.rawValue,
+          meetingUrl: link?.url,
+          meetingProvider: link?.provider,
+          sourceName: ev.calendar.title,
+          isReadOnly: readOnly
+        )
+        byDay[rawDay, default: []].append(occurrence)
+      }
     }
+    return byDay
+  }
+
+  /// Maps a native macOS `EKCalendar` CGColor to the nearest Beonux semantic event colour.
+  public static func beonuxColour(for cgColor: CGColor?) -> String {
+    guard let color = cgColor?.converted(
+      to: CGColorSpaceCreateDeviceRGB(),
+      intent: .defaultIntent,
+      options: nil
+    ), let c = color.components, c.count >= 3 else {
+      return "blue"
+    }
+    let r = c[0], g = c[1], b = c[2]
+    if r > 0.65 && g < 0.42 && b < 0.45 { return "red" }
+    if r > 0.65 && g > 0.42 && b < 0.35 { return "amber" }
+    if g > r && g > b { return "green" }
+    if r > 0.45 && b > 0.55 && g < 0.50 { return "purple" }
+    return "blue"
   }
 
   /// Fetches incomplete Apple Reminders due on `day` (or undated reminders when `includeUndated` is true).
@@ -225,7 +282,7 @@ public final class EventKitBridge {
       title: ev.title ?? "",
       place: ev.location ?? "",
       notes: ev.notes ?? "",
-      colour: "blue",
+      colour: Self.beonuxColour(for: ev.calendar.cgColor),
       allDay: ev.isAllDay,
       fromDay: fromCivil.rawValue,
       fromMinute: fromMinute,
@@ -233,7 +290,8 @@ public final class EventKitBridge {
       toMinute: toMinute,
       repeatChoice: ev.hasRecurrenceRules ? 7 : 0,
       repeatEndDay: nil,
-      repeating: ev.hasRecurrenceRules
+      repeating: ev.hasRecurrenceRules,
+      isReadOnly: !ev.calendar.allowsContentModifications
     )
   }
 

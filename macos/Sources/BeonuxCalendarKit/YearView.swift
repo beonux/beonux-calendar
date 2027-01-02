@@ -15,7 +15,7 @@ public struct YearView: View {
 
   public var body: some View {
     let year = store.chosenDay.parts.year
-    let busyDays = Set(store.snapshot?.yearBusy ?? [])
+    let busyDays = store.visibleYearBusy
     let columnCount = store.isNarrow ? 2 : 4
 
     ScrollView {
@@ -39,10 +39,6 @@ public struct YearView: View {
             },
             onSelectDay: { day in
               store.chooseDay(day)
-            },
-            onOpenDay: { day in
-              store.chooseDay(day)
-              store.selectViewMode(.day)
             }
           )
         }
@@ -62,7 +58,6 @@ private struct MiniMonthCard: View {
   let theme: BeonuxTheme
   let onOpenMonth: () -> Void
   let onSelectDay: (CivilDay) -> Void
-  let onOpenDay: (CivilDay) -> Void
 
   var body: some View {
     let firstOfMonth = CivilDay(year: year, month: monthIndex, day: 1) ?? chosenDay
@@ -115,10 +110,7 @@ private struct MiniMonthCard: View {
                 .strokeBorder(isToday && !isChosen ? theme.accent : Color.clear, lineWidth: 1)
             )
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) {
-              if inMonth { onOpenDay(day) }
-            }
-            .onTapGesture(count: 1) {
+            .onTapGesture {
               if inMonth { onSelectDay(day) }
             }
         }

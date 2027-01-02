@@ -23,7 +23,7 @@ public struct WeekView: View {
   }
 
   public var body: some View {
-    let columns = store.snapshot?.week ?? []
+    let columns = store.visibleWeekColumns
     VStack(spacing: 5) {
       headerRow(columns: columns)
       ScrollViewReader { proxy in

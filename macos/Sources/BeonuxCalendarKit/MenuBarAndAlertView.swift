@@ -4,40 +4,6 @@
 import AppKit
 import SwiftUI
 
-/// Calendar Set filter presets (Work, Personal, iCloud, or All).
-public enum CalendarSetPreset: String, CaseIterable, Identifiable, Sendable {
-  case all
-  case work
-  case personal
-  case icloud
-
-  public var id: String { rawValue }
-
-  /// Visible label key passed to `Words.say`.
-  public var titleKey: String {
-    switch self {
-    case .all: "All Calendars"
-    case .work: "Work"
-    case .personal: "Personal"
-    case .icloud: "iCloud"
-    }
-  }
-
-  /// Returns true when an occurrence belongs to this Calendar Set.
-  public func includes(_ occurrence: EventOccurrence) -> Bool {
-    switch self {
-    case .all:
-      return true
-    case .work:
-      return occurrence.colour == "blue" || occurrence.colour == "purple" || occurrence.colour == "amber"
-    case .personal:
-      return occurrence.colour.isEmpty || occurrence.colour == "green" || occurrence.colour == "red"
-    case .icloud:
-      return occurrence.sourceName != nil
-    }
-  }
-}
-
 /// Curated secondary time zones for the Week/Day time zone ruler.
 public struct SecondaryTimeZone: Identifiable, Hashable, Sendable {
   public let id: String
@@ -55,11 +21,16 @@ public struct SecondaryTimeZone: Identifiable, Hashable, Sendable {
   ]
 }
 
-/// Native macOS Menu Bar companion popover: Up Next, one-click Join, NLP quick entry, and today's agenda.
+private final class MenuBarEntryBox: ObservableObject {
+  @Published var text = ""
+}
+
+/// Native macOS Menu Bar companion popover: Up Next, one-click Join, isolated quick entry, and today's agenda.
 public struct MenuBarCompanionView: View {
   @Bindable var store: CalendarStore
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.openWindow) private var openWindow
+  @StateObject private var entry = MenuBarEntryBox()
 
   public init(store: CalendarStore) {
     self.store = store
@@ -105,55 +76,46 @@ public struct MenuBarCompanionView: View {
   }
 
   private var quickEntryBar: some View {
-    VStack(alignment: .leading, spacing: BeonuxLayout.step3) {
-      HStack(spacing: BeonuxLayout.step5) {
-        TextField(
-          Words.say("Quick add: Lunch Friday at 12:30 for 1h"),
-          text: $store.quickEntryText
-        )
-        .textFieldStyle(.plain)
-        .font(BeonuxTheme.font(size: 12))
-        .padding(.horizontal, BeonuxLayout.step8)
-        .frame(minHeight: BeonuxLayout.step34)
-        .background(theme.raised)
-        .clipShape(RoundedRectangle(cornerRadius: BeonuxLayout.step8))
-        .overlay(
-          RoundedRectangle(cornerRadius: BeonuxLayout.step8)
-            .strokeBorder(theme.edge, lineWidth: 1)
-        )
-        .onChange(of: store.quickEntryText) { _, newValue in
-          store.updateQuickEntryPreview(newValue)
-        }
-        .onSubmit {
-          store.commitQuickEntry()
-        }
-
-        Button {
-          store.commitQuickEntry()
-        } label: {
-          Text(Words.say("Add"))
-            .font(BeonuxTheme.font(size: 12, weight: .semibold))
-            .foregroundStyle(theme.ink)
-            .padding(.horizontal, BeonuxLayout.step8)
-            .frame(minHeight: BeonuxLayout.step34)
-            .background(theme.accent)
-            .clipShape(RoundedRectangle(cornerRadius: BeonuxLayout.step8))
-        }
-        .buttonStyle(.plain)
-        .disabled(store.quickEntryText.trimmingCharacters(in: .whitespaces).isEmpty)
+    HStack(spacing: BeonuxLayout.step5) {
+      TextField(
+        Words.say("Lunch with Sarah next Friday at 12:30 for 1h"),
+        text: $entry.text
+      )
+      .textFieldStyle(.plain)
+      .font(BeonuxTheme.font(size: 12))
+      .padding(.horizontal, BeonuxLayout.step8)
+      .frame(minHeight: BeonuxLayout.step34)
+      .background(theme.raised)
+      .clipShape(RoundedRectangle(cornerRadius: BeonuxLayout.step8))
+      .overlay(
+        RoundedRectangle(cornerRadius: BeonuxLayout.step8)
+          .strokeBorder(theme.edge, lineWidth: 1)
+      )
+      .onSubmit {
+        commitLocalEntry()
       }
 
-      if let preview = store.quickEntryPreview, !preview.title.isEmpty {
-        let dayText = Words.longDate(CivilDay(rawValue: preview.fromDay), today: store.today)
-        let timeText = preview.allDay
-          ? Words.say("All day")
-          : "\(Words.clock(preview.fromMinute)) – \(Words.clock(preview.toMinute))"
-        Text("\(preview.title) · \(dayText) · \(timeText)")
-          .font(BeonuxTheme.font(size: 11))
-          .foregroundStyle(theme.accent)
-          .lineLimit(1)
+      Button {
+        commitLocalEntry()
+      } label: {
+        Text(Words.say("Add"))
+          .font(BeonuxTheme.font(size: 12, weight: .semibold))
+          .foregroundStyle(theme.ink)
+          .padding(.horizontal, BeonuxLayout.step8)
+          .frame(minHeight: BeonuxLayout.step34)
+          .background(theme.accent)
+          .clipShape(RoundedRectangle(cornerRadius: BeonuxLayout.step8))
       }
+      .buttonStyle(.plain)
+      .disabled(entry.text.trimmingCharacters(in: .whitespaces).isEmpty)
     }
+  }
+
+  private func commitLocalEntry() {
+    let text = entry.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return }
+    store.commitQuickEntry(text: text)
+    entry.text = ""
   }
 
   private func upNextCard(_ event: EventOccurrence) -> some View {
@@ -284,111 +246,68 @@ public struct MenuBarCompanionView: View {
   }
 }
 
-/// Persistent floating pre-meeting takeover alert shown 1–2 minutes before a meeting starts.
-public struct MeetingAlertOverlayView: View {
-  let event: EventOccurrence
-  let theme: BeonuxTheme
-  let onJoin: (String) -> Void
-  let onSnooze: () -> Void
-  let onDismiss: () -> Void
+/// Native macOS Settings (`⌘,`) pane for iCloud sync, Apple Reminders, secondary time zone, and saved templates.
+public struct CalendarSettingsView: View {
+  @Bindable var store: CalendarStore
+  @Environment(\.colorScheme) private var colorScheme
+
+  public init(store: CalendarStore) {
+    self.store = store
+  }
+
+  private var theme: BeonuxTheme {
+    BeonuxTheme.forScheme(colorScheme)
+  }
 
   public var body: some View {
-    ZStack {
-      Color.black.opacity(0.55).ignoresSafeArea()
-      VStack(alignment: .leading, spacing: BeonuxLayout.step13) {
-        HStack {
-          Label(Words.say("Starting soon"), systemImage: "bell.badge.fill")
-            .font(BeonuxTheme.font(size: 12, weight: .bold))
-            .foregroundStyle(theme.accent)
-          Spacer()
-          BeonuxRoundButton(
-            systemImage: "xmark",
-            title: Words.say("Dismiss"),
-            theme: theme,
-            perform: onDismiss
+    Form {
+      Section(Words.say("Apple Accounts")) {
+        Toggle(
+          Words.say("iCloud Calendars"),
+          isOn: Binding(
+            get: { store.syncICloudCalendars },
+            set: { _ in store.toggleICloudCalendars() }
           )
-        }
-
-        Text(Words.displayTitle(event.title))
-          .font(BeonuxTheme.font(size: 21, weight: .bold))
-          .foregroundStyle(theme.text)
-
-        Text(Words.occurrenceTime(event))
-          .font(BeonuxTheme.font(size: 13))
-          .foregroundStyle(theme.quiet)
-
-        if !event.place.isEmpty {
-          Text(event.place)
-            .font(BeonuxTheme.font(size: 12))
-            .foregroundStyle(theme.quiet)
-            .lineLimit(2)
-        }
-
-        HStack(spacing: BeonuxLayout.step8) {
-          Button(action: onSnooze) {
-            Text(Words.say("Snooze 1 min"))
-              .font(BeonuxTheme.font(size: 13, weight: .medium))
-              .foregroundStyle(theme.text)
-              .frame(maxWidth: .infinity, minHeight: BeonuxLayout.step34)
-          }
-          .buttonStyle(
-            BeonuxSurfaceButtonStyle(
-              background: theme.raised,
-              border: theme.edge,
-              hoverBorder: theme.accent,
-              activeBorder: theme.accent,
-              cornerRadius: BeonuxLayout.step13
-            )
+        )
+        Toggle(
+          Words.say("Apple Reminders"),
+          isOn: Binding(
+            get: { store.syncAppleReminders },
+            set: { _ in store.toggleAppleReminders() }
           )
+        )
+      }
 
-          if let url = event.meetingUrl, let provider = event.meetingProvider {
-            Button {
-              onJoin(url)
-              onDismiss()
-            } label: {
-              HStack(spacing: BeonuxLayout.step5) {
-                Image(systemName: "video.fill")
-                Text("\(Words.say("Join")) \(provider)")
-              }
-              .font(BeonuxTheme.font(size: 13, weight: .semibold))
-              .foregroundStyle(theme.ink)
-              .frame(maxWidth: .infinity, minHeight: BeonuxLayout.step34)
-            }
-            .buttonStyle(
-              BeonuxSurfaceButtonStyle(
-                background: theme.accent,
-                hoverBorder: theme.ink,
-                activeBorder: theme.ink,
-                cornerRadius: BeonuxLayout.step13
-              )
-            )
-          } else {
-            Button(action: onDismiss) {
-              Text(Words.say("Got it"))
-                .font(BeonuxTheme.font(size: 13, weight: .semibold))
-                .foregroundStyle(theme.ink)
-                .frame(maxWidth: .infinity, minHeight: BeonuxLayout.step34)
-            }
-            .buttonStyle(
-              BeonuxSurfaceButtonStyle(
-                background: theme.accent,
-                hoverBorder: theme.ink,
-                activeBorder: theme.ink,
-                cornerRadius: BeonuxLayout.step13
-              )
-            )
+      Section(Words.say("Display")) {
+        Picker(Words.say("Secondary Time Zone"), selection: $store.secondaryTimeZoneId) {
+          ForEach(SecondaryTimeZone.presets) { tz in
+            Text(tz.id.isEmpty ? Words.say("Off") : tz.label).tag(tz.id)
           }
         }
       }
-      .padding(BeonuxLayout.step21)
-      .frame(maxWidth: 420)
-      .background(theme.card)
-      .clipShape(RoundedRectangle(cornerRadius: BeonuxLayout.step13))
-      .overlay(
-        RoundedRectangle(cornerRadius: BeonuxLayout.step13)
-          .strokeBorder(theme.accent, lineWidth: 2)
-      )
-      .shadow(color: .black.opacity(0.35), radius: 21, y: 8)
+
+      Section(Words.say("Templates")) {
+        if store.templates.isEmpty {
+          Text(Words.say("No saved templates yet."))
+            .foregroundStyle(theme.quiet)
+        } else {
+          ForEach(store.templates) { tpl in
+            HStack {
+              Text(tpl.name)
+              Spacer()
+              Button(role: .destructive) {
+                store.deleteTemplate(id: tpl.id)
+              } label: {
+                Image(systemName: "trash")
+              }
+              .buttonStyle(.borderless)
+              .help(Words.say("Delete Event"))
+            }
+          }
+        }
+      }
     }
+    .formStyle(.grouped)
+    .frame(width: 420, height: 320)
   }
 }

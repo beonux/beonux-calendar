@@ -17,6 +17,8 @@ public struct BannerAction: Equatable, Sendable {
   public enum Kind: Equatable, Sendable {
     case undo
     case acceptImport
+    case openCalendarSettings
+    case openRemindersSettings
   }
 }
 
@@ -54,9 +56,9 @@ public final class CalendarStore {
   public var isNarrow = false
   /// True when the search field is shown.
   public var isSearching = false
-  /// Current search query text.
+  /// Current search query text (debounced so typing never blocks the UI).
   public var searchQuery = "" {
-    didSet { refresh() }
+    didSet { scheduleDebouncedSearch() }
   }
   /// Latest snapshot from the Rust core engine.
   public var snapshot: CalendarSnapshot?
@@ -82,39 +84,40 @@ public final class CalendarStore {
   public var bannerAction: BannerAction?
   /// External `.ics` file waiting for user confirmation before import.
   public var pendingImportURL: URL?
-  /// Active Calendar Set filter (`all`, `work`, `personal`, `icloud`).
-  public var activeCalendarSet: CalendarSetPreset = .all
   /// Secondary time zone identifier shown beside the Week/Day hour gutter (`""` = Off).
-  public var secondaryTimeZoneId = ""
-  /// Natural-language quick-entry popover visibility.
+  public var secondaryTimeZoneId = "" {
+    didSet { persistPreferences() }
+  }
+  /// Natural-language quick-entry bar visibility.
   public var showQuickEntry = false
-  /// Live natural-language quick-entry text.
+  /// Live natural-language quick-entry text in the main window.
   public var quickEntryText = ""
   /// Live parsed draft from the Rust NLP engine.
   public var quickEntryPreview: NaturalEventDraft?
   /// Reusable saved event templates.
   public var templates: [EventTemplate] = []
   /// Opt-in iCloud / macOS EventKit calendar sync enabled.
-  public var syncICloudCalendars = false
+  public var syncICloudCalendars = false {
+    didSet { persistPreferences() }
+  }
   /// Opt-in Apple Reminders sync enabled.
-  public var syncAppleReminders = false
-  /// EventKit events loaded for the chosen day (when `syncICloudCalendars` is on).
-  public var systemDayEvents: [EventOccurrence] = []
-  /// EventKit events loaded for today (for Menu Bar + meeting alerts).
+  public var syncAppleReminders = false {
+    didSet { persistPreferences() }
+  }
+  /// EventKit events keyed by epoch day number for the visible grid range.
+  public var systemEventsByDay: [Int: [EventOccurrence]] = [:]
+  /// EventKit events loaded for today (for the Menu Bar companion).
   public var systemTodayEvents: [EventOccurrence] = []
   /// Incomplete Apple Reminders for the chosen day (when `syncAppleReminders` is on).
   public var reminders: [ReminderItem] = []
-  /// Enables the floating pre-meeting alert 1–2 minutes before a meeting starts.
-  public var meetingAlertsEnabled = true
-  /// Event currently shown in the floating pre-meeting alert overlay.
-  public var activeMeetingAlert: EventOccurrence?
 
   private var engine: EngineClient?
   private let eventKit = EventKitBridge()
   private var watcher: FileWatcher?
   private var clockTask: Task<Void, Never>?
-  private var alertedEventKeys: Set<String> = []
-  private var snoozedUntilMinute: [String: Int] = [:]
+  private var searchDebounceTask: Task<Void, Never>?
+  private var quickEntryTask: Task<Void, Never>?
+  private let persistsUserDefaults: Bool
 
   /// Default calendar file location on macOS (App Sandbox container-aware).
   ///
@@ -146,6 +149,18 @@ public final class CalendarStore {
     self.today = local.day
     self.chosenDay = local.day
     self.nowMinute = local.minute
+    self.persistsUserDefaults = (calendarFile == nil)
+
+    if self.persistsUserDefaults {
+      let defaults = UserDefaults.standard
+      self.secondaryTimeZoneId = defaults.string(forKey: "beonux.calendar.secondaryTimeZoneId") ?? ""
+      if defaults.bool(forKey: "beonux.calendar.syncICloudCalendars"), eventKit.hasCalendarAccess {
+        self.syncICloudCalendars = true
+      }
+      if defaults.bool(forKey: "beonux.calendar.syncAppleReminders"), eventKit.hasRemindersAccess {
+        self.syncAppleReminders = true
+      }
+    }
 
     let targetFile = calendarFile ?? Self.defaultCalendarURL()
     do {
@@ -207,16 +222,92 @@ public final class CalendarStore {
     snapshot?.canRedo ?? false
   }
 
-  /// Side-panel events filtered by the active Calendar Set, merged with opt-in iCloud events.
+  /// Side-panel events merged with opt-in iCloud events for the chosen day.
   public var visibleSideEvents: [EventOccurrence] {
     let local = snapshot?.side ?? []
     let searching = isSearching && !searchQuery.trimmingCharacters(in: .whitespaces).isEmpty
-    let combined = searching ? local : (local + (syncICloudCalendars ? systemDayEvents : []))
-    let filtered = combined.filter { activeCalendarSet.includes($0) }
-    return filtered.sorted { lhs, rhs in
+    let iCloudForDay = syncICloudCalendars ? (systemEventsByDay[chosenDay.rawValue] ?? []) : []
+    let combined = searching ? local : (local + iCloudForDay)
+    return combined.sorted { lhs, rhs in
       if lhs.allDay != rhs.allDay { return lhs.allDay }
       return (lhs.fromMinute ?? -1) < (rhs.fromMinute ?? -1)
     }
+  }
+
+  /// 42 month cells with opt-in iCloud events merged seamlessly into every cell.
+  public var visibleMonthCells: [DayCell] {
+    let base = snapshot?.month ?? []
+    guard syncICloudCalendars, !systemEventsByDay.isEmpty else { return base }
+    return base.map { cell in
+      guard let extra = systemEventsByDay[cell.day], !extra.isEmpty else { return cell }
+      let merged = (cell.events + extra).sorted { lhs, rhs in
+        if lhs.allDay != rhs.allDay { return lhs.allDay }
+        return (lhs.fromMinute ?? -1) < (rhs.fromMinute ?? -1)
+      }
+      return DayCell(
+        day: cell.day,
+        year: cell.year,
+        month: cell.month,
+        date: cell.date,
+        weekday: cell.weekday,
+        events: merged
+      )
+    }
+  }
+
+  /// Visible Day/Week columns with opt-in iCloud events merged into whole-day and timed lanes.
+  public var visibleWeekColumns: [WeekColumn] {
+    let base = snapshot?.week ?? []
+    guard syncICloudCalendars, !systemEventsByDay.isEmpty else { return base }
+    return base.map { col in
+      guard let extra = systemEventsByDay[col.day], !extra.isEmpty else { return col }
+      var whole = col.whole
+      var timed = col.timed
+      for ev in extra {
+        if ev.allDay || !ev.startsOnDay || !ev.endsOnDay {
+          whole.append(ev)
+        } else {
+          let from = ev.fromMinute ?? 0
+          let to = max(ev.toMinute ?? (from + 30), from + 30)
+          timed.append(
+            TimedBlock(
+              id: ev.id,
+              title: ev.title,
+              place: ev.place,
+              colour: ev.colour,
+              occurrenceDay: ev.occurrenceDay,
+              fromMinute: from,
+              toMinute: min(to, 1_440),
+              lane: 0,
+              lanes: 1,
+              meetingUrl: ev.meetingUrl,
+              meetingProvider: ev.meetingProvider
+            )
+          )
+        }
+      }
+      let laidOut = Self.assignLanes(timed)
+      return WeekColumn(
+        day: col.day,
+        year: col.year,
+        month: col.month,
+        date: col.date,
+        weekday: col.weekday,
+        whole: whole,
+        timed: laidOut
+      )
+    }
+  }
+
+  /// Busy day numbers in the selected year (local + opt-in iCloud).
+  public var visibleYearBusy: Set<Int> {
+    var busy = Set(snapshot?.yearBusy ?? [])
+    if syncICloudCalendars {
+      for (day, list) in systemEventsByDay where !list.isEmpty {
+        busy.insert(day)
+      }
+    }
+    return busy
   }
 
   /// Today's full agenda (local + opt-in iCloud) used by the Menu Bar companion and pre-meeting alerts.
@@ -272,7 +363,6 @@ public final class CalendarStore {
         )
       }
       refreshSystemSources()
-      checkUpcomingMeetingAlert()
     } catch {
       showBanner(
         Words.say("Your change could not be saved. Your other events are safe. Try again."),
@@ -567,19 +657,29 @@ public final class CalendarStore {
     return (try? engine.previewSave(draft, allOccurrences: true)) ?? []
   }
 
-  /// Updates the live natural-language quick-entry preview via the Rust NLP engine.
+  /// Updates the live natural-language quick-entry preview asynchronously off the main actor.
   public func updateQuickEntryPreview(_ text: String) {
+    quickEntryTask?.cancel()
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, let engine else {
       quickEntryPreview = nil
       return
     }
-    quickEntryPreview = try? engine.parseNatural(trimmed, nowDay: chosenDay, nowMinute: nowMinute)
+    let day = chosenDay
+    let minute = nowMinute
+    quickEntryTask = Task { [weak self] in
+      let parsed = await Task.detached(priority: .userInitiated) {
+        try? engine.parseNatural(trimmed, nowDay: day, nowMinute: minute)
+      }.value
+      guard !Task.isCancelled else { return }
+      self?.quickEntryPreview = parsed
+    }
   }
 
-  /// Parses `quickEntryText` and saves the resulting event immediately.
-  public func commitQuickEntry() {
-    let trimmed = quickEntryText.trimmingCharacters(in: .whitespacesAndNewlines)
+  /// Parses `text` (or `quickEntryText`) and saves the resulting event immediately.
+  public func commitQuickEntry(text overrideText: String? = nil) {
+    let sourceText = overrideText ?? quickEntryText
+    let trimmed = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, let engine else { return }
     let parsed = (try? engine.parseNatural(trimmed, nowDay: chosenDay, nowMinute: nowMinute))
     guard let parsed else { return }
@@ -601,9 +701,11 @@ public final class CalendarStore {
         nowDay: local.day,
         nowMinute: local.minute
       )
-      quickEntryText = ""
-      quickEntryPreview = nil
-      showQuickEntry = false
+      if overrideText == nil {
+        quickEntryText = ""
+        quickEntryPreview = nil
+        showQuickEntry = false
+      }
       chosenDay = focus
       refresh()
       showBanner(Words.say("Saved."), action: BannerAction(label: Words.say("Undo"), kind: .undo))
@@ -682,7 +784,7 @@ public final class CalendarStore {
   public func toggleICloudCalendars() {
     if syncICloudCalendars {
       syncICloudCalendars = false
-      systemDayEvents = []
+      systemEventsByDay = [:]
       systemTodayEvents = []
       return
     }
@@ -695,7 +797,7 @@ public final class CalendarStore {
       } else {
         showBanner(
           Words.say("Allow Calendar access in System Settings to show iCloud calendars."),
-          action: nil
+          action: BannerAction(label: Words.say("Open Settings"), kind: .openCalendarSettings)
         )
       }
     }
@@ -717,7 +819,7 @@ public final class CalendarStore {
       } else {
         showBanner(
           Words.say("Allow Reminders access in System Settings to show Apple Reminders."),
-          action: nil
+          action: BannerAction(label: Words.say("Open Settings"), kind: .openRemindersSettings)
         )
       }
     }
@@ -742,25 +844,32 @@ public final class CalendarStore {
     NSWorkspace.shared.open(url)
   }
 
-  /// Snoozes the floating pre-meeting alert for 1 minute.
-  public func snoozeActiveMeetingAlert() {
-    if let event = activeMeetingAlert {
-      let key = "\(event.id)|\(event.occurrenceDay)|\(event.fromMinute ?? 0)"
-      snoozedUntilMinute[key] = nowMinute + 1
-      alertedEventKeys.remove(key)
+  private func scheduleDebouncedSearch() {
+    searchDebounceTask?.cancel()
+    if !isSearching {
+      refresh()
+      return
     }
-    activeMeetingAlert = nil
+    searchDebounceTask = Task { [weak self] in
+      try? await Task.sleep(for: .milliseconds(120))
+      guard !Task.isCancelled else { return }
+      self?.refresh()
+    }
   }
 
-  /// Dismisses the floating pre-meeting alert for this occurrence.
-  public func dismissActiveMeetingAlert() {
-    activeMeetingAlert = nil
+  private func persistPreferences() {
+    guard persistsUserDefaults else { return }
+    let defaults = UserDefaults.standard
+    defaults.set(syncICloudCalendars, forKey: "beonux.calendar.syncICloudCalendars")
+    defaults.set(syncAppleReminders, forKey: "beonux.calendar.syncAppleReminders")
+    defaults.set(secondaryTimeZoneId, forKey: "beonux.calendar.secondaryTimeZoneId")
   }
 
   private func refreshSystemSources() {
     if syncICloudCalendars {
-      systemDayEvents = eventKit.events(on: chosenDay)
-      systemTodayEvents = eventKit.events(on: today)
+      let range = visibleSystemRange()
+      systemEventsByDay = eventKit.events(from: range.first, through: range.last)
+      systemTodayEvents = systemEventsByDay[today.rawValue] ?? eventKit.events(on: today)
     }
     if syncAppleReminders {
       let targetDay = chosenDay
@@ -770,20 +879,57 @@ public final class CalendarStore {
     }
   }
 
-  private func checkUpcomingMeetingAlert() {
-    guard meetingAlertsEnabled, activeMeetingAlert == nil else { return }
-    for event in todayAgenda {
-      guard !event.allDay, let start = event.fromMinute else { continue }
-      let minutesAway = start - nowMinute
-      guard minutesAway >= 0 && minutesAway <= 2 else { continue }
-      let key = "\(event.id)|\(event.occurrenceDay)|\(start)"
-      if let snoozeUntil = snoozedUntilMinute[key], nowMinute < snoozeUntil {
-        continue
+  private func visibleSystemRange() -> (first: CivilDay, last: CivilDay) {
+    switch viewMode {
+    case .month:
+      if let first = snapshot?.month.first?.civilDay, let last = snapshot?.month.last?.civilDay {
+        return (first, last)
       }
-      if alertedEventKeys.insert(key).inserted {
-        activeMeetingAlert = event
-        break
+      return (chosenDay.addingDays(-21), chosenDay.addingDays(21))
+    case .day, .week:
+      if let first = snapshot?.week.first?.civilDay, let last = snapshot?.week.last?.civilDay {
+        return (first, last)
       }
+      return (chosenDay.addingDays(-7), chosenDay.addingDays(7))
+    case .year:
+      let year = chosenDay.parts.year
+      let jan = CivilDay(year: year, month: 1, day: 1) ?? chosenDay
+      let dec = CivilDay(year: year, month: 12, day: 31) ?? chosenDay
+      return (jan, dec)
+    }
+  }
+
+  private static func assignLanes(_ blocks: [TimedBlock]) -> [TimedBlock] {
+    let sorted = blocks.sorted { lhs, rhs in
+      if lhs.fromMinute != rhs.fromMinute { return lhs.fromMinute < rhs.fromMinute }
+      return lhs.toMinute > rhs.toMinute
+    }
+    var laneEnds: [Int] = []
+    var assigned: [(TimedBlock, Int)] = []
+    for block in sorted {
+      if let free = laneEnds.firstIndex(where: { $0 <= block.fromMinute }) {
+        laneEnds[free] = block.toMinute
+        assigned.append((block, free))
+      } else {
+        laneEnds.append(block.toMinute)
+        assigned.append((block, laneEnds.count - 1))
+      }
+    }
+    let totalLanes = max(laneEnds.count, 1)
+    return assigned.map { block, lane in
+      TimedBlock(
+        id: block.id,
+        title: block.title,
+        place: block.place,
+        colour: block.colour,
+        occurrenceDay: block.occurrenceDay,
+        fromMinute: block.fromMinute,
+        toMinute: block.toMinute,
+        lane: lane,
+        lanes: totalLanes,
+        meetingUrl: block.meetingUrl,
+        meetingProvider: block.meetingProvider
+      )
     }
   }
 
@@ -813,6 +959,14 @@ public final class CalendarStore {
       performUndo()
     case .acceptImport:
       acceptPendingImport()
+    case .openCalendarSettings:
+      if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
+        NSWorkspace.shared.open(url)
+      }
+    case .openRemindersSettings:
+      if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") {
+        NSWorkspace.shared.open(url)
+      }
     }
   }
 

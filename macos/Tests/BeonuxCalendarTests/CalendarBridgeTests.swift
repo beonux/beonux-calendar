@@ -322,7 +322,7 @@ struct CalendarBridgeTests {
     #expect(unsandboxedURL.path == "/tmp/custom-xdg/beonux-calendar/calendar.ics")
   }
 
-  @Test @MainActor func nlpQuickEntryVideoLinksTemplatesDuplicateAndCalendarSetsWork() throws {
+  @Test @MainActor func nlpQuickEntryVideoLinksTemplatesDuplicateAndGridMergeWork() async throws {
     let folder = FileManager.default.temporaryDirectory
       .appendingPathComponent("beonux-power-test-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -335,9 +335,6 @@ struct CalendarBridgeTests {
 
     // Natural language quick entry
     store.quickEntryText = "Team Sync today at 14:00 for 45m @https://meet.google.com/abc-defg-hij #blue"
-    store.updateQuickEntryPreview(store.quickEntryText)
-    #expect(store.quickEntryPreview?.title == "Team Sync")
-    #expect(store.quickEntryPreview?.colour == "blue")
     store.commitQuickEntry()
 
     let saved = try #require(store.visibleSideEvents.first)
@@ -345,17 +342,38 @@ struct CalendarBridgeTests {
     #expect(saved.meetingProvider == "Google Meet")
     #expect(saved.meetingUrl == "https://meet.google.com/abc-defg-hij")
 
-    // Calendar Sets filtering
-    store.activeCalendarSet = .work
-    #expect(store.visibleSideEvents.count == 1)
-    store.activeCalendarSet = .personal
-    #expect(store.visibleSideEvents.isEmpty)
-    store.activeCalendarSet = .all
+    // System iCloud events merge cleanly into Month, Week, Day, and Year grids
+    store.syncICloudCalendars = true
+    let icloudEvent = EventOccurrence(
+      id: "ek:test-icloud-1",
+      title: "iCloud Standup",
+      place: "iCloud",
+      colour: "green",
+      allDay: false,
+      occurrenceDay: saturday.rawValue,
+      year: 2027,
+      month: 1,
+      date: 2,
+      fromMinute: 540,
+      toMinute: 600,
+      startsOnDay: true,
+      endsOnDay: true,
+      sourceName: "Work",
+      isReadOnly: false
+    )
+    store.systemEventsByDay = [saturday.rawValue: [icloudEvent]]
+    let monthCell = try #require(store.visibleMonthCells.first { $0.day == saturday.rawValue })
+    #expect(monthCell.events.contains { $0.id == "ek:test-icloud-1" })
+    #expect(store.visibleYearBusy.contains(saturday.rawValue))
 
-    // Save as template + duplicate
+    // Save as template + duplicate + delete template
     store.openEvent(identifier: saved.id, occurrenceDay: saved.occurrenceDay)
     store.saveOpenEventAsTemplate()
     #expect(store.templates.count == 1)
+    let tplId = store.templates[0].id
+    store.deleteTemplate(id: tplId)
+    #expect(store.templates.isEmpty)
+
     store.duplicateOpenEvent()
     #expect(store.editingEvent?.originalId == nil)
     store.saveOpenEvent(allOccurrences: true)

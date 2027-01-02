@@ -191,5 +191,9 @@ struct BeonuxCalendarApp: App {
       }
     }
     .menuBarExtraStyle(.window)
+
+    Settings {
+      CalendarSettingsView(store: store)
+    }
   }
 }
