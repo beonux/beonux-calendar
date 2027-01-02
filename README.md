@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  There is no demo yet: the app is in preparation, and its pictures come with the first release.
+  <img src="https://cloudcdn.pro/beonux-calendar/v1/images/demo-0.0.1.webp" alt="Calendar in light beside Calendar in dark." width="100%" />
 </p>
 
 ---
@@ -116,7 +116,8 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | [beonux-music](https://github.com/beonux/beonux-music) | Audio Player. In preparation. | Apps |
 | [beonux-terminal](https://github.com/beonux/beonux-terminal) | Terminal, for people who type commands. In preparation. | Apps |
 | [beonux-calculator](https://github.com/beonux/beonux-calculator) | Calculator, with exact fractions, units and a list of sums. In preparation. | Apps |
-| [beonux-app-store](https://github.com/beonux/beonux-app-store) | Apps: find and get what does a task. In preparation. | Apps |
+| [beonux-app-store](https://github.com/beonux/beonux-app-store) | A small set of apps, each tried on Beonux, installed with one press. In preparation. | Apps |
+| [beonux-text-editor](https://github.com/beonux/beonux-text-editor) | Write and change texts and code. In preparation. | Apps |
 | [beonux-calendar](https://github.com/beonux/beonux-calendar) | Calendar, kept in one file on the computer. In preparation. | Apps |
 | [beonux-clock](https://github.com/beonux/beonux-clock) | Clock: world times, alarms, a stopwatch and timers. In preparation. | Apps |
 | [beonux-qr](https://github.com/beonux/beonux-qr) | QR codes, as a Rust library. | System |
@@ -276,7 +277,7 @@ Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 - [Threat model](docs/THREAT_MODEL.md): what it protects against, and what not
 - [Dependencies](docs/DEPENDENCIES.md): what comes from elsewhere, and why
 - [Check who signed it](docs/VERIFYING.md): commits, tags and files
-- [User manual](docs/USER-MANUAL.md): everything that the app does, and its keys. Also [in the Beonux handbook](https://docs.beonux.com/manuals/calendar/) from release 0.0.1 on
+- [User manual](docs/USER-MANUAL.md), also [in French](docs/USER-MANUAL.fr.md): everything that the app does, and its keys. Also [in the Beonux handbook](https://docs.beonux.com/manuals/calendar/) from release 0.0.1 on
 - [Coming from another app](docs/COMPARISON.md): how to change, and what is different
 - [Decisions](docs/adr/README.md): what was decided, and why
 - [Packaging](docs/packaging.md): for the maintainers of a distribution

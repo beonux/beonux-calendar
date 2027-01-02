@@ -27,13 +27,22 @@ const SEEN: [(&str, Seen); 8] = [
     ("Pink", [("#D22488", "#FEE0EC"), ("#FF8CC1", "#421B2D")]),
 ];
 
-/// What a style sheet calls the two values of each colour.
+/// The line around an event in the dark look, where the grounds alone are close to the page. Same order.
+const RIMS: [&str; 8] = [
+    "#5D66AE", "#406F9D", "#197778", "#2A7B3A", "#806A2F", "#9F592E", "#B74542", "#9F5276",
+];
+
+/// What a style sheet calls the values of each colour.
 fn sheet(dark: bool) -> String {
-    let rule = |(colour, (_, seen)): (Colour, &(&str, Seen))| {
+    let rule = |((colour, (_, seen)), rim): ((Colour, &(&str, Seen)), &str)| {
         let (strip, ground) = seen[usize::from(dark)];
-        format!(".{} {{ --strip: {strip}; --ground: {ground}; }}\n", colour.name())
+        let rim = if dark { rim } else { "transparent" };
+        format!(
+            ".{} {{ --strip: {strip}; --ground: {ground}; --rim: {rim}; }}\n",
+            colour.name()
+        )
     };
-    Colour::ALL.into_iter().zip(&SEEN).map(rule).collect()
+    Colour::ALL.into_iter().zip(&SEEN).zip(RIMS).map(rule).collect()
 }
 
 /// Make the colours known to every window, and follow the desktop between light and dark as `beonux_look` does.
@@ -261,6 +270,15 @@ mod tests {
     }
 
     #[test]
+    fn an_event_stands_out_from_a_dark_page() {
+        for (rim, (name, _)) in RIMS.into_iter().zip(SEEN) {
+            for behind in [DUSK.page, DUSK.card, DUSK.raised] {
+                assert!(contrast(rim, behind) >= 3.0, "{name} {rim} on {behind}");
+            }
+        }
+    }
+
+    #[test]
     fn the_names_follow_the_order_of_the_colours() {
         for (colour, (name, _)) in Colour::ALL.into_iter().zip(SEEN) {
             assert_eq!(name.to_lowercase(), colour.name());
@@ -269,6 +287,6 @@ mod tests {
         for dark in [false, true] {
             assert_eq!(sheet(dark).lines().count(), 8);
         }
-        assert!(sheet(true).contains(".blue { --strip: #7CBDFF; --ground: #0C2C49; }"));
+        assert!(sheet(true).contains(".blue { --strip: #7CBDFF; --ground: #0C2C49; --rim: #406F9D; }"));
     }
 }

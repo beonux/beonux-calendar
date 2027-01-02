@@ -12,7 +12,9 @@ install: app
 	@install -Dm0644 -t "$(DESTDIR)$(PREFIX)/lib/systemd/user" share/beonux-calendar.service
 	@sed -i 's|^ExecStart=/usr/bin/|ExecStart=$(PREFIX)/bin/|' "$(DESTDIR)$(PREFIX)/lib/systemd/user/beonux-calendar.service"
 	@install -Dm0644 man/beonux-calendar.1 "$(DESTDIR)$(PREFIX)/share/man/man1/beonux-calendar.1"
+	@install -Dm0644 -t "$(DESTDIR)$(PREFIX)/share/man/fr/man1" man/fr/beonux-calendar.1
 	@install -Dm0644 docs/USER-MANUAL.md "$(DESTDIR)$(PREFIX)/share/doc/beonux-calendar/USER-MANUAL.md"
+	@install -Dm0644 docs/USER-MANUAL.fr.md "$(DESTDIR)$(PREFIX)/share/doc/beonux-calendar/USER-MANUAL.fr.md"
 	@install -Dm0644 -t "$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar" LICENSES/GPL-3.0-or-later.txt LICENSES/MIT.txt LICENSES/Apache-2.0.txt
 	@install -Dm0644 completions/beonux-calendar.bash "$(DESTDIR)$(PREFIX)/share/bash-completion/completions/beonux-calendar"
 	@install -Dm0644 completions/beonux-calendar.fish "$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/beonux-calendar.fish"
@@ -23,7 +25,9 @@ uninstall:
 		"$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop" \
 		"$(DESTDIR)$(PREFIX)/lib/systemd/user/beonux-calendar.service" \
 		"$(DESTDIR)$(PREFIX)/share/man/man1/beonux-calendar.1" \
+		"$(DESTDIR)$(PREFIX)/share/man/fr/man1/beonux-calendar.1" \
 		"$(DESTDIR)$(PREFIX)/share/doc/beonux-calendar/USER-MANUAL.md" \
+		"$(DESTDIR)$(PREFIX)/share/doc/beonux-calendar/USER-MANUAL.fr.md" \
 		"$(DESTDIR)$(PREFIX)/share/bash-completion/completions/beonux-calendar" \
 		"$(DESTDIR)$(PREFIX)/share/fish/vendor_completions.d/beonux-calendar.fish" \
 		"$(DESTDIR)$(PREFIX)/share/zsh/site-functions/_beonux-calendar"
@@ -40,6 +44,7 @@ verify-install:
 	@$(MAKE) --no-print-directory install DESTDIR="$(CURDIR)/target/stage" PREFIX=/usr
 	@python3 -I scripts/check_install.py target/stage
 	@python3 -I scripts/check_manual.py man/beonux-calendar.1 target/stage/usr/bin/beonux-calendar --help-all
+	@python3 -I scripts/check_manual.py man/fr/beonux-calendar.1 target/stage/usr/bin/beonux-calendar --help-all
 	@python3 -I scripts/check_completions.py target/stage/usr/bin/beonux-calendar
 	@home=$$(mktemp -d); trap 'rm -rf "$$home"' EXIT; \
 		out=$$(HOME="$$home" XDG_DATA_HOME="$$home/data" XDG_CONFIG_HOME="$$home/config" XDG_STATE_HOME="$$home/state" XDG_CACHE_HOME="$$home/cache" LC_ALL=C.UTF-8 target/stage/usr/bin/beonux-calendar list); \

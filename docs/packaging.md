@@ -36,7 +36,9 @@ make install DESTDIR="$PWD/package" PREFIX=/usr
 | `PREFIX/share/applications/org.beonux.Calendar.desktop` | the entry for the launcher |
 | `PREFIX/lib/systemd/user/beonux-calendar.service` | plans the next card after each sign-in. The recipes for Arch Linux and Fedora switch it on for every person |
 | `PREFIX/share/man/man1/beonux-calendar.1` | the manual page |
+| `PREFIX/share/man/fr/man1/beonux-calendar.1` | the manual page in French |
 | `PREFIX/share/doc/beonux-calendar/USER-MANUAL.md` | the user manual. The program has the same text inside, for its menu and for F1 |
+| `PREFIX/share/doc/beonux-calendar/USER-MANUAL.fr.md` | the user manual in French |
 | `PREFIX/share/bash-completion/completions/`, `PREFIX/share/fish/vendor_completions.d/`, `PREFIX/share/zsh/site-functions/` | what each shell offers on Tab |
 | `PREFIX/share/licenses/beonux-calendar/` | the licences. The recipes add `crates.txt`, with the licence text of every crate inside the program, as most of them ask |
 

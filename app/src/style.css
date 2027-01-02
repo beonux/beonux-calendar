@@ -11,7 +11,7 @@ scrolledwindow > undershoot.top {
 }
 .beside { min-width: 302px; padding: 5px 0 5px 13px; border-left: 1px solid alpha(var(--bx-rim), 0.55); }
 .names { padding: 6px 0 4px 0; }
-.names label { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
+.names label { font-family: "Beonux Sans Caption", "Beonux Sans"; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
 
 /* Top bar: full date anchor, subtle +, and labelled segmented view switcher. */
 menubutton.date-anchor > button {
@@ -20,7 +20,7 @@ menubutton.date-anchor > button {
 }
 menubutton.date-anchor > button:hover { background: var(--bx-raised); }
 menubutton.date-anchor > button:focus-visible { outline: 2px solid var(--bx-accent); outline-offset: -2px; }
-menubutton.date-anchor .title { font-size: 16px; font-weight: 600; font-feature-settings: "tnum"; letter-spacing: -0.01em; }
+menubutton.date-anchor .title { font-size: 18px; font-weight: 600; font-feature-settings: "tnum"; letter-spacing: -0.01em; }
 button.add-event:hover { background: var(--bx-raised); color: var(--bx-accent); }
 .date-popover { padding: 5px; }
 
@@ -53,7 +53,7 @@ button.day {
   min-width: 34px; min-height: 34px; padding: 4px; border: 1px solid alpha(var(--bx-rim), 0.55); border-radius: 6px; margin: 1px;
   box-shadow: none; background: var(--bx-card); color: var(--bx-text); font-weight: 400;
 }
-button.day .number { min-width: 1.5em; min-height: 1.5em; padding: 1px 2px; border-radius: 1.5em; font-size: 12px; font-weight: 600; font-feature-settings: "tnum"; }
+button.day .number { min-width: 1.5em; min-height: 1.5em; padding: 1px 2px; border-radius: 1.5em; font-size: 13px; font-weight: 600; font-feature-settings: "tnum"; }
 button.day.other { background: none; border-color: transparent; }
 button.day.other .number { color: var(--bx-quiet); font-weight: 400; }
 button.day:hover { border-color: var(--bx-edge); }
@@ -66,8 +66,8 @@ button.day:focus-visible, button.head:focus-visible, button.piece:focus-visible,
   outline: 2px solid var(--bx-text); outline-offset: -3px;
 }
 
-.event { padding: 1px 4px; border-radius: 4px; font-size: 11px; font-family: "Beonux Sans Caption", "Beonux Sans"; box-shadow: inset 2px 0 0 0 var(--strip); background: var(--ground); padding-left: 6px; }
-label.event.whole { box-shadow: inset 2px 0 0 0 var(--strip); font-weight: 600; }
+.event { padding: 1px 4px; border-radius: 4px; font-size: 11px; font-family: "Beonux Sans Caption", "Beonux Sans"; box-shadow: inset 2px 0 0 0 var(--strip), inset 0 0 0 1px var(--rim); background: var(--ground); padding-left: 6px; }
+label.event.whole { box-shadow: inset 2px 0 0 0 var(--strip), inset 0 0 0 1px var(--rim); font-weight: 600; }
 
 /* Twelve-month Year view: ultra-clean calm overview with subtle colour marks. */
 .year-grid { padding: 10px 6px; }
@@ -78,10 +78,10 @@ label.event.whole { box-shadow: inset 2px 0 0 0 var(--strip); font-weight: 600; 
 }
 button.year-month-head {
   min-height: 44px; min-width: 44px; padding: 0 6px; border: none; border-radius: 8px;
-  box-shadow: none; background: none; color: var(--bx-text); font-size: 14px; font-weight: 600;
+  box-shadow: none; background: none; color: var(--bx-text); font-size: 13px; font-weight: 600;
 }
 button.year-month-head:hover { background: var(--bx-raised); color: var(--bx-accent); }
-.year-weekday { font-size: 10px; font-family: "Beonux Sans Caption", "Beonux Sans"; min-width: 22px; }
+.year-weekday { font-size: 11px; font-family: "Beonux Sans Caption", "Beonux Sans"; min-width: 22px; }
 .year-day {
   min-width: 22px; min-height: 22px; border-radius: 11px; font-size: 11px;
   font-feature-settings: "tnum"; color: var(--bx-text);
@@ -113,13 +113,13 @@ button.head .number { min-width: 1.382em; min-height: 1.382em; padding: 2px; bor
 .now-dot { min-width: 8px; min-height: 8px; border-radius: 4px; background: var(--bx-accent); margin-left: -4px; }
 .now { min-height: 2px; background: var(--bx-accent); }
 button.piece {
-  min-width: 21px; min-height: 36px; padding: 3px 6px 3px 8px; margin: 1px 2px; border: 1px solid transparent; border-radius: 6px;
+  min-width: 21px; min-height: 36px; padding: 3px 6px 3px 8px; margin: 1px 2px; border: 1px solid var(--rim); border-radius: 6px;
   box-shadow: inset 3px 0 0 0 var(--strip); background: var(--ground); color: var(--bx-text); font-weight: 400;
 }
-button.piece .event { box-shadow: none; background: none; padding: 0; font-size: 12px; }
-button.piece .piece-title { font-size: 12px; font-weight: 600; color: var(--bx-text); }
-button.piece .time { font-size: 11px; color: var(--bx-quiet); font-feature-settings: "tnum"; }
-button.piece .label { font-size: 10px; font-weight: 500; }
+button.piece .event { box-shadow: none; background: none; padding: 0; font-size: 13px; }
+button.piece .piece-title { font-size: 13px; font-weight: 600; color: var(--bx-text); }
+button.piece .time { font-family: "Beonux Sans Caption", "Beonux Sans"; font-size: 11px; color: var(--bx-quiet); font-feature-settings: "tnum"; }
+button.piece .label { font-family: "Beonux Sans Caption", "Beonux Sans"; font-size: 11px; font-weight: 500; }
 button.piece:hover { border-color: var(--strip); }
 button.piece:active { border-color: var(--strip); box-shadow: inset 0 0 0 2px var(--strip); }
 
@@ -127,10 +127,10 @@ button.piece:active { border-color: var(--strip); box-shadow: inset 0 0 0 2px va
 .small button.day { margin: 0; border-color: transparent; background: none; }
 .small button.day:hover { border-color: var(--bx-edge); }
 .small button.day.chosen { border-color: transparent; box-shadow: none; }
-.chosen-day { font-size: 16px; min-height: 34px; }
+.chosen-day { font-size: 18px; min-height: 34px; }
 button.row {
   min-height: 34px; padding: 5px 8px; border: none; border-radius: 8px; background: var(--ground); color: var(--bx-text);
-  font-weight: 400; box-shadow: inset 5px 0 0 0 var(--strip); padding-left: 13px;
+  font-weight: 400; box-shadow: inset 5px 0 0 0 var(--strip), inset 0 0 0 1px var(--rim); padding-left: 13px;
 }
 button.row:hover { box-shadow: inset 5px 0 0 0 var(--strip), inset 0 0 0 1px var(--strip); }
 button.row:active { box-shadow: inset 0 0 0 2px var(--strip); }
@@ -152,7 +152,7 @@ menubutton.colour-dot .dot { min-width: 16px; min-height: 16px; border-radius: 8
 .colours { margin: 0; } .colours flowboxchild { padding: 0; background: none; }
 button.colour {
   min-width: 34px; min-height: 44px; padding: 3px; border: none; border-radius: 8px; box-shadow: none; background: none; color: var(--bx-text);
-  font-size: 11px; font-weight: 400;
+  font-family: "Beonux Sans Caption", "Beonux Sans"; font-size: 11px; font-weight: 400;
 }
 button.colour .dot { padding: 5px; border-radius: 13px; background: var(--strip); color: transparent; }
 button.colour:hover { background: var(--bx-raised); }
@@ -164,7 +164,7 @@ button.colour:focus-visible { outline: 2px solid var(--bx-accent); outline-offse
 button.chip {
   min-width: 44px; min-height: 44px; padding: 0 8px; border-radius: 8px;
   border: 1px solid var(--bx-rim); background: var(--bx-card); color: var(--bx-text);
-  box-shadow: none; font-size: 12px; font-weight: 500; font-feature-settings: "tnum";
+  box-shadow: none; font-family: "Beonux Sans Caption", "Beonux Sans"; font-size: 11px; font-weight: 500; font-feature-settings: "tnum";
 }
 button.chip:hover { border-color: var(--bx-edge); background: var(--bx-raised); }
 button.chip:active { border-color: var(--bx-accent); }
@@ -174,7 +174,7 @@ button.more-toggle {
 }
 button.more-toggle:hover { border-color: var(--bx-edge); background: var(--bx-raised); color: var(--bx-text); }
 button.more-toggle:checked { border-color: var(--bx-accent); color: var(--bx-text); font-weight: 600; }
-.nlp-hint { font-size: 12px; padding: 0 4px; }
+.nlp-hint { font-family: "Beonux Sans Caption", "Beonux Sans"; font-size: 11px; padding: 0 4px; }
 
 textview.notes {
   min-height: 55px; margin: 5px 0; padding: 8px 13px; border: 1px solid var(--bx-edge); border-radius: 8px;
@@ -201,9 +201,9 @@ button.small-day.chosen { background: var(--bx-accent); color: var(--bx-ink); }
 .slim .bar box { border-spacing: 2px; }
 .slim .bar button.plain { padding: 5px; }
 .slim menubutton.date-anchor > button { padding: 0 4px; }
-.slim menubutton.date-anchor .title { font-size: 14px; }
+.slim menubutton.date-anchor .title { font-size: 13px; }
 .slim menubutton.view-picker > button { padding: 0 8px; }
-.slim button.segment { padding: 0 6px; font-size: 12px; }
+.slim button.segment { padding: 0 6px; font-family: "Beonux Sans Caption", "Beonux Sans"; font-size: 11px; }
 .slim button.chip { padding: 0 4px; font-size: 11px; }
 .slim .hour { min-width: 44px; padding-right: 2px; }
 .slim button.day { min-width: 31px; margin: 0; padding: 5px 2px; }
