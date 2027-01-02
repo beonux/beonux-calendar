@@ -10,6 +10,7 @@
 
 ### Changes
 
+- In the dark look every event has a line in its colour around it, so that it stands out from the page.
 - The top bar shows the full chosen date beside the b logo, with **+** right beside it. Press the date to open a mini-month and jump to any day.
 - A labelled **Day | Week | Month | Year** switcher replaces the three view icons, collapsing to a menu in narrow windows. **Year** shows all twelve months with subtle colour marks.
 - Creating an event starts with four calm essentials: **Event | Task**, title (with live natural-language parsing) and an inline colour dot popover, compact date and time with quick duration chips, and place. **Repeat** and **Notes** sit behind **More options**.
