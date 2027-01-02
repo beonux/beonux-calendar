@@ -1,0 +1,19 @@
+[package]
+name = "beonux-calendar-bridge"
+description = "Safe storage and JSON bridge for Beonux Calendar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+beonux-calendar-core = { path = "../core" }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "beonux-calendar-engine"
+path = "src/main.rs"

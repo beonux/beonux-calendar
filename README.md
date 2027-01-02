@@ -74,8 +74,9 @@ sudo make install
 
 ## Requirements
 
-- Linux with GTK 4.16 or later (`libgtk-4-dev`).
-- Rust 1.92 or later to build the window. The rules in `core` need Rust 1.85, and run on any system.
+- **Linux:** GTK 4.16 or later (`libgtk-4-dev`), and Rust 1.92 or later to build the GTK window.
+- **macOS:** macOS 14 or later, Rust 1.85 or later, and Swift (Xcode Command Line Tools) to build the native SwiftUI app (`make macos-bundle`).
+- **Core:** The rules in `core` and the safe engine in `bridge` need Rust 1.85, have no third-party packages, and run on any system.
 
 ---
 

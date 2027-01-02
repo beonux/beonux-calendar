@@ -6,6 +6,9 @@
 | :--- | :--- | :--- |
 | `make check` | Names, format, lint, tests of the rules, and what the fuzzer kept | Rust, Python |
 | `make window` | Uses the app as a person would, on a screen that nobody sees | Linux, GTK 4.16 or later, xvfb |
+| `make macos` | Builds the native macOS SwiftUI app and Rust core engine | macOS 14+, Rust, Swift (Xcode CLT) |
+| `make macos-test` | Runs the macOS Swift tests against the Rust core engine | macOS 14+, Rust, Swift (Xcode CLT) |
+| `make macos-bundle` | Assembles `dist/Beonux Calendar.app` with `.ics` file association | macOS 14+, Rust, Swift (Xcode CLT) |
 | `make bench` | Fails when a limit of time is passed | Rust |
 | `make coverage` | Names each region of `core` that no test reaches | the llvm-tools of Rust |
 | `make lean` | Checks the proofs | the Lean toolchain in `proofs/lean-toolchain` |

@@ -1,4 +1,4 @@
-.PHONY: licences app install uninstall check window test bench fuzz coverage lean anneal complexity dependencies quick verify-install
+.PHONY: licences app install uninstall macos macos-test macos-bundle macos-pkg macos-install macos-uninstall check window test bench fuzz coverage lean anneal complexity dependencies quick verify-install
 
 DESTDIR ?=
 PREFIX ?= /usr
@@ -37,6 +37,28 @@ uninstall:
 	@# A folder goes only when it is empty: what somebody else put there stays.
 	@rmdir "$(DESTDIR)$(PREFIX)/share/licenses/beonux-calendar" 2>/dev/null || true
 	@rmdir "$(DESTDIR)$(PREFIX)/share/doc/beonux-calendar" 2>/dev/null || true
+
+# Native macOS app backed by the safe Rust core engine.
+macos: macos-bundle
+
+macos-test:
+	@cargo build --locked -p beonux-calendar-bridge
+	@BEONUX_CALENDAR_ENGINE="$(CURDIR)/target/debug/beonux-calendar-engine" \
+		swift test --package-path macos
+
+macos-bundle:
+	@bash scripts/macos_bundle.sh
+
+macos-pkg:
+	@bash scripts/macos_pkg.sh
+
+macos-install: macos
+	@install -d "$(DESTDIR)/Applications"
+	@rm -rf "$(DESTDIR)/Applications/Beonux Calendar.app"
+	@cp -R "dist/Beonux Calendar.app" "$(DESTDIR)/Applications/Beonux Calendar.app"
+
+macos-uninstall:
+	@rm -rf "$(DESTDIR)/Applications/Beonux Calendar.app"
 
 # What is installed, the manual page against the help of the program, and that nothing is left behind.
 verify-install:

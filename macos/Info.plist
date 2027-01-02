@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleDisplayName</key>
+  <string>Beonux Calendar</string>
+  <key>CFBundleExecutable</key>
+  <string>BeonuxCalendar</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>CFBundleIdentifier</key>
+  <string>org.beonux.Calendar</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>Beonux Calendar</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.0.1</string>
+  <key>CFBundleVersion</key>
+  <string>0.0.1</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.productivity</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSHumanReadableCopyright</key>
+  <string>Copyright © 2026 Sebastien Rousseau and Beonux contributors.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Beonux Calendar optionally reads your macOS and iCloud calendars when you turn on iCloud sync.</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>Beonux Calendar optionally displays and completes your Apple Reminders beside your daily events when enabled.</string>
+  <key>NSSupportsAutomaticGraphicsSwitching</key>
+  <true/>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>CFBundleURLName</key>
+      <string>org.beonux.Calendar</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>beonux-calendar</string>
+        <string>beonux</string>
+      </array>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>iCalendar File</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.apple.ical.ics</string>
+        <string>public.calendar-event</string>
+      </array>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>ics</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>
