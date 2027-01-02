@@ -1,4 +1,4 @@
-.PHONY: app install uninstall check window test bench fuzz coverage lean complexity
+.PHONY: app install uninstall macos macos-test macos-bundle macos-pkg macos-install macos-uninstall check window test bench fuzz coverage lean complexity
 
 DESTDIR ?=
 PREFIX ?= /usr
@@ -7,12 +7,35 @@ app:
 	@cargo build --release --locked -p beonux-calendar
 
 install: app
-	@install -Dm0755 target/release/beonux-calendar "$(DESTDIR)$(PREFIX)/bin/beonux-calendar"
-	@install -Dm0644 share/org.beonux.Calendar.desktop "$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop"
+	@install -d "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(PREFIX)/share/applications"
+	@install -m0755 target/release/beonux-calendar "$(DESTDIR)$(PREFIX)/bin/beonux-calendar"
+	@install -m0644 share/org.beonux.Calendar.desktop "$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop"
 
 uninstall:
 	@rm -f "$(DESTDIR)$(PREFIX)/bin/beonux-calendar" \
 		"$(DESTDIR)$(PREFIX)/share/applications/org.beonux.Calendar.desktop"
+
+# Native macOS app backed by the safe Rust core engine.
+macos: macos-bundle
+
+macos-test:
+	@cargo build --locked -p beonux-calendar-bridge
+	@BEONUX_CALENDAR_ENGINE="$(CURDIR)/target/debug/beonux-calendar-engine" \
+		swift test --package-path macos
+
+macos-bundle:
+	@bash scripts/macos_bundle.sh
+
+macos-pkg:
+	@bash scripts/macos_pkg.sh
+
+macos-install: macos
+	@install -d "$(DESTDIR)/Applications"
+	@rm -rf "$(DESTDIR)/Applications/Beonux Calendar.app"
+	@cp -R "dist/Beonux Calendar.app" "$(DESTDIR)/Applications/Beonux Calendar.app"
+
+macos-uninstall:
+	@rm -rf "$(DESTDIR)/Applications/Beonux Calendar.app"
 
 check:
 	@python3 scripts/check_names.py

@@ -1,7 +1,7 @@
 [workspace]
-members = ["app", "core"]
-# The window needs GTK. The days and events run anywhere.
-default-members = ["core"]
+members = ["app", "bridge", "core"]
+# The window needs GTK. The days, events, and bridge run anywhere.
+default-members = ["bridge", "core"]
 resolver = "3"
 
 [workspace.package]

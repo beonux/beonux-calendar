@@ -10,10 +10,10 @@ The app is under `GPL-3.0-or-later`, the scripts under the licence that each of 
 
 ## What It Needs
 
-- To build: Rust 1.92 or later, `make`, GTK 4.16 or later (`libgtk-4-dev`, `gtk4`).
-- To run: GTK 4.
+- On Linux, to build: Rust 1.92 or later, `make`, GTK 4.16 or later (`libgtk-4-dev`, `gtk4`). To run: GTK 4.
+- On macOS, to build: macOS 14 or later, Rust 1.85 or later, and Swift (Xcode Command Line Tools). The native app in `macos/` uses only Apple system frameworks and the safe Rust core engine (`beonux-calendar-engine`), with no GTK or third-party dependencies. Run `make macos-bundle` to build `dist/Beonux Calendar.app`.
 
-The window needs Rust 1.92 because of its GTK crates. A newer Rust is asked for only with a new version, and the changelog says so.
+The Linux window needs Rust 1.92 because of its GTK crates. A newer Rust is asked for only with a new version, and the changelog says so.
 
 ## Build without a Network
 

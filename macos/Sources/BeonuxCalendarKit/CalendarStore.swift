@@ -1,0 +1,582 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+import AppKit
+import Foundation
+import Observation
+import UniformTypeIdentifiers
+
+/// Action button attached to the bottom status banner.
+public struct BannerAction: Equatable, Sendable {
+  /// Visible button label.
+  public let label: String
+  /// Action kind executed when pressed.
+  public let kind: Kind
+
+  /// Supported banner actions.
+  public enum Kind: Equatable, Sendable {
+    case undo
+    case acceptImport
+  }
+}
+
+/// Active calendar granularity view mode.
+public enum CalendarViewMode: String, CaseIterable, Equatable, Sendable {
+  case day
+  case week
+  case month
+  case year
+
+  /// English label key passed to `Words.say`.
+  public var titleKey: String {
+    switch self {
+    case .day: "Day"
+    case .week: "Week"
+    case .month: "Month"
+    case .year: "Year"
+    }
+  }
+}
+
+/// Main window state and command coordinator backed by `beonux-calendar-engine`.
+@MainActor
+@Observable
+public final class CalendarStore {
+  /// Currently selected day.
+  public var chosenDay: CivilDay
+  /// Today's local date.
+  public var today: CivilDay
+  /// Current local minute since midnight (`0...1439`).
+  public var nowMinute: Int
+  /// Active view mode (`day`, `week`, `month`, `year`).
+  public var viewMode: CalendarViewMode = .month
+  /// True when window width is below 610 points.
+  public var isNarrow = false
+  /// True when the search field is shown.
+  public var isSearching = false
+  /// Current search query text.
+  public var searchQuery = "" {
+    didSet { refresh() }
+  }
+  /// Latest snapshot from the Rust core engine.
+  public var snapshot: CalendarSnapshot?
+  /// Event currently open in the inline editor, if any.
+  public var editingEvent: EditableEvent?
+  /// Duration in minutes preserved when moving the start time in the editor.
+  public var editingDurationMinutes: Int = 60
+  /// Editable start time text in the inline editor.
+  public var fromTimeText = ""
+  /// Editable end time text in the inline editor.
+  public var toTimeText = ""
+  /// True when the start time field currently holds unparseable text.
+  public var fromTimeInvalid = false
+  /// True when the end time field currently holds unparseable text.
+  public var toTimeInvalid = false
+  /// True once week view has performed its initial scroll to 07:00.
+  public var hasScrolledWeekToSeven = false
+  /// True when the Beonux `b` app menu popover is presented.
+  public var showAppMenu = false
+  /// Status banner text at the bottom of the window.
+  public var bannerText: String?
+  /// Optional action button beside `bannerText`.
+  public var bannerAction: BannerAction?
+  /// External `.ics` file waiting for user confirmation before import.
+  public var pendingImportURL: URL?
+
+  private var engine: EngineClient?
+  private var watcher: FileWatcher?
+  private var clockTask: Task<Void, Never>?
+
+  /// Default calendar file location on macOS (App Sandbox container-aware).
+  public static func defaultCalendarURL() -> URL {
+    if let explicit = ProcessInfo.processInfo.environment["BEONUX_CALENDAR_FILE"], !explicit.isEmpty {
+      return URL(fileURLWithPath: explicit)
+    }
+    if let xdg = ProcessInfo.processInfo.environment["XDG_DATA_HOME"], !xdg.isEmpty {
+      return URL(fileURLWithPath: xdg).appendingPathComponent("beonux-calendar/calendar.ics")
+    }
+    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+      ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+    return support.appendingPathComponent("beonux-calendar/calendar.ics")
+  }
+
+  /// Creates the store, connects to the engine, and starts the live clock and file watcher.
+  public init(engineURL: URL? = nil, calendarFile: URL? = nil) {
+    let local = CivilDay.localNow()
+    self.today = local.day
+    self.chosenDay = local.day
+    self.nowMinute = local.minute
+
+    let targetFile = calendarFile ?? Self.defaultCalendarURL()
+    do {
+      self.engine = try EngineClient(engineURL: engineURL, calendarFile: targetFile)
+    } catch {
+      self.bannerText = error.localizedDescription
+    }
+
+    self.watcher = FileWatcher(directory: targetFile.deletingLastPathComponent()) { [weak self] in
+      Task { @MainActor in
+        self?.reloadExternalChanges()
+      }
+    }
+
+    if let saved = self.engine?.loadViewState() {
+      let pieces = saved.split(separator: "|")
+      if pieces.count == 2,
+        let mode = CalendarViewMode(rawValue: String(pieces[0])),
+        let dayNumber = Int(pieces[1])
+      {
+        self.viewMode = mode
+        self.chosenDay = CivilDay(rawValue: dayNumber)
+      }
+    }
+
+    refresh()
+    startMinuteClock()
+  }
+
+  /// Number of columns displayed in the timeline view (`1` for day, `3` for narrow week, `7` for wide week).
+  public var visibleWeekDays: Int {
+    switch viewMode {
+    case .day: 1
+    case .week, .month, .year: isNarrow ? 3 : 7
+    }
+  }
+
+  /// Heading shown in the top bar for the active view mode.
+  public var headerTitle: String {
+    switch viewMode {
+    case .day: Words.longDate(chosenDay, today: today)
+    case .week, .month: Words.monthTitle(chosenDay)
+    case .year: "\(chosenDay.parts.year)"
+    }
+  }
+
+  /// True when an undoable change exists.
+  public var canUndo: Bool {
+    snapshot?.canUndo ?? false
+  }
+
+  /// True when a redoable change exists.
+  public var canRedo: Bool {
+    snapshot?.canRedo ?? false
+  }
+
+  /// Refreshes the snapshot from `beonux-calendar-engine`.
+  public func refresh() {
+    guard let engine else { return }
+    let activeQuery = isSearching ? searchQuery : ""
+    do {
+      let loaded = try engine.snapshot(
+        chosen: chosenDay,
+        today: today,
+        firstWeekday: Words.firstWeekday(),
+        weekDays: visibleWeekDays,
+        mode: viewMode.rawValue,
+        query: activeQuery
+      )
+      snapshot = loaded
+      if loaded.damaged {
+        showBanner(
+          Words.say("Your calendar file could not be read. It is kept as calendar-damaged.ics, and a new one begins."),
+          action: nil
+        )
+      }
+    } catch {
+      showBanner(
+        Words.say("Your change could not be saved. Your other events are safe. Try again."),
+        action: nil
+      )
+    }
+  }
+
+  /// Updates responsive layout width state.
+  public func updateWidth(_ width: CGFloat) {
+    let narrow = width < 610
+    if narrow != isNarrow {
+      isNarrow = narrow
+      refresh()
+    }
+  }
+
+  /// Selects a day and closes any open editor.
+  public func chooseDay(_ day: CivilDay) {
+    chosenDay = day
+    editingEvent = nil
+    engine?.setHumanLock(identifier: nil)
+    persistViewState()
+    refresh()
+  }
+
+  /// Navigates to today.
+  public func goToToday() {
+    let local = CivilDay.localNow()
+    today = local.day
+    nowMinute = local.minute
+    chooseDay(local.day)
+  }
+
+  /// Moves forward or backward by `pages` in the active view mode.
+  public func turnPage(_ pages: Int) {
+    switch viewMode {
+    case .day:
+      chooseDay(chosenDay.addingDays(pages))
+    case .week:
+      chooseDay(chosenDay.addingDays(pages * visibleWeekDays))
+    case .month:
+      chooseDay(chosenDay.addingMonthsClamped(pages))
+    case .year:
+      chooseDay(chosenDay.addingMonthsClamped(pages * 12))
+    }
+  }
+
+  /// Switches between Day, Week, Month, and Year views.
+  public func selectViewMode(_ mode: CalendarViewMode) {
+    viewMode = mode
+    persistViewState()
+    refresh()
+  }
+
+  /// Routes `beonux-calendar://<route>` and `beonux://calendar/<route>` deep links.
+  public func openDeepLink(_ url: URL) {
+    let scheme = url.scheme?.lowercased() ?? ""
+    guard scheme == "beonux-calendar" || scheme == "beonux" else { return }
+    var route = url.host()?.lowercased() ?? ""
+    var segments = Array(url.pathComponents.dropFirst())
+    if scheme == "beonux" {
+      guard route == "calendar" else { return }
+      route = segments.first?.lowercased() ?? ""
+      segments = Array(segments.dropFirst())
+    }
+    let segment = segments.first ?? ""
+    switch route {
+    case "day":
+      if let day = parseIsoDay(segment) { chosenDay = day }
+      selectViewMode(.day)
+    case "week":
+      if let day = parseIsoDay(segment) { chosenDay = day }
+      selectViewMode(.week)
+    case "month":
+      if let day = parseIsoDay(segment) ?? parseIsoYearMonth(segment) { chosenDay = day }
+      selectViewMode(.month)
+    case "year":
+      if let year = Int(segment), let day = CivilDay(year: year, month: 1, day: 1) {
+        chosenDay = day
+      }
+      selectViewMode(.year)
+    case "event":
+      if !segment.isEmpty {
+        openEvent(identifier: segment, occurrenceDay: chosenDay.rawValue)
+      }
+    case "new":
+      beginNewEvent()
+    default:
+      break
+    }
+  }
+
+  /// Toggles the inline search bar.
+  public func toggleSearch() {
+    isSearching.toggle()
+    searchQuery = ""
+    editingEvent = nil
+    refresh()
+  }
+
+  /// Begins writing a new event on `day` at a sensible upcoming hour (or at `minute` if supplied).
+  public func beginNewEvent(on day: CivilDay? = nil, minute: Int? = nil) {
+    let targetDay = day ?? chosenDay
+    let startMinute = minute ?? sensibleHourMinute()
+    chosenDay = targetDay
+    editingEvent = EditableEvent(startingAt: targetDay, minute: startMinute)
+    editingDurationMinutes = 60
+    refresh()
+  }
+
+  /// Opens an existing event occurrence in the inline editor.
+  public func openEvent(identifier: String, occurrenceDay: Int) {
+    guard let engine else { return }
+    chosenDay = CivilDay(rawValue: occurrenceDay)
+    do {
+      let loaded = try engine.fetchEvent(identifier: identifier, occurrenceDay: occurrenceDay)
+      editingEvent = loaded
+      engine.setHumanLock(identifier: loaded.id)
+      let span = (loaded.toDay * 1_440 + loaded.toMinute) - (loaded.fromDay * 1_440 + loaded.fromMinute)
+      editingDurationMinutes = max(span, 0)
+      refresh()
+    } catch {
+      showBanner(error.localizedDescription, action: nil)
+    }
+  }
+
+  /// Saves the open editor (for all occurrences or only the opened one).
+  public func saveOpenEvent(allOccurrences: Bool) {
+    guard let engine, var draft = editingEvent else { return }
+    if !draft.allDay {
+      if let typedFrom = Words.parseMinute(fromTimeText) {
+        draft.fromMinute = typedFrom
+      }
+      if let typedTo = Words.parseMinute(toTimeText) {
+        draft.toMinute = typedTo
+      }
+      let startTotal = draft.fromDay * 1_440 + draft.fromMinute
+      let endTotal = draft.toDay * 1_440 + draft.toMinute
+      if endTotal < startTotal {
+        draft.toDay = draft.fromDay
+        draft.toMinute = draft.fromMinute
+      }
+    }
+    let local = CivilDay.localNow()
+    do {
+      let focus = try engine.saveEvent(
+        draft,
+        allOccurrences: allOccurrences,
+        nowDay: local.day,
+        nowMinute: local.minute
+      )
+      editingEvent = nil
+      engine.setHumanLock(identifier: nil)
+      chosenDay = focus
+      persistViewState()
+      refresh()
+      showBanner(Words.say("Saved."), action: BannerAction(label: Words.say("Undo"), kind: .undo))
+    } catch {
+      showBanner(
+        Words.say("Your change could not be saved. Your other events are safe. Try again."),
+        action: nil
+      )
+    }
+  }
+
+  /// Handles keyboard Return / Cmd+S inside the editor.
+  public func submitEditor() {
+    guard let draft = editingEvent else { return }
+    if draft.originalId != nil && draft.repeating {
+      showBanner(
+        Words.say("Choose whether this is for all of them, or only for this one."),
+        action: nil
+      )
+    } else {
+      saveOpenEvent(allOccurrences: true)
+    }
+  }
+
+  /// Deletes the open event (all occurrences or only the opened one).
+  public func deleteOpenEvent(allOccurrences: Bool) {
+    guard let engine, let draft = editingEvent, let originalId = draft.originalId else { return }
+    let local = CivilDay.localNow()
+    do {
+      try engine.deleteEvent(
+        identifier: originalId,
+        occurrenceDay: draft.occurrenceDay,
+        allOccurrences: allOccurrences,
+        nowDay: local.day,
+        nowMinute: local.minute
+      )
+      editingEvent = nil
+      chosenDay = CivilDay(rawValue: draft.occurrenceDay)
+      refresh()
+      showBanner(Words.say("Deleted."), action: BannerAction(label: Words.say("Undo"), kind: .undo))
+    } catch {
+      showBanner(
+        Words.say("Your change could not be saved. Your other events are safe. Try again."),
+        action: nil
+      )
+    }
+  }
+
+  /// Takes back the last change.
+  public func performUndo() {
+    guard let engine, canUndo else { return }
+    let local = CivilDay.localNow()
+    do {
+      if try engine.undo(nowDay: local.day, nowMinute: local.minute) {
+        editingEvent = nil
+        refresh()
+        showBanner(Words.say("Taken back."), action: nil)
+      }
+    } catch {
+      showBanner(
+        Words.say("Your change could not be saved. Your other events are safe. Try again."),
+        action: nil
+      )
+    }
+  }
+
+  /// Re-applies the last undone change.
+  public func performRedo() {
+    guard let engine, canRedo else { return }
+    let local = CivilDay.localNow()
+    do {
+      if try engine.redo(nowDay: local.day, nowMinute: local.minute) {
+        editingEvent = nil
+        engine.setHumanLock(identifier: nil)
+        refresh()
+        showBanner(Words.say("Restored."), action: nil)
+      }
+    } catch {
+      showBanner(
+        Words.say("Your change could not be saved. Your other events are safe. Try again."),
+        action: nil
+      )
+    }
+  }
+
+  /// Runs a zero-side-effect `dry_run` preview on the open draft to detect overlapping conflicts.
+  public func previewOpenEventConflicts() -> [ConflictItem] {
+    guard let engine, let draft = editingEvent else { return [] }
+    return (try? engine.previewSave(draft, allOccurrences: true)) ?? []
+  }
+
+  /// Escape closes what lies on top: the editor, the search field, or the status banner.
+  public func cancelTopLayer() {
+    pendingImportURL = nil
+    if editingEvent != nil {
+      editingEvent = nil
+      engine?.setHumanLock(identifier: nil)
+    } else if isSearching {
+      toggleSearch()
+    }
+    dismissBanner()
+  }
+
+  /// Dismisses the bottom status banner.
+  public func dismissBanner() {
+    bannerText = nil
+    bannerAction = nil
+  }
+
+  /// Executes the active banner action button.
+  public func runBannerAction() {
+    guard let action = bannerAction else { return }
+    switch action.kind {
+    case .undo:
+      performUndo()
+    case .acceptImport:
+      acceptPendingImport()
+    }
+  }
+
+  /// Offers an `.ics` file for import after user confirmation.
+  public func offerCalendarFile(_ url: URL) {
+    guard let engine else { return }
+    do {
+      let count = try engine.inspectCalendarFile(at: url)
+      if count > 0 {
+        pendingImportURL = url
+        showBanner(
+          Words.fileEventCount(count),
+          action: BannerAction(label: Words.say("Add Them"), kind: .acceptImport)
+        )
+      } else {
+        showBanner(Words.say("There is no event in this file."), action: nil)
+      }
+    } catch {
+      showBanner(Words.say("There is no event in this file."), action: nil)
+    }
+  }
+
+  /// Opens a native macOS open panel to pick an `.ics` file.
+  public func promptOpenCalendarFile() {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [UTType(filenameExtension: "ics") ?? .calendarEvent]
+    panel.allowsMultipleSelection = false
+    panel.canChooseDirectories = false
+    if panel.runModal() == .OK, let url = panel.url {
+      offerCalendarFile(url)
+    }
+  }
+
+  /// Opens a native macOS save panel to export a copy of `calendar.ics`.
+  public func promptExportCalendarCopy() {
+    guard let engine else { return }
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [UTType(filenameExtension: "ics") ?? .calendarEvent]
+    panel.nameFieldStringValue = "calendar.ics"
+    if panel.runModal() == .OK, let url = panel.url {
+      let local = CivilDay.localNow()
+      do {
+        try engine.exportCalendarFile(at: url, nowDay: local.day, nowMinute: local.minute)
+        showBanner(Words.say("The copy is saved."), action: nil)
+      } catch {
+        showBanner(
+          Words.say("Your change could not be saved. Your other events are safe. Try again."),
+          action: nil
+        )
+      }
+    }
+  }
+
+  private func acceptPendingImport() {
+    guard let engine, let url = pendingImportURL else { return }
+    pendingImportURL = nil
+    let local = CivilDay.localNow()
+    do {
+      let outcome = try engine.importCalendarFile(
+        at: url,
+        nowDay: local.day,
+        nowMinute: local.minute
+      )
+      chosenDay = outcome.focusDay
+      editingEvent = nil
+      refresh()
+      showBanner(Words.say("Added."), action: BannerAction(label: Words.say("Undo"), kind: .undo))
+    } catch {
+      showBanner(
+        Words.say("Your change could not be saved. Your other events are safe. Try again."),
+        action: nil
+      )
+    }
+  }
+
+  private func reloadExternalChanges() {
+    guard let engine else { return }
+    if (try? engine.reload()) == true {
+      refresh()
+    }
+  }
+
+  private func persistViewState() {
+    engine?.saveViewState("\(viewMode.rawValue)|\(chosenDay.rawValue)")
+  }
+
+  private func parseIsoDay(_ text: String) -> CivilDay? {
+    let parts = text.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    return CivilDay(year: parts[0], month: parts[1], day: parts[2])
+  }
+
+  private func parseIsoYearMonth(_ text: String) -> CivilDay? {
+    let parts = text.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 2 else { return nil }
+    return CivilDay(year: parts[0], month: parts[1], day: 1)
+  }
+
+  private func sensibleHourMinute() -> Int {
+    let nextHour = nowMinute / 60 + 1
+    let hour = nextHour < 23 ? nextHour : 9
+    return hour * 60
+  }
+
+  private func showBanner(_ text: String, action: BannerAction?) {
+    bannerText = text
+    bannerAction = action
+  }
+
+  private func startMinuteClock() {
+    clockTask?.cancel()
+    clockTask = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(60))
+        guard !Task.isCancelled else { return }
+        await MainActor.run {
+          guard let self else { return }
+          let local = CivilDay.localNow()
+          self.today = local.day
+          self.nowMinute = local.minute
+          self.refresh()
+        }
+      }
+    }
+  }
+}

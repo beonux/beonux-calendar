@@ -7,6 +7,7 @@
 #
 #   scripts/release.sh NAME source     the source, and the crates it needs without a network
 #   scripts/release.sh NAME program    what `make install` puts on a computer, for this processor
+#   scripts/release.sh NAME macos      the native macOS .app bundle, for this processor
 #   scripts/release.sh NAME sums       the checksums, and the package recipe with the right one
 #   scripts/release.sh NAME notes      prints what the changelog says about this version
 #
@@ -20,9 +21,24 @@ SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
 export SOURCE_DATE_EPOCH
 mkdir -p dist
 
+hash_files() {
+    if command -v sha256sum > /dev/null 2>&1; then
+        sha256sum "$@"
+    else
+        shasum -a 256 "$@"
+    fi
+}
+
 pack() { # ARCHIVE FOLDER ENTRY
-    tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" \
-        -C "$2" -cf - "$3" | gzip -n -9 > "dist/$1"
+    if tar --version 2>&1 | grep -q 'GNU tar'; then
+        tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" \
+            -C "$2" -cf - "$3" | gzip -n -9 > "dist/$1"
+    elif command -v gtar > /dev/null 2>&1; then
+        gtar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" \
+            -C "$2" -cf - "$3" | gzip -n -9 > "dist/$1"
+    else
+        COPYFILE_DISABLE=1 tar -C "$2" -cf - "$3" | gzip -n -9 > "dist/$1"
+    fi
 }
 
 case $part in
@@ -53,15 +69,23 @@ program)
     make --no-print-directory install PREFIX=/usr DESTDIR="$stage/$name-$version-$system"
     pack "$name-$version-$system.tar.gz" "$stage" "$name-$version-$system"
     ;;
+macos)
+    stage=$(mktemp -d)
+    trap 'rm -rf "$stage"' EXIT
+    system=$(uname -m)-macos
+    export RUSTFLAGS="--remap-path-prefix=$PWD=/usr/src/$name --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/usr/src/cargo"
+    bash scripts/macos_bundle.sh "$stage"
+    pack "$name-$version-$system.tar.gz" "$stage" "Beonux Calendar.app"
+    ;;
 sums)
     if [ -f pkg/arch/PKGBUILD ]; then
         sums=()
         for archive in "dist/$name-$version.tar.gz" "dist/$name-$version-crates.tar.gz"; do
-            [ ! -f "$archive" ] || sums+=("'$(sha256sum "$archive" | cut -d' ' -f1)'")
+            [ ! -f "$archive" ] || sums+=("'$(hash_files "$archive" | cut -d' ' -f1)'")
         done
         sed "s|^sha256sums=.*|sha256sums=(${sums[*]})|" pkg/arch/PKGBUILD > dist/PKGBUILD
     fi
-    (cd dist && rm -f SHA256SUMS && sha256sum -- * > SHA256SUMS && sha256sum --quiet -c SHA256SUMS)
+    (cd dist && rm -f SHA256SUMS && hash_files -- * > SHA256SUMS && hash_files --quiet -c SHA256SUMS)
     cat dist/SHA256SUMS
     ;;
 notes)
