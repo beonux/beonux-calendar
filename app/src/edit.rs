@@ -59,7 +59,7 @@ impl Editor {
     pub fn new() -> Rc<Self> {
         let (mode_row, event_mode, task_mode) = mode_switch();
         let more_toggle = gtk::ToggleButton::builder()
-            .label(say("More options"))
+            .label(say("More Options"))
             .css_classes(["more-toggle"])
             .build();
         let more_box = gtk::Revealer::builder()
@@ -147,8 +147,13 @@ impl Editor {
         let when = gtk::Box::new(gtk::Orientation::Vertical, 4);
         when.append(&self.from.0.button);
         when.append(&switch(&say("All day"), &self.whole));
-        self.times_box.append(&self.from.1.all);
-        self.times_box.append(&self.to.1.all);
+        for (name, field) in [("Beginning", &self.from.1), ("End", &self.to.1)] {
+            let word = gtk::Label::builder().label(say(name)).xalign(0.0).hexpand(true).build();
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, 5);
+            line.append(&word);
+            line.append(&field.all);
+            self.times_box.append(&line);
+        }
         self.times_box.append(&self.duration_chips());
         when.append(&self.times_box);
         self.end_day_box.append(&quiet_label(&say("Until")));

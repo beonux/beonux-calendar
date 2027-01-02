@@ -25,7 +25,7 @@ Every view has the whole window so the grid stays calm and distraction-free. A d
 
 A month shows six weeks of square-proportioned days, and a year shows all twelve months with subtle colour marks. Pressing a month opens it, and pressing a day opens it.
 
-The side inspector appears only when writing an event, searching, or setting planning hours. A new event starts with four calm essentials — `Event | Task`, title with an inline colour dot popover, compact date/time with quick duration chips, and place — while repeat rules and notes stay tucked behind **More options**. Typing natural language in the title or in the centered command pill at the foot shows what was understood before anything is kept.
+The side inspector appears only when writing an event, searching, or setting planning hours. A new event starts with four calm essentials — `Event | Task`, title with an inline colour dot popover, compact date/time with quick duration chips, and place — while repeat rules and notes stay tucked behind **More Options**. Typing natural language in the title or in the centered command pill at the foot shows what was understood before anything is kept.
 
 The end of an event moves with its beginning, so its length stays. A time can be typed as people write it, moved by a quarter of an hour, or set with a quick duration chip.
 
@@ -47,7 +47,7 @@ A plan that got a no does not come again by itself until its question is a diffe
 
 ## The card
 
-When a task begins, a small window says so. It makes no sound: what must not be missed belongs into Clock. A program that waits all day would take memory for one moment, so systemd starts the card.
+Ten minutes before an appointment, and when a task begins, a small window says so. It makes no sound: what must not be missed belongs into Clock. A program that waits all day would take memory for one moment, so systemd starts the card.
 
 ## What it leaves out in 0.0.1
 

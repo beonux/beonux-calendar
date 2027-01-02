@@ -130,13 +130,8 @@ fn plans_fit(seen: &Seen, letters: &str) {
             let entry = entry().unwrap();
             entry.set_text(line);
             entry.emit_activate();
-            let why = seen.of_class::<gtk::Box>("offer")[0].clone();
-            let why = crate::seen::all(why.upcast_ref())
-                .into_iter()
-                .find_map(|part| part.downcast::<gtk::ToggleButton>().ok());
-            why.unwrap().set_active(true);
-            let end = Instant::now() + Duration::from_millis(400);
-            until("the reasons are open", || Instant::now() > end);
+            let end = Instant::now() + Duration::from_millis(100);
+            until("the plan has its place", || Instant::now() > end);
             let about = format!("a plan that {name} at {width}{letters}");
             look(seen, &about);
             stands_below_the_days(seen, &about);

@@ -55,6 +55,10 @@ impl Store {
         };
         let changed = *self.calendar.borrow() != new;
         self.calendar.replace(new);
+        if changed {
+            // Another program wrote it. To take our last change back would take that away too.
+            self.before.take();
+        }
         changed
     }
 

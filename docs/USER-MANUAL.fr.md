@@ -25,9 +25,9 @@ Au-dessus de la ligne, vous lisez ce qui a été compris. Entrée l’enregistre
 
 ## Laisser un plan trouver le moment
 
-Un plan prend le premier moment libre dans vos heures de planification. Il dit où la tâche trouve sa place, et **Pourquoi ?** montre la raison et jusqu’à trois autres créneaux.
+Un plan prend le premier moment libre dans vos heures de planification. Il dit où la tâche trouve sa place et pourquoi, et montre jusqu’à trois autres créneaux.
 
-Quand quelque chose occupe le créneau d’une tâche, le plan le nomme. Sans créneau libre, **Pourquoi ?** montre sa durée, son échéance et vos heures de planification.
+Quand quelque chose occupe le créneau d’une tâche, le plan le nomme. Sans créneau libre, il montre la durée, l’échéance et vos heures de planification.
 
 Appuyez sur **Accepter**, ou sur **Pas maintenant**. Rien ne change avant que vous n’acceptiez.
 
@@ -43,11 +43,11 @@ Seules les tâches bougent. Un événement reste où il est, tout comme ce qui e
 
 **Heures de planification**, dans le menu du b, contient les jours et les heures qu’un plan peut utiliser. Au début, ce sont le lundi au vendredi, de 9 h à 18 h. Vous pouvez aussi y laisser vos tâches se déplacer sans qu’on vous demande.
 
-**Annuler le dernier plan**, dans le même menu, fonctionne même des jours plus tard. Une tâche venue avec le plan disparaît alors, sauf si vous l’avez modifiée depuis.
+**Annuler**, dans le même menu, annule votre dernier changement. Ensuite, il annule le dernier plan, même des jours plus tard. Une tâche venue avec le plan disparaît alors, sauf si vous l’avez modifiée depuis.
 
 ## La carte
 
-Une carte apparaît quand une tâche commence. Elle n’émet aucun son. **Reporter de 15 min** déplace la tâche d’un quart d’heure. Échap ferme la carte.
+Une carte apparaît dix minutes avant un rendez-vous, et quand une tâche commence. Elle n’émet aucun son. **Reporter de 15 min** déplace la tâche d’un quart d’heure. Échap ferme la carte. Ce qui dure des journées entières n’a pas de carte.
 
 Après une veille, et après l’ouverture de votre session, la carte apparaît pour ce qui est encore en cours.
 

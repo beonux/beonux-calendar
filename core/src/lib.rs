@@ -32,10 +32,10 @@ mod repeat;
 mod understand;
 mod write;
 
-pub use calendar::{Calendar, Shown};
+pub use calendar::{Calendar, Notice, Shown};
 pub use colour::Colour;
 pub use day::{Date, Day, Moment};
-pub use event::{Event, Task, Was, When};
+pub use event::{AHEAD, Event, Task, Was, When};
 pub use free::first_free;
 pub use lanes::{Lane, lanes};
 pub use lines::Fault;

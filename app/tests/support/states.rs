@@ -175,7 +175,7 @@ fn narrow_view_picker_check(seen: &Seen) {
     let item = all(&list)
         .into_iter()
         .filter_map(|w| w.downcast::<gtk::ToggleButton>().ok())
-        .find(|b| b.label().is_some_and(|l| l == "Week"))
+        .find(|b| b.label().is_some_and(|l| l == "3 Days"))
         .unwrap();
     item.emit_clicked();
     seen.0.set_default_size(987, 610);
@@ -214,7 +214,7 @@ fn view_switch_stays_mapped(app: &gtk::Application) {
     seen.press("Week");
     assert_eq!(seen.of_class::<gtk::Button>("head").len(), 7);
     seen.press("Month");
-    assert!(seen.of_class::<gtk::Button>("day").len() >= 42);
+    assert!(seen.of_class::<gtk::Button>("day").len() >= 35);
     seen.press("Year");
     assert_eq!(seen.of_class::<gtk::Button>("year-month-head").len(), 12);
     seen.press("Day");

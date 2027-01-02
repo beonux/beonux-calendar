@@ -167,9 +167,9 @@ impl TimeField {
     pub fn new(name: &str) -> Rc<Self> {
         let text = field::field("", name);
         EntryExt::set_alignment(&text, 0.5);
+        text.add_css_class("clock");
         text.set_width_chars(5);
         text.set_max_width_chars(8);
-        text.set_hexpand(true);
         text.set_tooltip_text(Some(name));
         let all = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let (less, more) = (

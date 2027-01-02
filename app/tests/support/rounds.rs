@@ -27,7 +27,7 @@ fn begin(title: &str) -> Moment {
     }
 }
 
-/// What the card does when somebody presses "Snooze 15 min", in a program of its own.
+/// What the card does when somebody presses "Snooze 15 Min", in a program of its own.
 fn snooze(title: &str) {
     let mut all = events();
     let event = all.events.iter_mut().find(|event| event.title == title).unwrap();
@@ -79,7 +79,7 @@ pub fn drift(seen: &Seen) {
         seen.press("Accept");
         assert_eq!(events().events.len(), 2);
         // A yes brings the new time into sight, a moment later.
-        seen.view("plan-back");
+        seen.view("undo");
         assert_eq!(
             events(),
             before,
@@ -120,10 +120,11 @@ pub fn refused(seen: &Seen) {
         assert_eq!(file(), before);
         seen.entry(LINE).set_text("");
     }
-    seen.act("plan-back");
-    assert_eq!(seen.note(), "There is no plan to undo.");
-    assert_eq!(file(), before);
     // The last change is the event, and not a plan that nobody took.
     seen.act("undo");
     assert!(events().events.is_empty());
+    // Then there is nothing more.
+    let after = file();
+    seen.act("undo");
+    assert_eq!(file(), after);
 }

@@ -138,7 +138,7 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | Area | Capability | Status |
 | :--- | :--- | :--- |
 | Views | Full-bleed day, week, month and twelve-month year, with a labelled top-bar switcher and date jumper | Works in the tests |
-| Events | Compact inspector with Event/Task mode, inline colour dot, duration chips, place, and More options | Works in the tests |
+| Events | Compact inspector with Event/Task mode, inline colour dot, duration chips, place, and More Options | Works in the tests |
 | Colours | Eight, in light and dark. A colour can have a label, which all of its events share | Works in the tests |
 | A typed line | `lunch with Ana tuesday 13`, in English or French, by rules and without an AI | Works in the tests |
 | Plans | The first free time for a task, with the reason. Nothing moves before you accept | Works in the tests |
@@ -148,7 +148,7 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | Hands | Mouse, touch and keyboard, each control at least 44 by 44 pixels, a day 43 wide in a window below 308 | Works in the tests |
 | Narrow windows | Everything below each other, from 377 pixels on | Works in the tests |
 | Languages | English and French, and the first day of the week as in your region | Works in the tests |
-| A card | It says when a task begins, without a sound | Works in the tests |
+| A card | It comes ten minutes before an appointment and when a task begins, without a sound | Works in the tests |
 | In Beonux | From the launcher and the top bar | Works in the test images |
 
 ---
@@ -249,7 +249,7 @@ assert_eq!(class.between(monday, monday.plus(6)).len(), 7);
 ## When not to use beonux-calendar
 
 - **On more than one device.** Nothing is sent to a phone or to another computer.
-- **To be reminded with a sound.** A card comes without one, and only for tasks.
+- **To be reminded with a sound.** A card comes without one.
 - **To invite other people.** It sends no mail and knows no accounts.
 - **For work that cannot wait.** It is in preparation.
 

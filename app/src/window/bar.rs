@@ -19,6 +19,8 @@ pub struct Bar {
     segmented: gtk::Box,
     view_menu: gtk::MenuButton,
     view_label: gtk::Label,
+    /// What opens the week, in both forms of the bar.
+    weeks: [gtk::ToggleButton; 2],
     search: gtk::Button,
 }
 
@@ -48,8 +50,8 @@ pub fn bar(title: &gtk::Label, calendar_popover: &gtk::Popover) -> Bar {
     add.add_css_class("add-event");
     add.set_action_name(Some("win.new"));
     first.append(&add);
-    let segmented = segmented_views();
-    let (view_menu, view_label) = compact_views();
+    let (segmented, week) = segmented_views();
+    let (view_menu, view_label, few) = compact_views();
     let steps = navigation();
     second.append(&segmented);
     second.append(&view_menu);
@@ -67,6 +69,7 @@ pub fn bar(title: &gtk::Label, calendar_popover: &gtk::Popover) -> Bar {
         segmented,
         view_menu,
         view_label,
+        weeks: [week, few],
         search,
     }
 }
@@ -97,27 +100,33 @@ fn date_anchor(title: &gtk::Label, popover: &gtk::Popover) -> gtk::MenuButton {
     button
 }
 
-fn segmented_views() -> gtk::Box {
+/// A button for each view. The second one is that of the week.
+fn views(group: &gtk::Box, class: &str) -> [gtk::ToggleButton; 4] {
+    VIEW_ITEMS.map(|(name, action)| {
+        let label = say(name);
+        let button = gtk::ToggleButton::builder()
+            .label(&label)
+            .action_name(action)
+            .css_classes([class])
+            .build();
+        button.update_property(&[Property::Label(&label)]);
+        group.append(&button);
+        button
+    })
+}
+
+fn segmented_views() -> (gtk::Box, gtk::ToggleButton) {
     let group = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(2)
         .css_classes(["segmented"])
         .valign(gtk::Align::Center)
         .build();
-    for (name, action) in VIEW_ITEMS {
-        let label = say(name);
-        let button = gtk::ToggleButton::builder()
-            .label(&label)
-            .action_name(action)
-            .css_classes(["segment"])
-            .build();
-        button.update_property(&[Property::Label(&label)]);
-        group.append(&button);
-    }
-    group
+    let [_, week, ..] = views(&group, "segment");
+    (group, week)
 }
 
-fn compact_views() -> (gtk::MenuButton, gtk::Label) {
+fn compact_views() -> (gtk::MenuButton, gtk::Label, gtk::ToggleButton) {
     let list = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
@@ -127,19 +136,14 @@ fn compact_views() -> (gtk::MenuButton, gtk::Label) {
         .has_arrow(false)
         .css_classes(["lines"])
         .build();
-    for (name, action) in VIEW_ITEMS {
-        let label = say(name);
-        let item = gtk::ToggleButton::builder()
-            .label(&label)
-            .action_name(action)
-            .css_classes(["view-item"])
-            .build();
+    let items = views(&list, "view-item");
+    for item in &items {
         let pop = popover.downgrade();
         item.connect_clicked(move |_| {
             pop.upgrade().iter().for_each(gtk::Popover::popdown);
         });
-        list.append(&item);
     }
+    let [_, week, ..] = items;
     let view_label = gtk::Label::new(Some(&say("Day")));
     let arrow = gtk::Image::builder()
         .icon_name("pan-down-symbolic")
@@ -157,7 +161,7 @@ fn compact_views() -> (gtk::MenuButton, gtk::Label) {
         .build();
     button.set_tooltip_text(Some(&say("View")));
     button.update_property(&[Property::Label(&say("View"))]);
-    (button, view_label)
+    (button, view_label, week)
 }
 
 fn navigation() -> gtk::Box {
@@ -181,6 +185,18 @@ impl Bar {
     /// Update the compact view label to match the active page.
     pub fn set_view_name(&self, name: &str) {
         self.view_label.set_label(&say(name));
+    }
+
+    /// A narrow window has room for three days of a week, and says so.
+    pub fn name_week(&self, is_few: bool, is_shown: bool) {
+        let name = say(if is_few { "3 Days" } else { "Week" });
+        if is_shown {
+            self.view_label.set_label(&name);
+        }
+        self.weeks.iter().for_each(|button| {
+            button.set_label(&name);
+            button.update_property(&[Property::Label(&name)]);
+        });
     }
 
     /// Close the mini-month date jumper popover if open.
@@ -289,10 +305,9 @@ fn row_width(row: &gtk::Box, skip: &[&gtk::Widget]) -> i32 {
 }
 
 fn menu() -> gtk::MenuButton {
-    let (new, undo, back, hours, open, copy) = (
+    let (new, undo, hours, open, copy) = (
         say("New Event"),
         say("Undo"),
-        say("Undo Last Plan"),
         say("Planning Hours"),
         say("Open a Calendar File"),
         say("Save a Copy"),
@@ -308,7 +323,6 @@ fn menu() -> gtk::MenuButton {
         &[
             line("list-add-symbolic", &new, "Ctrl N", "win.new"),
             line("edit-undo-symbolic", &undo, "Ctrl Z", "win.undo"),
-            line("edit-undo-symbolic", &back, "", "win.plan-back"),
             line("preferences-system-time-symbolic", &hours, "", "win.planning"),
             line("document-open-symbolic", &open, "Ctrl O", "win.open"),
             line("document-save-as-symbolic", &copy, "", "win.copy"),

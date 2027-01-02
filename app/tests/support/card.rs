@@ -51,13 +51,18 @@ fn large_card(card: impl Fn() -> Seen) {
 
 /// A task that goes on now.
 fn write_a_task() {
+    write("Report", -1, "X-BEONUX-TASK:OPEN\r\n");
+}
+
+/// Something that begins in so many minutes and lasts an hour.
+fn write(name: &str, begins: i32, more: &str) {
     let now = glib::DateTime::now_local().unwrap();
     let at = |minutes| now.add_minutes(minutes).unwrap().format("%Y%m%dT%H%M00").unwrap();
     let text = format!(
-        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:{}\r\nDTEND:{}\r\nSUMMARY:Report\r\n\
-         X-BEONUX-TASK:OPEN\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
-        at(-1),
-        at(59)
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:{}\r\nDTEND:{}\r\nSUMMARY:{name}\r\n\
+         {more}END:VEVENT\r\nEND:VCALENDAR\r\n",
+        at(begins),
+        at(begins + 60)
     );
     fs::create_dir_all(kept().parent().unwrap()).unwrap();
     fs::write(kept(), text).unwrap();
@@ -116,11 +121,29 @@ pub fn card(_: &Seen) {
     shoot(&first, "card");
     first.press("Close");
     until("the card goes", gone);
+    write("Dentist", 10, "LOCATION:High Street 3\r\n");
+    let before = card();
+    assert!(["In 10 minutes: Dentist", "In 9 minutes: Dentist"].contains(&before.text("title").as_str()));
+    look(&before, "the card of an appointment");
+    shoot(&before, "card-appointment");
+    assert!(
+        before
+            .parts::<gtk::Label>()
+            .iter()
+            .any(|label| label.label() == "High Street 3")
+    );
+    before.press("Close");
+    until("the card goes", gone);
+    write("Call", 1, "");
+    let soon = card();
+    assert!(["In 1 minute: Call", "Time for: Call"].contains(&soon.text("title").as_str()));
+    soon.press("Close");
+    until("the card goes", gone);
     app.activate();
     assert!(gone(), "it is told once");
     write_a_task();
     let second = card();
-    second.press("Snooze 15 min");
+    second.press("Snooze 15 Min");
     until("the card goes", gone);
     let later = glib::DateTime::now_local().unwrap().add_minutes(15).unwrap();
     let text = fs::read_to_string(kept()).unwrap();

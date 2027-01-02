@@ -81,8 +81,12 @@ pub fn task(seen: &Seen) {
     until("it is in the week", || pieces(seen, "new") == 1);
     assert!(!kept().exists(), "nothing is kept before a yes");
     assert_eq!(seen.entry(LINE).text(), "2 hours for the slides");
-    seen.press("Why?");
     let first = offer(seen);
+    // It is not in the calendar yet, so there is nothing to open.
+    seen.of_class::<gtk::Button>("new")
+        .iter()
+        .for_each(ButtonExt::emit_clicked);
+    assert!(!in_fields(seen) && offer(seen) == first);
     let others = || {
         let mut others = seen.of_class::<gtk::Button>("plain");
         others.retain(|button| button.action_name().is_some_and(|name| name == "win.other"));
@@ -116,12 +120,21 @@ pub fn task(seen: &Seen) {
         ("Scheduled.", "")
     );
     assert_eq!((pieces(seen, "new"), pieces(seen, "old")), (0, 0));
-    seen.act("plan-back");
-    assert_eq!(seen.note(), "Last plan undone.");
+    seen.act("undo");
+    assert_eq!(seen.note(), "Taken back.");
     assert!(
         !file().contains("X-BEONUX-TASK"),
         "it came with the plan, and goes with it"
     );
+}
+
+/// The old place is the task itself: it opens with all that it has.
+fn opens(seen: &Seen) {
+    seen.of_class::<gtk::Button>("old")[0].emit_clicked();
+    assert!(in_fields(seen) && seen.entry("What is it?").text() == "Slides");
+    assert_eq!(seen.parts::<gtk::Switch>().len(), 3, "it can be marked as done");
+    seen.act("cancel");
+    until("the plan is asked again", || offer(seen).is_some());
 }
 
 /// Something lies on a task. The plan says why it moves, and goes back later.
@@ -153,11 +166,11 @@ pub fn moved(seen: &Seen) {
     assert!(moves.starts_with("Slides could move to ") && moves.ends_with(" (conflict: Team)."));
     // The new place can be in the week after this one.
     until("the old place is shown", || pieces(seen, "old") == 1);
-    seen.press("Why?");
     until("the reason is told", || {
         let mut told = seen.parts::<gtk::Label>().into_iter().map(|label| label.label());
         told.any(|text| text == "Team overlaps its current time. Nearest open slot in your planning hours.")
     });
+    opens(seen);
     shoot(seen, "plan-move");
     let whole = file();
     seen.press("Not Now");
@@ -174,12 +187,15 @@ pub fn moved(seen: &Seen) {
     seen.press("Accept");
     assert_eq!(file().matches(&old).count(), 1);
     assert!(file().contains("WAS="));
-    seen.act("plan-back");
+    // Another program changes something. What this window did before is no more to be taken back, but the plan is.
+    let new = kept().with_extension("other");
+    fs::write(&new, file().replace("X-FROM:ELSEWHERE", "X-FROM:ANYWHERE")).unwrap();
+    fs::rename(new, kept()).unwrap();
+    seen.act("undo");
+    assert_eq!(seen.note(), "Last plan undone.");
+    assert!(file().contains("X-FROM:ANYWHERE"), "what the other one wrote stays");
     assert_eq!(file().matches(&old).count(), 2);
     assert!(!file().contains("WAS="));
-    seen.act("cancel");
-    seen.act("plan-back");
-    assert_eq!(seen.note(), "There is no plan to undo.");
 }
 
 /// The hours in which something is planned are the person's, and count at once.
@@ -204,7 +220,6 @@ pub fn hours(seen: &Seen) {
         offer(seen).unwrap(),
         "No free time found for Slides before its deadline."
     );
-    seen.press("Why?");
     until("it says what is needed", || {
         let told = seen.parts::<gtk::Label>();
         told.iter()

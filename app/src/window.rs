@@ -25,12 +25,12 @@ use crate::offer::Offer;
 use crate::rules::{self, Rules};
 use crate::store::Store;
 use crate::week::{Add, Marks, Open, Week};
-use crate::words::{full_date, month, now, say};
+use crate::words::{month, now, say};
 use crate::year::Year;
 use bar::{Bar, bar, date_popover};
 use note::Note;
 use pages::{VIEWS, View, beside, body, framed, search, stack};
-use plan::{Question, Waiting};
+use plan::{Question, WAS, Waiting};
 
 /// The keys of each action.
 pub const KEYS: [(&str, &[&str]); 17] = [
@@ -62,7 +62,7 @@ const SIZE: (i32, i32) = (987, 610);
 type Does = fn(&Rc<Window>);
 
 /// What each action does.
-const DOES: [(&str, Does); 25] = [
+const DOES: [(&str, Does); 24] = [
     ("new", |this| this.write_new(at_a_good_hour(this.chosen.get()))),
     ("today", |this| this.choose(now().day)),
     ("back", |this| this.turn(-1)),
@@ -88,7 +88,6 @@ const DOES: [(&str, Does); 25] = [
     ("ask", Window::ask),
     ("accept", Window::accept),
     ("not-now", Window::not_now),
-    ("plan-back", Window::plan_back),
     ("planning", Window::open_planning),
     ("guide", |this| {
         about::guide(&this.window);
@@ -226,7 +225,7 @@ impl Window {
 
     fn draw(&self) {
         let (chosen, now) = (self.chosen.get(), now());
-        self.title.set_label(&full_date(chosen));
+        self.name(self.window.width());
         let (calendar, marks) = self.store.with(|calendar| self.preview(calendar));
         match self.view.get() {
             View::Month => self.month.show(&calendar, chosen, now.day),
@@ -300,13 +299,16 @@ impl Window {
     }
 
     fn edit(self: &Rc<Self>, id: &str, at: Day) {
+        // While a plan is asked, its tasks are seen at a new and an old place. Both are the same task.
+        let id = id.strip_suffix(WAS).unwrap_or(id);
+        let Some(event) = self.store.with(|calendar| calendar.find(id).cloned()) else {
+            // A task that only the plan has is not there yet.
+            return;
+        };
+        let own = event.when.touches().0;
+        let at = if event.repeat.is_some() { at } else { own };
         self.choose(at);
-        self.store.with(|calendar| {
-            calendar
-                .find(id)
-                .into_iter()
-                .for_each(|event| self.editor.open(calendar, event, at))
-        });
+        self.store.with(|calendar| self.editor.open(calendar, &event, at));
         self.turn_side("event");
     }
 
@@ -360,6 +362,7 @@ impl Window {
     }
 
     fn undo(self: &Rc<Self>) {
+        self.store.look();
         if self.store.can_undo() {
             let done = self.store.undo().is_ok();
             let text = if done {
@@ -370,6 +373,9 @@ impl Window {
             self.note.say(&text, None);
             self.choose(self.chosen.get());
             self.check();
+        } else {
+            // A plan can be taken back also days after it, when nothing else was changed in this window.
+            self.plan_back();
         }
     }
 

@@ -276,15 +276,22 @@ fn only_what_has_to_be_done_is_told() {
     let told = |after, until| {
         let calls = days.calls(after, until).into_iter();
         calls
-            .map(|(from, to, event)| (from, to, event.title.clone()))
+            .map(|one| (one.from, one.to, one.event.title.clone()))
             .collect::<Vec<_>>()
     };
     let report = (at(0, 14, 0), at(0, 15, 0), "Report".to_owned());
     let letter = (at(1, 9, 0), at(1, 9, 30), "Letter".to_owned());
-    assert_eq!(told(at(0, 0, 0), at(2, 0, 0)), [report.clone(), letter]);
-    assert_eq!(told(at(0, 13, 59), at(0, 14, 0)), [report]);
+    let team = (at(0, 14, 0), at(0, 15, 0), "Team".to_owned());
+    assert_eq!(told(at(0, 0, 0), at(2, 0, 0)), [team.clone(), report.clone(), letter]);
+    // An appointment is told ten minutes before, and a task when it begins.
+    assert_eq!(told(at(0, 13, 49), at(0, 13, 50)), [team]);
+    assert_eq!(told(at(0, 13, 50), at(0, 14, 0)), [report]);
     assert!(
         told(at(0, 14, 0), at(1, 8, 59)).is_empty(),
         "the moment before counts no more"
     );
+    // Ten minutes before midnight somebody is told of the next day.
+    let early = calendar(&[fixed("Flight", at(1, 0, 5), 60)]);
+    let calls = early.calls(at(0, 23, 54), at(0, 23, 55));
+    assert_eq!(calls.iter().map(|one| one.at).collect::<Vec<_>>(), [at(0, 23, 55)]);
 }

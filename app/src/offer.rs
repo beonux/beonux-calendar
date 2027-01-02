@@ -18,7 +18,6 @@ pub struct Offer {
     text: gtk::Label,
     /// The reasons, and other times.
     more: gtk::Box,
-    why: gtk::ToggleButton,
     no: gtk::Button,
     yes: gtk::Button,
 }
@@ -35,17 +34,11 @@ impl Offer {
             .build();
         let column = |space| gtk::Box::new(gtk::Orientation::Vertical, space);
         let more = column(5);
-        let room = gtk::Revealer::builder().child(&more).build();
         let words = column(8);
         words.append(&text);
-        words.append(&room);
+        words.append(&more);
         // In a small window the words scroll. The buttons, the days and the line at the foot stay in sight.
         let words = high::scroll(&words);
-        let why = gtk::ToggleButton::builder()
-            .label(say("Why?"))
-            .css_classes(["plain"])
-            .build();
-        why.bind_property("active", &room, "reveal-child").build();
         let press = |name: &str, action: &str, class: &str| {
             let button = gtk::Button::builder().label(name).action_name(action);
             button.css_classes([class]).build()
@@ -53,7 +46,7 @@ impl Offer {
         let no = press(&say("Not Now"), "win.not-now", "plain");
         let yes = press(&say("Accept"), "win.accept", "main");
         let buttons = beside();
-        for button in [why.upcast_ref::<gtk::Button>(), &no, &yes] {
+        for button in [&no, &yes] {
             add(&buttons, button);
         }
         let all = column(8);
@@ -65,7 +58,6 @@ impl Offer {
             all,
             text,
             more,
-            why,
             no,
             yes,
         }
@@ -106,7 +98,6 @@ impl Offer {
 
     /// Take it away.
     pub fn hide(&self) {
-        self.why.set_active(false);
         self.all.set_visible(false);
     }
 }

@@ -11,6 +11,9 @@ use gtk::prelude::*;
 
 use super::{SLIM, Window};
 
+/// Below this width the name of the day is short.
+const MEDIUM: i32 = 612;
+
 /// A second press of the same finger is over after this, as GTK counts.
 const PRESS: Duration = Duration::from_millis(400);
 
@@ -96,6 +99,18 @@ impl Window {
         self.choose(day);
     }
 
+    /// Write over the page which day it shows. A window of this width may only have room for the short form.
+    pub(super) fn name(&self, width: i32) {
+        let is_short = (1..MEDIUM).contains(&width);
+        let is_alone = self.view.get() == View::Day;
+        let text = crate::words::heading(self.chosen.get(), crate::words::now().day, is_alone, is_short);
+        self.title.set_label(&text);
+        // Another day can have a longer name, and the bar must still fit.
+        if width > 0 {
+            self.bar.fit(width);
+        }
+    }
+
     /// Something stands beside the page only while editing, searching, or setting planning hours.
     pub(super) fn arrange(self: &Rc<Self>) {
         let (writes, searches) = (self.has_fields(), self.search.get_visible());
@@ -144,7 +159,8 @@ impl Window {
             gtk::Orientation::Horizontal
         };
         self.lay(side);
-        self.bar.fit(width);
+        self.bar.name_week(is_narrow, self.view.get() == View::Week);
+        self.name(width);
         if width < SLIM {
             self.window.add_css_class("slim");
         } else {

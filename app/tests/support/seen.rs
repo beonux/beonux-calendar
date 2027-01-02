@@ -160,13 +160,16 @@ impl Seen {
         self.press("Done");
     }
 
-    /// Expand the "More options" disclosure inside the event inspector if it is closed.
+    /// Expand the "More Options" disclosure inside the event inspector if it is closed.
     pub fn more(&self) {
         let toggle = self.of_class::<gtk::ToggleButton>("more-toggle").remove(0);
         if !toggle.is_active() {
             toggle.set_active(true);
-            let end = Instant::now() + Duration::from_millis(120);
-            until("more options are open", || Instant::now() > end);
+            // A busy computer takes longer for it.
+            until("more options are open", || {
+                let rooms = self.parts::<gtk::Revealer>();
+                !rooms.is_empty() && rooms.iter().all(gtk::Revealer::is_child_revealed)
+            });
         }
     }
 

@@ -4,6 +4,9 @@ use crate::colour::Colour;
 use crate::day::{Day, Moment};
 use crate::repeat::{Every, Repeat};
 
+/// So many minutes before an appointment the person is told.
+pub const AHEAD: i64 = 10;
+
 /// When an event is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum When {
@@ -122,10 +125,15 @@ impl Event {
         self.other.iter().any(is_guest)
     }
 
-    /// Whether the person is told when it begins: it is something that is still to do.
+    /// So many minutes before it begins the person is told: at once for what is still to do, and early enough to get to
+    /// an appointment. Never for what is done, and for what lasts whole days.
     #[must_use]
-    pub fn calls(&self) -> bool {
-        self.task.is_some_and(|task| !task.is_done)
+    pub fn lead(&self) -> Option<i64> {
+        match (self.when, self.task) {
+            (When::Days(..), _) => None,
+            (_, Some(task)) => (!task.is_done).then_some(0),
+            (_, None) => Some(AHEAD),
+        }
     }
 
     /// Give every time new days or hours. A person saw the time that begins on `at`, and gave it this one.
