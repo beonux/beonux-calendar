@@ -52,7 +52,11 @@ public final class CalendarStore {
   public var nowMinute: Int
   /// Active view mode (`day`, `week`, `month`, `year`).
   public var viewMode: CalendarViewMode = .month
-  /// True when window width is below 610 points.
+  /// Current window width in points (drives multi-tier responsive layout).
+  public var windowWidth: CGFloat = BeonuxLayout.defaultWidth
+  /// Current window height in points (drives proportional vertical stacking).
+  public var windowHeight: CGFloat = BeonuxLayout.defaultHeight
+  /// True when window width is below the side-by-side split breakpoint (`680pt`).
   public var isNarrow = false
   /// True when the search field is shown.
   public var isSearching = false
@@ -195,11 +199,15 @@ public final class CalendarStore {
     startMinuteClock()
   }
 
-  /// Number of columns displayed in the timeline view (`1` for day, `3` for narrow week, `7` for wide week).
+  /// Number of columns displayed in the timeline view (`1` for day, `3` for narrow/compact week, `7` for wide week).
   public var visibleWeekDays: Int {
     switch viewMode {
-    case .day: 1
-    case .week, .month, .year: isNarrow ? 3 : 7
+    case .day: return 1
+    case .week, .month, .year:
+      let side = isNarrow ? 0 : BeonuxLayout.sidePanelWidth(for: windowWidth) + BeonuxLayout.paneGap
+      let gridWidth = windowWidth - 2 * BeonuxLayout.outerMargin - side
+      let extraAxis: CGFloat = secondaryTimeZoneId.isEmpty ? 0 : 55
+      return (gridWidth - extraAxis) < 520 ? 3 : 7
     }
   }
 
@@ -371,13 +379,20 @@ public final class CalendarStore {
     }
   }
 
-  /// Updates responsive layout width state.
-  public func updateWidth(_ width: CGFloat) {
-    let narrow = width < 610
-    if narrow != isNarrow {
-      isNarrow = narrow
+  /// Updates responsive layout dimensions across 1/4, 1/3, 1/2, and 1/1 window ratios.
+  public func updateSize(_ size: CGSize) {
+    let previousWeekDays = visibleWeekDays
+    windowWidth = size.width
+    windowHeight = size.height
+    isNarrow = size.width < BeonuxLayout.splitPaneLimit
+    if visibleWeekDays != previousWeekDays {
       refresh()
     }
+  }
+
+  /// Updates responsive layout width state.
+  public func updateWidth(_ width: CGFloat) {
+    updateSize(CGSize(width: width, height: windowHeight))
   }
 
   /// Selects a day and closes any open editor.

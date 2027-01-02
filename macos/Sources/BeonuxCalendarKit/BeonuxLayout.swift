@@ -44,4 +44,32 @@ public enum BeonuxLayout {
   public static let visibleControl: CGFloat = step34
   public static let hitMargin: CGFloat = step5
   public static let minTarget: CGFloat = 44
+
+  /// Responsive breakpoint below which the top bar wraps cleanly onto two rows (`< 900pt`).
+  public static let twoRowTopBarLimit: CGFloat = 900
+  /// Breakpoint below which the view-mode switcher collapses to a compact dropdown (`< 460pt`).
+  public static let compactSwitcherLimit: CGFloat = 460
+  /// Breakpoint at or above which the calendar grid and side panel sit side-by-side (`>= 680pt`).
+  public static let splitPaneLimit: CGFloat = 680
+
+  /// Computes the responsive side-panel width for a given window width across 1/4, 1/3, 1/2, and 1/1 displays.
+  public static func sidePanelWidth(for windowWidth: CGFloat) -> CGFloat {
+    if windowWidth >= 1_720 { return minWidth }       // 377pt on 5K / ultrawide 1/1
+    if windowWidth >= 1_180 { return 289 }            // 289pt on 14"/16" laptop 1/1
+    return sideWidth                                  // 233pt on 1/2 and compact split
+  }
+
+  /// Computes the responsive stacked side-panel height when panes are stacked vertically (`windowWidth < 680pt`).
+  public static func stackedSideHeight(for availableHeight: CGFloat) -> CGFloat {
+    min(max(availableHeight * 0.38, 144), 260)
+  }
+
+  /// Computes the responsive number of columns for the 12-month Year overview from its actual grid width.
+  public static func yearColumns(for gridWidth: CGFloat) -> Int {
+    if gridWidth < 380 { return 1 }
+    if gridWidth < 600 { return 2 }
+    if gridWidth < 880 { return 3 }
+    if gridWidth < 1_440 { return 4 }
+    return 6
+  }
 }

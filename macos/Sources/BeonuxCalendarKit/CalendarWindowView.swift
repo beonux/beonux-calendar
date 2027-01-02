@@ -32,9 +32,9 @@ public struct CalendarWindowView: View {
           statusBanner(text: banner)
         }
       }
-      .onAppear { store.updateWidth(proxy.size.width) }
-      .onChange(of: proxy.size.width) { _, newWidth in
-        store.updateWidth(newWidth)
+      .onAppear { store.updateSize(proxy.size) }
+      .onChange(of: proxy.size) { _, newSize in
+        store.updateSize(newSize)
       }
     }
     .background(theme.page.ignoresSafeArea())
@@ -66,94 +66,126 @@ public struct CalendarWindowView: View {
   }
 
   private var topBar: some View {
-    let layout = store.isNarrow
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
-      : AnyLayout(HStackLayout(spacing: 5))
-    return layout {
-      HStack(spacing: 8) {
-        Button {
-          store.showAppMenu.toggle()
-        } label: {
-          BeonuxLogoView(color: theme.text, size: 21)
-            .frame(width: 44, height: 44)
-            .contentShape(RoundedRectangle(cornerRadius: 13))
-        }
-        .buttonStyle(.plain)
-        .help(Words.say("App menu"))
-        .accessibilityLabel(Words.say("App menu"))
-        .popover(isPresented: $store.showAppMenu, arrowEdge: .bottom) {
-          appMenuPopover
-        }
+    let twoRow = store.windowWidth < BeonuxLayout.twoRowTopBarLimit
+    let compactSwitcher = store.windowWidth < BeonuxLayout.compactSwitcherLimit
+    let titleSize: CGFloat = store.windowWidth < 520 ? 17 : 21
 
-        Text(store.headerTitle)
-          .font(BeonuxTheme.font(size: 21, weight: .bold))
-          .foregroundStyle(theme.text)
-          .lineLimit(1)
-
-        Spacer(minLength: 8)
-      }
-
-      HStack(spacing: 5) {
-        BeonuxRoundButton(
-          systemImage: "chevron.left",
-          title: Words.say("Back"),
-          theme: theme
-        ) {
-          store.turnPage(-1)
-        }
-
-        Button {
-          store.goToToday()
-        } label: {
-          Text(Words.say("Today"))
-            .font(BeonuxTheme.font(size: 13, weight: .medium))
+    return VStack(alignment: .leading, spacing: BeonuxLayout.step5) {
+      if twoRow {
+        HStack(spacing: BeonuxLayout.step8) {
+          appMenuButton
+          Text(store.headerTitle)
+            .font(BeonuxTheme.font(size: titleSize, weight: .bold))
             .foregroundStyle(theme.text)
-            .padding(.horizontal, 13)
-            .frame(minHeight: 34)
-        }
-        .buttonStyle(
-          BeonuxSurfaceButtonStyle(
-            background: theme.raised,
-            hoverBackground: theme.raised,
-            border: theme.edge,
-            hoverBorder: theme.edge,
-            activeBorder: theme.accent,
-            cornerRadius: 13
-          )
-        )
-
-        BeonuxRoundButton(
-          systemImage: "chevron.right",
-          title: Words.say("Forward"),
-          theme: theme
-        ) {
-          store.turnPage(1)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+          Spacer(minLength: BeonuxLayout.step5)
+          quickEntryButton
+          searchButton
         }
 
-        viewModeSwitcher
-
-        BeonuxRoundToggle(
-          systemImage: "sparkles",
-          title: Words.say("Quick Entry"),
-          isActive: store.showQuickEntry,
-          theme: theme
-        ) {
-          store.showQuickEntry.toggle()
+        HStack(spacing: BeonuxLayout.step5) {
+          navigationControls
+          Spacer(minLength: BeonuxLayout.step5)
+          viewModeSwitcher(compact: compactSwitcher)
         }
-
-        BeonuxRoundToggle(
-          systemImage: "magnifyingglass",
-          title: Words.say("Search"),
-          isActive: store.isSearching,
-          theme: theme
-        ) {
-          store.toggleSearch()
+      } else {
+        HStack(spacing: BeonuxLayout.step8) {
+          appMenuButton
+          Text(store.headerTitle)
+            .font(BeonuxTheme.font(size: titleSize, weight: .bold))
+            .foregroundStyle(theme.text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+          Spacer(minLength: BeonuxLayout.step8)
+          navigationControls
+          viewModeSwitcher(compact: false)
+          quickEntryButton
+          searchButton
         }
       }
     }
     .padding(.horizontal, BeonuxLayout.outerMargin)
     .padding(.top, BeonuxLayout.macTopSafe)
     .padding(.bottom, BeonuxLayout.step5)
+  }
+
+  private var appMenuButton: some View {
+    Button {
+      store.showAppMenu.toggle()
+    } label: {
+      BeonuxLogoView(color: theme.text, size: 21)
+        .frame(width: 44, height: 44)
+        .contentShape(RoundedRectangle(cornerRadius: 13))
+    }
+    .buttonStyle(.plain)
+    .help(Words.say("App menu"))
+    .accessibilityLabel(Words.say("App menu"))
+    .popover(isPresented: $store.showAppMenu, arrowEdge: .bottom) {
+      appMenuPopover
+    }
+  }
+
+  private var navigationControls: some View {
+    HStack(spacing: BeonuxLayout.step5) {
+      BeonuxRoundButton(
+        systemImage: "chevron.left",
+        title: Words.say("Back"),
+        theme: theme
+      ) {
+        store.turnPage(-1)
+      }
+
+      Button {
+        store.goToToday()
+      } label: {
+        Text(Words.say("Today"))
+          .font(BeonuxTheme.font(size: 13, weight: .medium))
+          .foregroundStyle(theme.text)
+          .padding(.horizontal, store.windowWidth < 460 ? BeonuxLayout.step8 : BeonuxLayout.step13)
+          .frame(minHeight: BeonuxLayout.visibleControl)
+      }
+      .buttonStyle(
+        BeonuxSurfaceButtonStyle(
+          background: theme.raised,
+          hoverBackground: theme.raised,
+          border: theme.edge,
+          hoverBorder: theme.edge,
+          activeBorder: theme.accent,
+          cornerRadius: 13
+        )
+      )
+
+      BeonuxRoundButton(
+        systemImage: "chevron.right",
+        title: Words.say("Forward"),
+        theme: theme
+      ) {
+        store.turnPage(1)
+      }
+    }
+  }
+
+  private var quickEntryButton: some View {
+    BeonuxRoundToggle(
+      systemImage: "sparkles",
+      title: Words.say("Quick Entry"),
+      isActive: store.showQuickEntry,
+      theme: theme
+    ) {
+      store.showQuickEntry.toggle()
+    }
+  }
+
+  private var searchButton: some View {
+    BeonuxRoundToggle(
+      systemImage: "magnifyingglass",
+      title: Words.say("Search"),
+      isActive: store.isSearching,
+      theme: theme
+    ) {
+      store.toggleSearch()
+    }
   }
 
   private var quickEntryBar: some View {
@@ -219,18 +251,20 @@ public struct CalendarWindowView: View {
     .padding(.bottom, BeonuxLayout.step8)
   }
 
-  private var viewModeSwitcher: some View {
+  private func viewModeSwitcher(compact: Bool) -> some View {
     HStack(spacing: 2) {
       ForEach(CalendarViewMode.allCases, id: \.self) { mode in
         let isSelected = store.viewMode == mode
+        let fullTitle = Words.say(mode.titleKey)
+        let labelText = compact ? String(fullTitle.prefix(1)) : fullTitle
         Button {
           store.selectViewMode(mode)
         } label: {
-          Text(Words.say(mode.titleKey))
+          Text(labelText)
             .font(BeonuxTheme.font(size: 13, weight: isSelected ? .semibold : .medium))
             .foregroundStyle(isSelected ? theme.ink : theme.text)
-            .padding(.horizontal, BeonuxLayout.step8)
-            .frame(minHeight: BeonuxLayout.visibleControl)
+            .padding(.horizontal, compact ? BeonuxLayout.step8 : BeonuxLayout.step8)
+            .frame(minWidth: compact ? BeonuxLayout.step34 : nil, minHeight: BeonuxLayout.visibleControl)
         }
         .buttonStyle(
           BeonuxSurfaceButtonStyle(
@@ -242,6 +276,8 @@ public struct CalendarWindowView: View {
             cornerRadius: BeonuxLayout.step8
           )
         )
+        .help(fullTitle)
+        .accessibilityLabel(fullTitle)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("cal:mode:\(mode.rawValue)")
       }
@@ -373,22 +409,30 @@ public struct CalendarWindowView: View {
   private var contentArea: some View {
     let hideGrid = store.isNarrow && store.editingEvent != nil
     if store.isNarrow {
-      VStack(spacing: BeonuxLayout.paneGap) {
-        if !hideGrid {
-          primaryCalendarView
-            .frame(maxHeight: .infinity)
+      GeometryReader { contentProxy in
+        let sideHeight = BeonuxLayout.stackedSideHeight(for: contentProxy.size.height)
+        VStack(spacing: BeonuxLayout.paneGap) {
+          if !hideGrid {
+            primaryCalendarView
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+          }
+          SidePanelView(store: store, theme: theme)
+            .frame(
+              maxWidth: .infinity,
+              minHeight: hideGrid ? nil : min(sideHeight, contentProxy.size.height * 0.45),
+              maxHeight: hideGrid ? .infinity : sideHeight
+            )
         }
-        SidePanelView(store: store, theme: theme)
-          .frame(maxWidth: .infinity, maxHeight: hideGrid ? .infinity : BeonuxLayout.sideWidth)
       }
       .padding(.horizontal, BeonuxLayout.outerMargin)
       .padding(.bottom, BeonuxLayout.outerMargin)
     } else {
+      let sideWidth = BeonuxLayout.sidePanelWidth(for: store.windowWidth)
       HStack(spacing: BeonuxLayout.paneGap) {
         primaryCalendarView
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         SidePanelView(store: store, theme: theme)
-          .frame(width: BeonuxLayout.sideWidth)
+          .frame(width: sideWidth)
       }
       .padding(.horizontal, BeonuxLayout.outerMargin)
       .padding(.bottom, BeonuxLayout.outerMargin)

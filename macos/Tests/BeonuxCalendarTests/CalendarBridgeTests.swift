@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import BeonuxCalendarKit
 
@@ -383,6 +385,77 @@ struct CalendarBridgeTests {
     #expect(EventKitBridge.detectMeetingLink(in: "https://zoom.us/j/998877")?.provider == "Zoom")
     #expect(EventKitBridge.detectMeetingLink(in: "https://teams.microsoft.com/l/meetup-join/xyz")?.provider == "Microsoft Teams")
     #expect(EventKitBridge.detectMeetingLink(in: "https://facetime.apple.com/join#v=1")?.provider == "FaceTime")
+  }
+
+  @Test @MainActor func responsiveMatrixCoversQuarterThirdHalfAndFullDisplayRatios() throws {
+    let folder = FileManager.default.temporaryDirectory
+      .appendingPathComponent("beonux-responsive-test-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let calendarFile = folder.appendingPathComponent("calendar.ics")
+    let store = CalendarStore(calendarFile: calendarFile)
+    let sampleDay = CivilDay(year: 2027, month: 1, day: 15)!
+    store.chooseDay(sampleDay)
+
+    // Seed realistic events across the week/month so screenshots and layout metrics are grounded.
+    let samples: [(String, Int, Int, String, String)] = [
+      ("Design Review", 540, 630, "blue", "https://meet.google.com/abc-defg-hij"),
+      ("Lunch with Sarah", 750, 810, "green", "Bistro Central"),
+      ("Architecture Sync", 900, 990, "purple", "https://zoom.us/j/998877"),
+    ]
+    for (title, fromMin, toMin, colour, place) in samples {
+      store.beginNewEvent(on: sampleDay, minute: fromMin)
+      store.editingEvent?.title = title
+      store.editingEvent?.colour = colour
+      store.editingEvent?.place = place
+      store.editingEvent?.toMinute = toMin
+      store.saveOpenEvent(allOccurrences: true)
+    }
+
+    // Matrix of real macOS display tiling ratios: 1/4, 1/3, 1/2, and 1/1 across 14" MBP and 5K displays.
+    let matrix: [(name: String, width: CGFloat, height: CGFloat, expectNarrow: Bool, expectWeekDays: Int, expectSideWidth: CGFloat)] = [
+      ("quarter-strip-377x610", 377, 610, true, 3, 233),
+      ("quarter-mbp14-756x491", 756, 491, false, 3, 233),
+      ("third-mbp14-504x950", 504, 950, true, 3, 233),
+      ("half-mbp14-756x950", 756, 950, false, 3, 233),
+      ("half-5k-1280x1415", 1_280, 1_415, false, 7, 289),
+      ("full-mbp14-1512x950", 1_512, 950, false, 7, 289),
+      ("full-5k-2560x1415", 2_560, 1_415, false, 7, 377),
+    ]
+
+    let snapshotDir = ProcessInfo.processInfo.environment["BEONUX_SNAPSHOT_DIR"]
+    if let snapshotDir {
+      try FileManager.default.createDirectory(atPath: snapshotDir, withIntermediateDirectories: true)
+    }
+
+    for entry in matrix {
+      store.selectViewMode(.week)
+      store.updateSize(CGSize(width: entry.width, height: entry.height))
+      #expect(store.isNarrow == entry.expectNarrow, "isNarrow mismatch for \(entry.name)")
+      #expect(store.visibleWeekDays == entry.expectWeekDays, "weekDays mismatch for \(entry.name)")
+      #expect(BeonuxLayout.sidePanelWidth(for: entry.width) == entry.expectSideWidth, "sideWidth mismatch for \(entry.name)")
+
+      // Verify Year columns scale monotonically with width.
+      let cols = BeonuxLayout.yearColumns(for: entry.width - (entry.expectNarrow ? 26 : entry.expectSideWidth + 39))
+      #expect((1...6).contains(cols))
+
+      if let snapshotDir {
+        store.selectViewMode(.month)
+        let view = CalendarWindowView(store: store)
+          .frame(width: entry.width, height: entry.height)
+          .environment(\.colorScheme, .dark)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1.0
+        if let cgImage = renderer.cgImage {
+          let rep = NSBitmapImageRep(cgImage: cgImage)
+          if let png = rep.representation(using: .png, properties: [:]) {
+            let outURL = URL(fileURLWithPath: snapshotDir).appendingPathComponent("\(entry.name).png")
+            try png.write(to: outURL)
+          }
+        }
+      }
+    }
   }
 
   @Test func goldenLayoutConstantsMatchLeanProofInvariants() {

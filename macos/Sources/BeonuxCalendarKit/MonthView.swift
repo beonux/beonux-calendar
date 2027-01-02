@@ -18,7 +18,7 @@ public struct MonthView: View {
       weekdayHeader
       GeometryReader { proxy in
         let cells = store.visibleMonthCells
-        let rowHeight = max((proxy.size.height - 5 * BeonuxLayout.step3) / 6, BeonuxLayout.minTarget)
+        let rowHeight = max((proxy.size.height - 5 * BeonuxLayout.step3) / 6, 28)
         let maxLines = max(Int((rowHeight - BeonuxLayout.step34 - BeonuxLayout.step8) / BeonuxLayout.step21), 0)
         LazyVGrid(
           columns: Array(repeating: GridItem(.flexible(), spacing: BeonuxLayout.step3), count: 7),
@@ -39,6 +39,7 @@ public struct MonthView: View {
           }
         }
       }
+      .clipped()
     }
   }
 
@@ -126,47 +127,59 @@ private struct MonthCellView: View {
 
   @ViewBuilder
   private var eventLines: some View {
-    let visibleCount = cell.events.count > maxLines ? max(maxLines - 1, 0) : cell.events.count
-    ForEach(cell.events.prefix(visibleCount)) { occurrence in
-      let title = Words.displayTitle(occurrence.title)
-      let label: String = {
-        if !occurrence.allDay, occurrence.startsOnDay, let start = occurrence.fromMinute {
-          return "\(Words.clock(start)) \(title)"
+    let showDots = (maxLines == 0 || (maxLines == 1 && cell.events.count > 1)) && !cell.events.isEmpty
+    if showDots {
+      HStack(spacing: BeonuxLayout.step3) {
+        ForEach(cell.events.prefix(4)) { occurrence in
+          Circle()
+            .fill(theme.eventColor(for: occurrence.colour))
+            .frame(width: 5, height: 5)
         }
-        return title
-      }()
-      Text(label)
-        .font(BeonuxTheme.font(size: 11, weight: occurrence.allDay ? .semibold : .regular))
-        .foregroundStyle(theme.text)
-        .lineLimit(1)
-        .truncationMode(.tail)
-        .padding(.leading, 5)
-        .padding(.trailing, 3)
-        .padding(.vertical, 1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-          RoundedRectangle(cornerRadius: 3)
-            .fill(occurrence.allDay ? theme.raised : Color.clear)
-        )
-        .overlay {
-          if occurrence.allDay {
+      }
+      .padding(.top, BeonuxLayout.step2)
+    } else {
+      let visibleCount = cell.events.count > maxLines ? max(maxLines - 1, 0) : cell.events.count
+      ForEach(cell.events.prefix(visibleCount)) { occurrence in
+        let title = Words.displayTitle(occurrence.title)
+        let label: String = {
+          if !occurrence.allDay, occurrence.startsOnDay, let start = occurrence.fromMinute {
+            return "\(Words.clock(start)) \(title)"
+          }
+          return title
+        }()
+        Text(label)
+          .font(BeonuxTheme.font(size: 11, weight: occurrence.allDay ? .semibold : .regular))
+          .foregroundStyle(theme.text)
+          .lineLimit(1)
+          .truncationMode(.tail)
+          .padding(.leading, 5)
+          .padding(.trailing, 3)
+          .padding(.vertical, 1)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(
             RoundedRectangle(cornerRadius: 3)
-              .strokeBorder(theme.eventColor(for: occurrence.colour), lineWidth: 1)
+              .fill(occurrence.allDay ? theme.raised : Color.clear)
+          )
+          .overlay {
+            if occurrence.allDay {
+              RoundedRectangle(cornerRadius: 3)
+                .strokeBorder(theme.eventColor(for: occurrence.colour), lineWidth: 1)
+            }
           }
-        }
-        .overlay(alignment: .leading) {
-          if !occurrence.allDay {
-            Rectangle()
-              .fill(theme.eventColor(for: occurrence.colour))
-              .frame(width: 2)
+          .overlay(alignment: .leading) {
+            if !occurrence.allDay {
+              Rectangle()
+                .fill(theme.eventColor(for: occurrence.colour))
+                .frame(width: 2)
+            }
           }
-        }
-    }
-    if cell.events.count > visibleCount && maxLines > 0 {
-      Text(Words.moreCount(cell.events.count - visibleCount))
-        .font(BeonuxTheme.font(size: 11))
-        .foregroundStyle(theme.quiet)
-        .lineLimit(1)
+      }
+      if cell.events.count > visibleCount && maxLines > 0 {
+        Text(Words.moreCount(cell.events.count - visibleCount))
+          .font(BeonuxTheme.font(size: 11))
+          .foregroundStyle(theme.quiet)
+          .lineLimit(1)
+      }
     }
   }
 

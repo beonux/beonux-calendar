@@ -16,35 +16,37 @@ public struct YearView: View {
   public var body: some View {
     let year = store.chosenDay.parts.year
     let busyDays = store.visibleYearBusy
-    let columnCount = store.isNarrow ? 2 : 4
 
-    ScrollView {
-      LazyVGrid(
-        columns: Array(repeating: GridItem(.flexible(), spacing: 13), count: columnCount),
-        spacing: 13
-      ) {
-        ForEach(1...12, id: \.self) { monthIndex in
-          MiniMonthCard(
-            year: year,
-            monthIndex: monthIndex,
-            chosenDay: store.chosenDay,
-            today: store.today,
-            busyDays: busyDays,
-            theme: theme,
-            onOpenMonth: {
-              if let target = CivilDay(year: year, month: monthIndex, day: 1) {
-                store.chooseDay(target)
-                store.selectViewMode(.month)
+    GeometryReader { proxy in
+      let columnCount = BeonuxLayout.yearColumns(for: proxy.size.width)
+      ScrollView {
+        LazyVGrid(
+          columns: Array(repeating: GridItem(.flexible(), spacing: BeonuxLayout.step13), count: columnCount),
+          spacing: BeonuxLayout.step13
+        ) {
+          ForEach(1...12, id: \.self) { monthIndex in
+            MiniMonthCard(
+              year: year,
+              monthIndex: monthIndex,
+              chosenDay: store.chosenDay,
+              today: store.today,
+              busyDays: busyDays,
+              theme: theme,
+              onOpenMonth: {
+                if let target = CivilDay(year: year, month: monthIndex, day: 1) {
+                  store.chooseDay(target)
+                  store.selectViewMode(.month)
+                }
+              },
+              onSelectDay: { day in
+                store.chooseDay(day)
               }
-            },
-            onSelectDay: { day in
-              store.chooseDay(day)
-            }
-          )
+            )
+          }
         }
+        .padding(BeonuxLayout.step2)
+        .padding(.trailing, BeonuxLayout.scrollGutter)
       }
-      .padding(BeonuxLayout.step2)
-      .padding(.trailing, BeonuxLayout.scrollGutter)
     }
   }
 }
