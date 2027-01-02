@@ -31,20 +31,30 @@ pub struct DayField {
     hears: Hears,
 }
 
+/// Buttons for the days of a month's page, in their grid.
+fn six_weeks() -> (gtk::Grid, Vec<gtk::Button>) {
+    let grid = gtk::Grid::builder()
+        .row_homogeneous(true)
+        .column_homogeneous(true)
+        .build();
+    let day = |at: i32| {
+        let day = gtk::Button::builder().css_classes(["small-day"]).build();
+        grid.attach(&day, at % 7, at / 7, 1, 1);
+        day
+    };
+    let days = (0..42).map(day).collect();
+    (grid, days)
+}
+
 impl DayField {
     /// A field with this name for a screen reader.
     pub fn new(name: &str) -> Rc<Self> {
-        let head = gtk::Label::builder().hexpand(true).css_classes(["heading"]).build();
-        let grid = gtk::Grid::builder()
-            .row_homogeneous(true)
-            .column_homogeneous(true)
+        let head = gtk::Label::builder()
+            .hexpand(true)
+            .css_classes(["heading"])
+            .accessible_role(gtk::AccessibleRole::Heading)
             .build();
-        let days: Vec<_> = (0..42)
-            .map(|_| gtk::Button::builder().css_classes(["small-day"]).build())
-            .collect();
-        for (at, day) in days.iter().enumerate() {
-            grid.attach(day, at as i32 % 7, at as i32 / 7, 1, 1);
-        }
+        let (grid, days) = six_weeks();
         let (back, on) = (
             round("go-previous-symbolic", &say("Month before")),
             round("go-next-symbolic", &say("Next month")),
@@ -76,12 +86,18 @@ impl DayField {
             days,
             hears: RefCell::default(),
         });
-        for (button, months) in [(back, -1), (on, 1)] {
-            let weak = Rc::downgrade(&this);
+        this.hear([(back, -1), (on, 1)]);
+        this.set(today);
+        this
+    }
+
+    fn hear(self: &Rc<Self>, turns: [(gtk::Button, i64); 2]) {
+        for (button, months) in turns {
+            let weak = Rc::downgrade(self);
             button.connect_clicked(move |_| weak.upgrade().iter().for_each(|this| this.turn(months)));
         }
-        for (at, button) in this.days.iter().enumerate() {
-            let weak = Rc::downgrade(&this);
+        for (at, button) in self.days.iter().enumerate() {
+            let weak = Rc::downgrade(self);
             button.connect_clicked(move |_| {
                 weak.upgrade().iter().for_each(|this| {
                     this.set(this.page.get().month_page(week_begins())[at]);
@@ -90,8 +106,6 @@ impl DayField {
                 });
             });
         }
-        this.set(today);
-        this
     }
 
     /// The day that it shows.
@@ -153,7 +167,7 @@ impl TimeField {
     pub fn new(name: &str) -> Rc<Self> {
         let text = field::field("", name);
         EntryExt::set_alignment(&text, 0.5);
-        text.set_width_chars(8);
+        text.set_width_chars(5);
         text.set_max_width_chars(8);
         text.set_hexpand(true);
         text.set_tooltip_text(Some(name));
@@ -171,20 +185,24 @@ impl TimeField {
             minute: Cell::new(0),
             hears: RefCell::default(),
         });
-        for (button, step) in [(less, -1), (more, 1)] {
-            let weak = Rc::downgrade(&this);
+        this.hear([(less, -1), (more, 1)]);
+        this
+    }
+
+    fn hear(self: &Rc<Self>, steps: [(gtk::Button, i32); 2]) {
+        for (button, step) in steps {
+            let weak = Rc::downgrade(self);
             button.connect_clicked(move |_| weak.upgrade().iter().for_each(|this| this.step(step)));
         }
-        let weak = Rc::downgrade(&this);
-        this.text.connect_activate(move |text| match minute(&text.text()) {
+        let weak = Rc::downgrade(self);
+        self.text.connect_activate(move |text| match minute(&text.text()) {
             Some(_) => weak.upgrade().iter().for_each(|this| this.typed()),
             None => field::refuse(text),
         });
         let leaves = gtk::EventControllerFocus::new();
-        let weak = Rc::downgrade(&this);
+        let weak = Rc::downgrade(self);
         leaves.connect_leave(move |_| weak.upgrade().iter().for_each(|this| this.typed()));
-        this.text.add_controller(leaves);
-        this
+        self.text.add_controller(leaves);
     }
 
     /// The minute that it shows.

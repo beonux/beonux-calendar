@@ -9,7 +9,8 @@
 #   scripts/release.sh NAME program    what `make install` puts on a computer, for this processor
 #   scripts/release.sh NAME macos      the native macOS .app bundle, for this processor
 #   scripts/release.sh NAME sums       the checksums, and the package recipe with the right one
-#   scripts/release.sh NAME notes      prints what the changelog says about this version
+#   scripts/release.sh NAME notes      prints the text beside the files; behind it the file with what GitHub
+#                                      says about the merged changes, or nothing for a trial
 #
 # The same commit gives the same archives: names, owners and times in them are fixed.
 set -euo pipefail
@@ -45,6 +46,7 @@ case $part in
 source)
     git archive --format=tar --prefix="$name-$version/" HEAD | gzip -n -9 > "dist/$name-$version.tar.gz"
     python3 -I scripts/sbom.py > "dist/$name-$version.spdx.json"
+    python3 -I scripts/cyclonedx.py "$name" "$version" < "dist/$name-$version.spdx.json" > "dist/$name-$version.cdx.json"
     if grep -q '^source = ' Cargo.lock; then
         work=$(mktemp -d)
         trap 'rm -rf "$work"' EXIT
@@ -67,6 +69,8 @@ program)
     # No folder of the computer that builds stays in the program.
     export RUSTFLAGS="--remap-path-prefix=$PWD=/usr/src/$name --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/usr/src/cargo"
     make --no-print-directory install PREFIX=/usr DESTDIR="$stage/$name-$version-$system"
+    # Most crates ask that their licence goes along with the program.
+    python3 -I scripts/crate_licences.py > "$stage/$name-$version-$system/usr/share/licenses/$name/crates.txt"
     pack "$name-$version-$system.tar.gz" "$stage" "$name-$version-$system"
     ;;
 macos)
@@ -89,7 +93,7 @@ sums)
     cat dist/SHA256SUMS
     ;;
 notes)
-    awk -v head="## [$version]" 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md
+    python3 -I scripts/release_notes.py "$name" "$version" "${@:3}"
     ;;
 *)
     echo "release.sh: no part called $part" >&2

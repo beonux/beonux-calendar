@@ -10,8 +10,8 @@ use gtk::prelude::*;
 use crate::words::{WEEKDAYS, clock, long_date, say, week_begins};
 
 /// The height of the number of a day with the space around it, and of one line for an event.
-const HEAD: i32 = 34;
-const LINE: i32 = 21;
+const HEAD: i32 = 24;
+const LINE: i32 = 17;
 
 /// The page of a month.
 #[derive(Debug)]
@@ -35,15 +35,20 @@ struct Cell_ {
 
 impl Month {
     /// An empty page. `choose` hears which day is pressed, and `add` which one twice.
-    pub fn new(choose: impl Fn(Day) + Clone + 'static, add: impl Fn(Day) + Clone + 'static) -> std::rc::Rc<Self> {
+    pub fn new(
+        is_small: bool,
+        choose: impl Fn(Day) + Clone + 'static,
+        add: Option<impl Fn(Day) + Clone + 'static>,
+    ) -> std::rc::Rc<Self> {
         let grid = gtk::Grid::builder()
             .row_homogeneous(true)
             .column_homogeneous(true)
             .hexpand(true)
-            .vexpand(true)
+            .vexpand(!is_small)
             .css_classes(["month"])
             .build();
         let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        set_class(&all, "small", is_small);
         all.append(&names());
         all.append(&grid);
         let cells = (0..42).map(|_| Cell_::new()).collect();
@@ -55,26 +60,14 @@ impl Month {
         });
         for (at, cell) in page.cells.iter().enumerate() {
             page.grid.attach(&cell.button, at as i32 % 7, at as i32 / 7, 1, 1);
-            let (weak, choose) = (std::rc::Rc::downgrade(&page), choose.clone());
-            cell.button.connect_clicked(move |_| {
-                weak.upgrade().iter().for_each(|page| choose(page.cells[at].day.get()));
-            });
-            let (weak, add) = (std::rc::Rc::downgrade(&page), add.clone());
-            let twice = gtk::GestureClick::new();
-            twice.connect_pressed(move |_, count, _, _| {
-                if count == 2 {
-                    weak.upgrade().iter().for_each(|page| add(page.cells[at].day.get()));
-                }
-            });
-            twice.set_propagation_phase(gtk::PropagationPhase::Capture);
-            cell.button.add_controller(twice);
+            bind_cell(&page, cell, at, choose.clone(), add.clone());
         }
         page
     }
 
     /// Count again how many events fit into a day. The answer says whether it is another number.
     pub fn measure(&self) -> bool {
-        let room = self.grid.height() / 6 - HEAD - 8;
+        let room = self.grid.height() / 6 - HEAD - 4;
         let fits = (room / LINE).max(0) as usize;
         self.fits.replace(fits) != fits
     }
@@ -106,6 +99,38 @@ impl Month {
             cell.button.grab_focus();
         });
     }
+}
+
+/// Wire single-click and optional double-click handlers for one cell.
+fn bind_cell(
+    page: &std::rc::Rc<Month>,
+    cell: &Cell_,
+    at: usize,
+    choose: impl Fn(Day) + 'static,
+    add: Option<impl Fn(Day) + 'static>,
+) {
+    let weak = std::rc::Rc::downgrade(page);
+    cell.button.connect_clicked(move |_| {
+        weak.upgrade().iter().for_each(|page| choose(page.cells[at].day.get()));
+    });
+    if let Some(add) = add {
+        let weak = std::rc::Rc::downgrade(page);
+        twice(&cell.button, move || {
+            weak.upgrade().iter().for_each(|page| add(page.cells[at].day.get()));
+        });
+    }
+}
+
+/// Hear when this button is pressed twice.
+fn twice(button: &gtk::Button, hears: impl Fn() + 'static) {
+    let press = gtk::GestureClick::new();
+    press.connect_pressed(move |_, count, _, _| {
+        if count == 2 {
+            hears();
+        }
+    });
+    press.set_propagation_phase(gtk::PropagationPhase::Capture);
+    button.add_controller(press);
 }
 
 /// Whether an event is on this day.
@@ -160,6 +185,7 @@ pub fn line(shown: &Shown<'_>, on: Day) -> gtk::Label {
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .build();
     line.add_css_class("event");
+    crate::colour::paint(&line, shown.event.colour);
     set_class(&line, "whole", matches!(shown.when, When::Days(..)));
     if !shown.event.colour.is_empty() {
         line.add_css_class(&format!("colour-{}", shown.event.colour));

@@ -45,17 +45,8 @@ pub fn extract_meeting_link(place: &str, notes: &str) -> Option<MeetingLink> {
 
 fn find_link_in(text: &str) -> Option<MeetingLink> {
     for raw in text.split_whitespace() {
-        let trimmed =
-            raw.trim_matches(|ch: char| matches!(ch, '(' | ')' | '[' | ']' | '<' | '>' | ',' | ';' | '.' | '"' | '\''));
-        let lower = trimmed.to_ascii_lowercase();
-        let url = if lower.starts_with("https://") || lower.starts_with("http://") {
-            trimmed.to_owned()
-        } else if lower.starts_with("meet.google.com/")
-            || lower.starts_with("meet.jit.si/")
-            || lower.starts_with("facetime.apple.com/")
-        {
-            format!("https://{trimmed}")
-        } else {
+        let trimmed = raw.trim_matches(|ch: char| "()[]<>,;.\"'".contains(ch));
+        let Some(url) = normalize_url(trimmed) else {
             continue;
         };
         if let Some(provider) = classify_provider(&url.to_ascii_lowercase()) {
@@ -65,241 +56,55 @@ fn find_link_in(text: &str) -> Option<MeetingLink> {
     None
 }
 
+fn normalize_url(trimmed: &str) -> Option<String> {
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") {
+        return Some(trimmed.to_owned());
+    }
+    const BARE_PREFIXES: [&str; 3] = ["meet.google.com/", "meet.jit.si/", "facetime.apple.com/"];
+    BARE_PREFIXES
+        .iter()
+        .any(|prefix| lower.starts_with(prefix))
+        .then(|| format!("https://{trimmed}"))
+}
+
 fn classify_provider(lower_url: &str) -> Option<&'static str> {
     let host = lower_url
         .strip_prefix("https://")
         .or_else(|| lower_url.strip_prefix("http://"))?
         .split('/')
         .next()?;
-    if host == "zoom.us" || host.ends_with(".zoom.us") {
-        Some("Zoom")
-    } else if host == "meet.google.com" {
-        Some("Google Meet")
-    } else if host == "teams.microsoft.com" || host == "teams.live.com" {
-        Some("Microsoft Teams")
-    } else if host == "webex.com" || host.ends_with(".webex.com") {
-        Some("Webex")
-    } else if host == "facetime.apple.com" {
-        Some("FaceTime")
-    } else if host == "meet.jit.si" {
-        Some("Jitsi")
-    } else {
-        None
+    const EXACT: [(&str, &str); 4] = [
+        ("meet.google.com", "Google Meet"),
+        ("teams.microsoft.com", "Microsoft Teams"),
+        ("teams.live.com", "Microsoft Teams"),
+        ("facetime.apple.com", "FaceTime"),
+    ];
+    if let Some(&(_, provider)) = EXACT.iter().find(|&&(domain, _)| host == domain) {
+        return Some(provider);
     }
+    const SUFFIX: [(&str, &str); 3] = [("zoom.us", "Zoom"), ("webex.com", "Webex"), ("meet.jit.si", "Jitsi")];
+    SUFFIX
+        .iter()
+        .find(|&&(domain, _)| host == domain || host.ends_with(&format!(".{domain}")))
+        .map(|&(_, provider)| provider)
 }
 
 /// Parse a natural-language phrase such as `"Lunch with Sarah next Friday at 12:30 for 1h"`.
 #[must_use]
 pub fn parse_natural_event(input: &str, reference_day: Day, reference_minute: u16) -> NaturalDraft {
     let tokens: Vec<&str> = input.split_whitespace().collect();
-    let mut consumed = vec![false; tokens.len()];
-    let mut chosen_day = reference_day;
-    let mut start_minute: Option<u16> = None;
-    let mut end_minute_explicit: Option<u16> = None;
-    let mut duration_minutes: i64 = 60;
-    let mut all_day = false;
-    let mut colour = String::new();
-    let mut place = String::new();
-
+    let mut state = ParseState::new(tokens.len(), reference_day);
     let mut idx = 0;
     while idx < tokens.len() {
-        let lower = clean_token(tokens[idx]);
-        let next_lower = tokens.get(idx + 1).map(|t| clean_token(t));
-
-        // Colour tag: #blue, #green, #amber, #red, #purple
-        if let Some(tag) = tokens[idx].strip_prefix('#') {
-            let candidate = tag.to_ascii_lowercase();
-            if matches!(candidate.as_str(), "blue" | "green" | "amber" | "red" | "purple") {
-                colour = candidate;
-                consumed[idx] = true;
-                idx += 1;
-                continue;
-            }
-        }
-
-        // Place tag: @Location
-        if let Some(loc) = tokens[idx].strip_prefix('@') {
-            if !loc.is_empty() {
-                place = loc.replace('_', " ");
-                consumed[idx] = true;
-                idx += 1;
-                continue;
-            }
-        }
-
-        // All-day marker: "all day", "all-day", "whole day"
-        if lower == "all-day" {
-            all_day = true;
-            consumed[idx] = true;
-            idx += 1;
-            continue;
-        }
-        if (lower == "all" || lower == "whole") && next_lower.as_deref() == Some("day") {
-            all_day = true;
-            consumed[idx] = true;
-            consumed[idx + 1] = true;
-            idx += 2;
-            continue;
-        }
-
-        // Explicit ISO date: YYYY-MM-DD (optionally preceded by "on")
-        if let Some(parsed) = parse_date(&lower) {
-            chosen_day = parsed;
-            consumed[idx] = true;
-            if idx > 0 && clean_token(tokens[idx - 1]) == "on" {
-                consumed[idx - 1] = true;
-            }
-            idx += 1;
-            continue;
-        }
-
-        // Relative day: today / tomorrow / demain
-        if lower == "today" || lower == "aujourd'hui" {
-            chosen_day = reference_day;
-            consumed[idx] = true;
-            idx += 1;
-            continue;
-        }
-        if lower == "tomorrow" || lower == "demain" {
-            chosen_day = reference_day.plus(1);
-            consumed[idx] = true;
-            idx += 1;
-            continue;
-        }
-
-        // "in N days"
-        if lower == "in" && idx + 2 < tokens.len() {
-            if let Ok(days) = tokens[idx + 1].parse::<i64>() {
-                let unit = clean_token(tokens[idx + 2]);
-                if unit == "day" || unit == "days" {
-                    chosen_day = reference_day.plus(days);
-                    consumed[idx] = true;
-                    consumed[idx + 1] = true;
-                    consumed[idx + 2] = true;
-                    idx += 3;
-                    continue;
-                }
-            }
-        }
-
-        // "next <weekday>" or "<weekday>"
-        if lower == "next" {
-            if let Some(target_wd) = next_lower.as_deref().and_then(parse_weekday) {
-                chosen_day = advance_to_weekday(reference_day, target_wd, true);
-                consumed[idx] = true;
-                consumed[idx + 1] = true;
-                idx += 2;
-                continue;
-            }
-        }
-        if let Some(target_wd) = parse_weekday(&lower) {
-            chosen_day = advance_to_weekday(reference_day, target_wd, false);
-            consumed[idx] = true;
-            if idx > 0 && clean_token(tokens[idx - 1]) == "on" {
-                consumed[idx - 1] = true;
-            }
-            idx += 1;
-            continue;
-        }
-
-        // Duration: "for 1h", "for 30m", "for 1h30m", "for 2 hours", "for 45 min"
-        if lower == "for" && idx + 1 < tokens.len() {
-            if let Some((mins, used)) = parse_duration(&tokens[idx + 1..]) {
-                duration_minutes = mins;
-                consumed[idx] = true;
-                for offset in 1..=used {
-                    consumed[idx + offset] = true;
-                }
-                idx += 1 + used;
-                continue;
-            }
-        }
-
-        // Time range: "9am-10:30am" or "14:00-15:30"
-        if let Some((from_m, to_m)) = parse_time_range(tokens[idx]) {
-            start_minute = Some(from_m);
-            end_minute_explicit = Some(to_m);
-            consumed[idx] = true;
-            if idx > 0 && clean_token(tokens[idx - 1]) == "at" {
-                consumed[idx - 1] = true;
-            }
-            idx += 1;
-            continue;
-        }
-
-        // "at <time>" or standalone time token containing ':' / 'am' / 'pm' / 'h'
-        if lower == "at" && idx + 1 < tokens.len() {
-            let two_part = if idx + 2 < tokens.len() && matches!(clean_token(tokens[idx + 2]).as_str(), "am" | "pm") {
-                Some(format!("{} {}", tokens[idx + 1], tokens[idx + 2]))
-            } else {
-                None
-            };
-            if let Some(combined) = two_part {
-                if let Some(minute) = parse_minute(&combined) {
-                    start_minute = Some(minute);
-                    consumed[idx] = true;
-                    consumed[idx + 1] = true;
-                    consumed[idx + 2] = true;
-                    idx += 3;
-                    continue;
-                }
-            }
-            if let Some(minute) = parse_minute(tokens[idx + 1]) {
-                start_minute = Some(minute);
-                consumed[idx] = true;
-                consumed[idx + 1] = true;
-                idx += 2;
-                continue;
-            }
-        }
-
-        if looks_like_standalone_time(tokens[idx]) {
-            if let Some(minute) = parse_minute(tokens[idx]) {
-                start_minute = Some(minute);
-                consumed[idx] = true;
-                idx += 1;
-                continue;
-            }
-        }
-
-        idx += 1;
+        let step = state
+            .try_tag(&tokens, idx)
+            .or_else(|| state.try_day(&tokens, idx))
+            .or_else(|| state.try_time(&tokens, idx))
+            .unwrap_or(1);
+        idx += step;
     }
-
-    let title_words: Vec<&str> = tokens
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| !consumed[*i])
-        .map(|(_, &word)| word)
-        .collect();
-    let title = title_words.join(" ").trim().to_owned();
-
-    let default_hour = ((reference_minute / 60) + 1).min(22);
-    let from_minute = start_minute.unwrap_or(default_hour * 60);
-    let (to_day, to_minute) = if all_day {
-        (chosen_day, 600_u16)
-    } else if let Some(explicit_end) = end_minute_explicit {
-        if explicit_end >= from_minute {
-            (chosen_day, explicit_end)
-        } else {
-            (chosen_day.plus(1), explicit_end)
-        }
-    } else {
-        let total = chosen_day.number() * 1_440 + i64::from(from_minute) + duration_minutes.max(15);
-        let end_day = Day::from_number(total.div_euclid(1_440));
-        let end_min = total.rem_euclid(1_440) as u16;
-        (end_day, end_min)
-    };
-
-    NaturalDraft {
-        title,
-        place,
-        colour,
-        all_day,
-        from_day: chosen_day,
-        from_minute,
-        to_day,
-        to_minute,
-    }
+    state.finish(&tokens, reference_minute)
 }
 
 /// Encode a [`NaturalDraft`] as a JSON response object.
@@ -319,28 +124,244 @@ pub fn encode_natural_draft(draft: &NaturalDraft) -> String {
     )
 }
 
-fn clean_token(token: &str) -> String {
-    token
-        .trim_matches(|ch: char| matches!(ch, ',' | ';' | '.' | '!' | '?'))
-        .to_ascii_lowercase()
+struct ParseState {
+    consumed: Vec<bool>,
+    reference_day: Day,
+    chosen_day: Day,
+    start_minute: Option<u16>,
+    end_minute: Option<u16>,
+    duration_minutes: i64,
+    all_day: bool,
+    colour: String,
+    place: String,
 }
 
-fn parse_weekday(word: &str) -> Option<u32> {
-    match word {
-        "mon" | "monday" | "lundi" => Some(0),
-        "tue" | "tues" | "tuesday" | "mardi" => Some(1),
-        "wed" | "wednesday" | "mercredi" => Some(2),
-        "thu" | "thur" | "thurs" | "thursday" | "jeudi" => Some(3),
-        "fri" | "friday" | "vendredi" => Some(4),
-        "sat" | "saturday" | "samedi" => Some(5),
-        "sun" | "sunday" | "dimanche" => Some(6),
-        _ => None,
+impl ParseState {
+    fn new(len: usize, reference_day: Day) -> Self {
+        Self {
+            consumed: vec![false; len],
+            reference_day,
+            chosen_day: reference_day,
+            start_minute: None,
+            end_minute: None,
+            duration_minutes: 60,
+            all_day: false,
+            colour: String::new(),
+            place: String::new(),
+        }
+    }
+
+    fn mark(&mut self, start: usize, count: usize) -> Option<usize> {
+        for slot in &mut self.consumed[start..start + count] {
+            *slot = true;
+        }
+        Some(count)
+    }
+
+    fn try_tag(&mut self, tokens: &[&str], idx: usize) -> Option<usize> {
+        const COLOURS: [&str; 8] = ["indigo", "blue", "teal", "green", "yellow", "orange", "amber", "red"];
+        if let Some(tag) = tokens[idx].strip_prefix('#') {
+            let lower = tag.to_ascii_lowercase();
+            if COLOURS.contains(&lower.as_str()) || lower == "purple" || lower == "pink" {
+                self.colour = lower;
+                return self.mark(idx, 1);
+            }
+        }
+        if let Some(loc) = tokens[idx].strip_prefix('@').filter(|s| !s.is_empty()) {
+            self.place = loc.replace('_', " ");
+            return self.mark(idx, 1);
+        }
+        self.try_all_day(tokens, idx)
+    }
+
+    fn try_all_day(&mut self, tokens: &[&str], idx: usize) -> Option<usize> {
+        let lower = clean_token(tokens[idx]);
+        if lower == "all-day" {
+            self.all_day = true;
+            return self.mark(idx, 1);
+        }
+        let next = tokens.get(idx + 1).map(|t| clean_token(t));
+        if matches!(lower.as_str(), "all" | "whole") && next.as_deref() == Some("day") {
+            self.all_day = true;
+            return self.mark(idx, 2);
+        }
+        None
+    }
+
+    fn try_day(&mut self, tokens: &[&str], idx: usize) -> Option<usize> {
+        let lower = clean_token(tokens[idx]);
+        if let Some(parsed) = parse_date(&lower) {
+            self.chosen_day = parsed;
+            self.consume_prefix(tokens, idx, "on");
+            return self.mark(idx, 1);
+        }
+        if let Some(step) = self.try_relative_day(tokens, idx, &lower) {
+            return Some(step);
+        }
+        self.try_weekday(tokens, idx, &lower)
+    }
+
+    fn try_relative_day(&mut self, tokens: &[&str], idx: usize, lower: &str) -> Option<usize> {
+        if matches!(lower, "today" | "aujourd'hui") {
+            self.chosen_day = self.reference_day;
+            return self.mark(idx, 1);
+        }
+        if matches!(lower, "tomorrow" | "demain") {
+            self.chosen_day = self.reference_day.plus(1);
+            return self.mark(idx, 1);
+        }
+        if lower == "in" && idx + 2 < tokens.len() {
+            let days = tokens[idx + 1].parse::<i64>().ok()?;
+            let unit = clean_token(tokens[idx + 2]);
+            if matches!(unit.as_str(), "day" | "days") {
+                self.chosen_day = self.reference_day.plus(days);
+                return self.mark(idx, 3);
+            }
+        }
+        None
+    }
+
+    fn try_weekday(&mut self, tokens: &[&str], idx: usize, lower: &str) -> Option<usize> {
+        if lower == "next" {
+            let target = parse_weekday(&clean_token(tokens.get(idx + 1)?))?;
+            self.chosen_day = advance_to_weekday(self.reference_day, target, true);
+            return self.mark(idx, 2);
+        }
+        let target = parse_weekday(lower)?;
+        self.chosen_day = advance_to_weekday(self.reference_day, target, false);
+        self.consume_prefix(tokens, idx, "on");
+        self.mark(idx, 1)
+    }
+
+    fn try_time(&mut self, tokens: &[&str], idx: usize) -> Option<usize> {
+        let lower = clean_token(tokens[idx]);
+        if lower == "for" && idx + 1 < tokens.len() {
+            if let Some((mins, used)) = parse_duration(&tokens[idx + 1..]) {
+                self.duration_minutes = mins;
+                return self.mark(idx, 1 + used);
+            }
+        }
+        if let Some((from_m, to_m)) = parse_time_range(tokens[idx]) {
+            self.start_minute = Some(from_m);
+            self.end_minute = Some(to_m);
+            self.consume_prefix(tokens, idx, "at");
+            return self.mark(idx, 1);
+        }
+        self.try_clock_token(tokens, idx, &lower)
+    }
+
+    fn try_clock_token(&mut self, tokens: &[&str], idx: usize, lower: &str) -> Option<usize> {
+        if lower == "at" && idx + 1 < tokens.len() {
+            if let Some((minute, used)) = parse_at_time(&tokens[idx + 1..]) {
+                self.start_minute = Some(minute);
+                return self.mark(idx, 1 + used);
+            }
+        }
+        if looks_like_standalone_time(tokens[idx]) {
+            let minute = parse_minute(tokens[idx])?;
+            self.start_minute = Some(minute);
+            return self.mark(idx, 1);
+        }
+        None
+    }
+
+    fn consume_prefix(&mut self, tokens: &[&str], idx: usize, word: &str) {
+        if idx > 0 && clean_token(tokens[idx - 1]) == word {
+            self.consumed[idx - 1] = true;
+        }
+    }
+
+    fn finish(self, tokens: &[&str], reference_minute: u16) -> NaturalDraft {
+        let title_words: Vec<&str> = tokens
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !self.consumed[*i])
+            .map(|(_, &word)| word)
+            .collect();
+        let default_hour = ((reference_minute / 60) + 1).min(22);
+        let from_minute = self.start_minute.unwrap_or(default_hour * 60);
+        let (to_day, to_minute) = resolve_end(
+            self.chosen_day,
+            from_minute,
+            self.end_minute,
+            self.duration_minutes,
+            self.all_day,
+        );
+        NaturalDraft {
+            title: title_words.join(" ").trim().to_owned(),
+            place: self.place,
+            colour: self.colour,
+            all_day: self.all_day,
+            from_day: self.chosen_day,
+            from_minute,
+            to_day,
+            to_minute,
+        }
     }
 }
 
+fn resolve_end(day: Day, from_minute: u16, end_minute: Option<u16>, duration: i64, all_day: bool) -> (Day, u16) {
+    if all_day {
+        return (day, 600);
+    }
+    if let Some(explicit) = end_minute {
+        let end_day = if explicit >= from_minute { day } else { day.plus(1) };
+        return (end_day, explicit);
+    }
+    let total = day.number() * 1_440 + i64::from(from_minute) + duration.max(15);
+    (
+        Day::from_number(total.div_euclid(1_440)),
+        total.rem_euclid(1_440) as u16,
+    )
+}
+
+fn parse_at_time(slice: &[&str]) -> Option<(u16, usize)> {
+    if slice.len() >= 2 && matches!(clean_token(slice[1]).as_str(), "am" | "pm") {
+        let combined = format!("{} {}", slice[0], slice[1]);
+        if let Some(minute) = parse_minute(&combined) {
+            return Some((minute, 2));
+        }
+    }
+    parse_minute(slice[0]).map(|minute| (minute, 1))
+}
+
+fn clean_token(token: &str) -> String {
+    token.trim_matches(|ch: char| ",;.!?".contains(ch)).to_ascii_lowercase()
+}
+
+fn parse_weekday(word: &str) -> Option<u32> {
+    const TABLE: [(&str, u32); 25] = [
+        ("mon", 0),
+        ("monday", 0),
+        ("lundi", 0),
+        ("tue", 1),
+        ("tues", 1),
+        ("tuesday", 1),
+        ("mardi", 1),
+        ("wed", 2),
+        ("wednesday", 2),
+        ("mercredi", 2),
+        ("thu", 3),
+        ("thur", 3),
+        ("thurs", 3),
+        ("thursday", 3),
+        ("jeudi", 3),
+        ("fri", 4),
+        ("friday", 4),
+        ("vendredi", 4),
+        ("sat", 5),
+        ("saturday", 5),
+        ("samedi", 5),
+        ("sun", 6),
+        ("sunday", 6),
+        ("dimanche", 6),
+        ("dim", 6),
+    ];
+    TABLE.iter().find(|&&(key, _)| key == word).map(|&(_, day)| day)
+}
+
 fn advance_to_weekday(from: Day, target_weekday: u32, force_next_week: bool) -> Day {
-    let current = from.weekday();
-    let mut delta = (i64::from(target_weekday) - i64::from(current)).rem_euclid(7);
+    let mut delta = (i64::from(target_weekday) - i64::from(from.weekday())).rem_euclid(7);
     if delta == 0 {
         delta = 7;
     }
@@ -352,30 +373,26 @@ fn advance_to_weekday(from: Day, target_weekday: u32, force_next_week: bool) -> 
 
 fn parse_duration(slice: &[&str]) -> Option<(i64, usize)> {
     let first = clean_token(slice.first()?);
-    // Compact form: "1h30m", "1h", "45m", "90min"
     if let Some(minutes) = parse_compact_duration(&first) {
         return Some((minutes, 1));
     }
-    // Two-token form: "2 hours", "30 minutes", "45 mins"
-    if let (Ok(amount), Some(unit_raw)) = (first.parse::<i64>(), slice.get(1)) {
-        let unit = clean_token(unit_raw);
-        if matches!(
-            unit.as_str(),
-            "h" | "hr" | "hrs" | "hour" | "hours" | "heure" | "heures"
-        ) {
-            return Some((amount.clamp(1, 24) * 60, 2));
-        }
-        if matches!(unit.as_str(), "m" | "min" | "mins" | "minute" | "minutes") {
-            return Some((amount.clamp(5, 1_440), 2));
-        }
+    let amount = first.parse::<i64>().ok()?;
+    let unit = clean_token(slice.get(1)?);
+    if matches!(
+        unit.as_str(),
+        "h" | "hr" | "hrs" | "hour" | "hours" | "heure" | "heures"
+    ) {
+        return Some((amount.clamp(1, 24) * 60, 2));
+    }
+    if matches!(unit.as_str(), "m" | "min" | "mins" | "minute" | "minutes") {
+        return Some((amount.clamp(5, 1_440), 2));
     }
     None
 }
 
 fn parse_compact_duration(text: &str) -> Option<i64> {
-    if let Some(pos) = text.find('h') {
-        let hours: i64 = text[..pos].parse().ok()?;
-        let rest = &text[pos + 1..];
+    if let Some((h, rest)) = text.split_once('h') {
+        let hours: i64 = h.parse().ok()?;
         let extra = if rest.is_empty() {
             0
         } else {
@@ -387,28 +404,19 @@ fn parse_compact_duration(text: &str) -> Option<i64> {
         };
         return Some((hours * 60 + extra).clamp(15, 1_440));
     }
-    if let Some(num) = text
+    let num = text
         .strip_suffix("mins")
         .or_else(|| text.strip_suffix("min"))
-        .or_else(|| text.strip_suffix('m'))
-    {
-        let mins: i64 = num.parse().ok()?;
-        return Some(mins.clamp(5, 1_440));
-    }
-    None
+        .or_else(|| text.strip_suffix('m'))?;
+    Some(num.parse::<i64>().ok()?.clamp(5, 1_440))
 }
 
 fn parse_time_range(token: &str) -> Option<(u16, u16)> {
     let (left, right) = token.split_once('-')?;
-    if left.is_empty() || right.is_empty() {
-        return None;
-    }
     if !looks_like_standalone_time(left) && !looks_like_standalone_time(right) {
         return None;
     }
-    let from = parse_minute(left)?;
-    let to = parse_minute(right)?;
-    Some((from, to))
+    Some((parse_minute(left)?, parse_minute(right)?))
 }
 
 fn looks_like_standalone_time(token: &str) -> bool {

@@ -3,29 +3,35 @@
 
 use beonux_calendar_core::{Day, End, Every, Repeat};
 
-/// The check itself. It panics when something is wrong.
-pub fn check(bytes: &[u8]) {
-    let &[kind, days, step, end, count, a, b, c, d, ..] = bytes else {
-        return;
-    };
-    let first = Day::from_number(i64::from(u16::from_be_bytes([a, b])) * 40);
-    let every = match kind % 6 {
+fn every(kind: u8, days: u8, first: Day) -> Every {
+    match kind % 6 {
         0 => Every::Day,
         1 => Every::Week((days & 127) | 1 << first.weekday()),
         2 => Every::Month,
         3 => Every::Place,
         4 => Every::LastPlace,
         _ => Every::Year,
-    };
-    let end = match end % 3 {
+    }
+}
+
+fn end(kind: u8, count: u8, first: Day) -> End {
+    match kind % 3 {
         0 => End::Never,
         1 => End::With(first.plus(i64::from(count) * 9)),
         _ => End::After(u32::from(count)),
+    }
+}
+
+/// The check itself. It panics when something is wrong.
+pub fn check(bytes: &[u8]) {
+    let &[kind, days, step, last, count, a, b, c, d, ..] = bytes else {
+        return;
     };
+    let first = Day::from_number(i64::from(u16::from_be_bytes([a, b])) * 40);
     let repeat = Repeat {
-        every,
+        every: every(kind, days, first),
         step: u32::from(step) % 9 + 1,
-        end,
+        end: end(last, count, first),
     };
     let from = first.plus(i64::from(u16::from_be_bytes([c, d])) / 8 - 50);
     let to = from.plus(41);

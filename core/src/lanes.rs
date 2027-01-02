@@ -23,17 +23,22 @@ pub fn lanes(pieces: &[(i64, i64)]) -> Vec<Lane> {
             begun = all.len();
             free.clear();
         }
-        let at = free.iter().position(|&end| end <= from).unwrap_or(free.len());
         // A piece without a length is still seen, and takes its minute.
-        let end = to.max(from + 1);
-        match free.get_mut(at) {
-            Some(lane) => *lane = end,
-            None => free.push(end),
-        }
+        let at = take(&mut free, from, to.max(from + 1));
         all.push(Lane { at, of: 1 });
     }
     share(&mut all[begun..], free.len());
     all
+}
+
+/// The first lane that is free at `from`. It is taken until `end`.
+fn take(free: &mut Vec<i64>, from: i64, end: i64) -> usize {
+    let at = free.iter().position(|&end| end <= from).unwrap_or(free.len());
+    match free.get_mut(at) {
+        Some(lane) => *lane = end,
+        None => free.push(end),
+    }
+    at
 }
 
 fn share(group: &mut [Lane], of: usize) {

@@ -4,7 +4,7 @@
 use beonux_calendar_core::{Calendar, Day, Moment, read, write};
 
 /// Pieces of calendar files. Random bytes seldom spell one, so each byte picks a piece too.
-const PIECES: [&str; 48] = [
+const PIECES: [&str; 50] = [
     "\nBEGIN:VEVENT\n",
     "\nEND:VEVENT\n",
     "\nBEGIN:VALARM\n",
@@ -12,6 +12,8 @@ const PIECES: [&str; 48] = [
     "\nUID:",
     "\nSUMMARY:",
     "\nDESCRIPTION:",
+    "\nCOLOR:blue",
+    "\nX-BEONUX-LABEL;COLOR=blue:Work",
     "\nDTSTART:",
     "\nDTSTART;VALUE=DATE:",
     "\nDTSTART;TZID=Europe/Paris:",

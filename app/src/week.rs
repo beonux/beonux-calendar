@@ -1,25 +1,55 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Seven days beside each other, with their hours from top to bottom.
+//! Seven days beside each other, with their hours from top to bottom, or one day alone.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use beonux_calendar_core::{Calendar, Day, Lane, Moment, Shown, When, lanes};
+use beonux_calendar_core::{Calendar, Day, Event, Lane, Moment, Shown, When, lanes};
 use gtk::accessible::Property;
 use gtk::prelude::*;
 
 use crate::month::{empty, line, set_class, title, touches};
-use crate::words::{clock, long_date, say, week_begins, weekday};
+use crate::words::{clock, long_date, say, short, week_begins};
 
 /// The height of an hour, so that half of one has room for a finger.
-const HOUR: i32 = 89;
+pub(crate) const HOUR: i32 = 89;
+/// So much is seen above and below an event that was just written.
+const AROUND: f64 = 8.0;
 /// The shortest event is drawn as long as this, in minutes.
 const LEAST: i64 = 30;
 
 /// Hears an event that is pressed, by its name and the day on which it begins this time.
 pub type Open = Rc<dyn Fn(&str, Day)>;
-/// Hears a free place that is pressed.
-pub type Add = Rc<dyn Fn(Moment)>;
+/// Hears a free span that is pressed or dragged.
+pub type Add = Rc<dyn Fn(Moment, Moment)>;
+
+/// What a plan would change, by the names of the events.
+#[derive(Clone, Debug, Default)]
+pub struct Marks {
+    /// They would have this time.
+    pub new: Vec<String>,
+    /// This is where they are now.
+    pub old: Vec<String>,
+}
+
+impl Marks {
+    /// The class of an event, when a plan has one for it. Such an event cannot be pressed.
+    pub fn class(&self, event: &Event) -> Option<&'static str> {
+        let is_in = |names: &[String]| names.contains(&event.id);
+        let new = is_in(&self.new).then_some("new");
+        new.or_else(|| is_in(&self.old).then_some("old"))
+    }
+
+    /// Show on this widget what the event is.
+    pub fn mark(&self, widget: &impl IsA<gtk::Widget>, event: &Event) {
+        if let Some(class) = self.class(event) {
+            widget.add_css_class(class);
+            widget.set_can_target(false);
+            widget.set_focusable(false);
+        }
+        set_class(widget, "done", event.task.is_some_and(|task| task.is_done));
+    }
+}
 
 /// The page of a week.
 pub struct Week {
@@ -29,6 +59,8 @@ pub struct Week {
     scroll: gtk::ScrolledWindow,
     open: Open,
     begun: Cell<bool>,
+    /// What was just written, from top to bottom. It is in sight when the hours come onto the screen.
+    sight: Rc<Cell<Option<[f64; 2]>>>,
     /// How many days are seen. A narrow window has room for three.
     days: Cell<i64>,
 }
@@ -84,6 +116,7 @@ impl Week {
             scroll,
             open,
             begun: Cell::new(false),
+            sight: Rc::default(),
             days: Cell::new(7),
         }
     }
@@ -93,18 +126,19 @@ impl Week {
         self.days.get()
     }
 
-    /// Show only so many days. The answer says whether it is another number.
-    pub fn take(&self, days: i64) -> bool {
+    /// Show only so many days.
+    pub fn take(&self, days: i64) {
         for (at, column) in self.columns.iter().enumerate() {
             let seen = (at as i64) < days;
             column.top.set_visible(seen);
             column.hours.set_visible(seen);
+            column.head.set_visible(days > 1);
         }
-        self.days.replace(days) != days
+        self.days.set(days);
     }
 
     /// Show the week of this day, or the days that begin with it.
-    pub fn show(&self, calendar: &Calendar, chosen: Day, now: Moment) {
+    pub fn show(&self, calendar: &Calendar, marks: &Marks, chosen: Day, now: Moment) {
         let first = if self.days.get() == 7 {
             chosen.week_start(week_begins())
         } else {
@@ -114,24 +148,55 @@ impl Week {
         for (at, column) in self.columns.iter().enumerate() {
             let day = first.plus(at as i64);
             let on: Vec<_> = events.iter().filter(|shown| touches(shown, day)).copied().collect();
-            column.show(day, &on, now, &self.open);
+            column.show(day, &on, marks, now, &self.open);
             set_class(&column.head, "chosen", day == chosen);
         }
         if !self.begun.replace(true) {
-            self.begin();
+            let is_seen = (0..self.days.get()).any(|at| first.plus(at) == now.day);
+            self.begin(is_seen.then_some(i64::from(now.minute)));
         }
     }
 
-    /// The day begins at seven at first. Earlier hours are above it.
-    fn begin(&self) {
-        let done = Cell::new(false);
+    /// The day begins at seven at first. Earlier hours are above it. On a page with today, now and the next hour are in
+    /// sight too.
+    fn begin(&self, now: Option<i64>) {
+        let (done, sight) = (Cell::new(false), self.sight.clone());
         self.scroll.vadjustment().connect_changed(move |place| {
             // The hours have no height before the page is on the screen.
             if place.page_size() > 0.0 && place.upper() > place.page_size() && !done.replace(true) {
                 // GTK puts its own value there while it lays out the page, so this one comes after it.
-                let place = place.clone();
-                gtk::glib::idle_add_local_once(move || place.set_value(f64::from(7 * HOUR)));
+                let (place, sight) = (place.clone(), sight.clone());
+                gtk::glib::idle_add_local_once(move || {
+                    place.set_value(f64::from(7 * HOUR));
+                    let now = now.map(|minute| minute as f64 * f64::from(HOUR) / 60.0);
+                    now.iter()
+                        .for_each(|now| place.clamp_page(now - AROUND, now + f64::from(HOUR) + AROUND));
+                    sight.take().iter().for_each(|[from, to]| place.clamp_page(*from, *to));
+                });
             }
+        });
+    }
+
+    /// Bring what was just written into sight, whole. The line that says so takes height away first.
+    pub fn reveal(&self, when: When) {
+        // What lasts whole days stands above the hours, and is always seen.
+        if matches!(when, When::Days(..)) {
+            return;
+        }
+        let (from, to) = minutes(when, when.touches().0);
+        let [from, to] = [from, to.max(from + LEAST)].map(|minute| minute as f64 * f64::from(HOUR) / 60.0);
+        if !self.scroll.is_mapped() {
+            self.sight.set(Some([from - AROUND, to + AROUND]));
+            return;
+        }
+        let is_laid = Cell::new(false);
+        self.scroll.add_tick_callback(move |scroll, _| {
+            // The first call comes before the page has its new height.
+            if !is_laid.replace(true) {
+                return gtk::glib::ControlFlow::Continue;
+            }
+            scroll.vadjustment().clamp_page(from - AROUND, to + AROUND);
+            gtk::glib::ControlFlow::Break
         });
     }
 }
@@ -174,15 +239,7 @@ impl Column {
         let places = Places::default();
         let hours = hours(places.clone());
         let day = Rc::new(Cell::new(Day::from_number(0)));
-        let press = gtk::GestureClick::new();
-        let on = day.clone();
-        press.connect_released(move |_, _, _, down| {
-            let half = (down as i32 * 2 / HOUR).clamp(0, 47) as u16;
-            Moment::new(on.get(), half * 30)
-                .into_iter()
-                .for_each(|moment| add(moment));
-        });
-        hours.add_controller(press);
+        crate::week_input::bind_drag_create(&hours, day.clone(), add);
         Self {
             top: gtk::Box::new(gtk::Orientation::Vertical, 2),
             head: gtk::Button::builder().child(&both).css_classes(["head"]).build(),
@@ -199,10 +256,9 @@ impl Column {
         }
     }
 
-    fn show(&self, day: Day, events: &[Shown<'_>], now: Moment, open: &Open) {
+    fn show(&self, day: Day, events: &[Shown<'_>], marks: &Marks, now: Moment, open: &Open) {
         self.day.set(day);
-        let short: String = weekday(day).chars().take(3).collect();
-        self.name.set_label(&short);
+        self.name.set_label(&short(day));
         self.number.set_label(&day.date().day.to_string());
         self.head.update_property(&[Property::Label(&long_date(day, now.day))]);
         set_class(&self.head, "today", day == now.day);
@@ -224,18 +280,15 @@ impl Column {
             .iter()
             .zip(pieces.iter().zip(lanes(&pieces)))
             .map(|(shown, (&(from, to), lane))| {
-                (
-                    button(&text(shown, day), shown, day, open).upcast::<gtk::Widget>(),
-                    from,
-                    to,
-                    lane,
-                )
+                let piece = button(&text(shown, day), shown, day, open);
+                marks.mark(&piece, shown.event);
+                (piece.upcast::<gtk::Widget>(), from, to, lane)
             })
             .collect();
         if day == now.day {
-            let line = gtk::Box::builder().css_classes(["now"]).can_target(false).build();
+            let now_bar = now_indicator();
             let minute = i64::from(now.minute);
-            parts.push((line.upcast(), minute, minute, Lane { at: 0, of: 1 }));
+            parts.push((now_bar.upcast(), minute, minute, Lane { at: 0, of: 1 }));
         }
         // Their places are known before GTK asks for them.
         self.places.replace(parts.clone());
@@ -254,33 +307,81 @@ fn minutes(when: When, day: Day) -> (i64, i64) {
     }
 }
 
-/// An event between its hours.
-fn text(shown: &Shown<'_>, on: Day) -> gtk::Label {
-    let label = gtk::Label::builder()
-        .label(format!(
-            "{}\n{}",
-            title(&shown.event.title),
-            crate::words::time(shown.when, on)
-        ))
-        .xalign(0.0)
-        .yalign(0.0)
-        .ellipsize(gtk::pango::EllipsizeMode::End)
+/// An event between its hours. In a narrow day its end goes below its beginning, and is not cut off.
+fn text(shown: &Shown<'_>, on: Day) -> gtk::Box {
+    let all = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .css_classes(["event"])
         .build();
-    label.add_css_class("event");
-    label
+    let name = gtk::Label::builder()
+        .label(title(&shown.event.title))
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["piece-title"])
+        .build();
+    let time = gtk::Label::builder()
+        .label(crate::words::time(shown.when, on))
+        .xalign(0.0)
+        .wrap(true)
+        .css_classes(["time"])
+        .build();
+    all.append(&name);
+    all.append(&time);
+    let (from, to) = minutes(shown.when, on);
+    // So high is it with the usual letters. Larger ones need more.
+    let high = beonux_look::style::room(((to - from) * i64::from(HOUR) / 60) as i32);
+    if !shown.label.is_empty() && high >= HOUR {
+        let label = gtk::Label::builder().label(shown.label).xalign(0.0);
+        let label = label.ellipsize(gtk::pango::EllipsizeMode::End);
+        all.append(&label.css_classes(["time", "label"]).build());
+    }
+    all
 }
 
-fn button(label: &gtk::Label, shown: &Shown<'_>, on: Day, open: &Open) -> gtk::Button {
-    let button = gtk::Button::builder().child(label).css_classes(["piece"]).build();
-    if !shown.event.colour.is_empty() {
-        button.add_css_class(&format!("colour-{}", shown.event.colour));
-    }
-    let about = format!("{}, {}", title(&shown.event.title), crate::words::time(shown.when, on));
+fn button(text: &impl IsA<gtk::Widget>, shown: &Shown<'_>, on: Day, open: &Open) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .child(text)
+        .css_classes(["piece"])
+        .overflow(gtk::Overflow::Hidden)
+        .build();
+    crate::colour::paint(&button, shown.event.colour);
+    let about = [
+        &title(&shown.event.title),
+        &crate::words::time(shown.when, on),
+        shown.label,
+    ];
+    let about = about.map(str::to_owned).into_iter().filter(|part| !part.is_empty());
+    let about = about.collect::<Vec<_>>().join(", ");
     button.set_tooltip_text(Some(&about));
     button.update_property(&[Property::Label(&about), Property::Description(&say("Open this event"))]);
     let (id, first, open) = (shown.event.id.clone(), shown.when.touches().0, open.clone());
+    crate::keys::mark(&button, "hours", &id, on);
     button.connect_clicked(move |_| open(&id, first));
     button
+}
+
+/// The current-time accent line with a subtle leading dot.
+fn now_indicator() -> gtk::Box {
+    let row = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .css_classes(["now-wrap"])
+        .can_target(false)
+        .valign(gtk::Align::Center)
+        .build();
+    let dot = gtk::Box::builder()
+        .css_classes(["now-dot"])
+        .valign(gtk::Align::Center)
+        .can_target(false)
+        .build();
+    let line = gtk::Box::builder()
+        .css_classes(["now"])
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .can_target(false)
+        .build();
+    row.append(&dot);
+    row.append(&line);
+    row
 }
 
 /// The hours of a day, with each event at its place, and those at the same time beside each other.

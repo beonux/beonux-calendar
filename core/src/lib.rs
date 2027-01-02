@@ -15,22 +15,33 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod accept;
 mod calendar;
+mod colour;
 mod day;
+mod due;
 mod event;
+mod free;
 mod lanes;
 mod lines;
+mod overlap;
+mod plan;
 mod read;
 mod region;
 mod repeat;
+mod understand;
 mod write;
 
 pub use calendar::{Calendar, Shown};
+pub use colour::Colour;
 pub use day::{Date, Day, Moment};
-pub use event::{Event, When};
+pub use event::{Event, Task, Was, When};
+pub use free::first_free;
 pub use lanes::{Lane, lanes};
 pub use lines::Fault;
-pub use read::{Clock, Zone, read};
+pub use plan::{Hours, Move, Plan, Why, places, plan};
+pub use read::{Clock, EVENTS, LARGEST, Zone, read};
 pub use region::first_weekday;
 pub use repeat::{End, Every, Repeat};
+pub use understand::{Tongue, Wish, understand};
 pub use write::write;

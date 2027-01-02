@@ -6,6 +6,8 @@
 
 #[path = "../../fuzz/checks/files.rs"]
 mod files;
+#[path = "../../fuzz/checks/lines.rs"]
+mod lines;
 #[path = "../../fuzz/checks/repeats.rs"]
 mod repeats;
 
@@ -27,4 +29,9 @@ fn a_file_of_a_stranger_is_read_or_refused() {
 #[test]
 fn a_page_has_the_days_that_a_person_counts() {
     replay("repeats", repeats::check);
+}
+
+#[test]
+fn a_plan_for_any_line_covers_nothing() {
+    replay("lines", lines::check);
 }

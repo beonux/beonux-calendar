@@ -262,8 +262,25 @@ fn contract_enforces_etags_dry_run_locks_and_persistent_undo() {
     let audit = dispatch(&mut store, "{\"op\":\"audit\"}");
     assert!(audit.contains("\"actor\":\"human\""), "{audit}");
 
-    // Persistent Undo survives reopening the store from disk, and Redo restores it.
+    let _ = fs::remove_dir_all(folder);
+}
+
+#[test]
+fn persistent_undo_and_redo_survive_reopen() {
+    let folder = isolated_folder("persistent-undo");
+    let file = folder.join("calendar.ics");
+    let mut store = Store::at(file.clone());
+    let day = Day::new(2026, 12, 30).expect("valid day").number();
+    let _ = dispatch(
+        &mut store,
+        &format!(
+            "{{\"op\":\"save\",\"id\":\"e1\",\"title\":\"Review\",\"all_day\":false,\
+             \"from_day\":{day},\"from_minute\":600,\"to_day\":{day},\"to_minute\":660,\
+             \"now_day\":{day},\"now_minute\":500}}"
+        ),
+    );
     drop(store);
+
     let mut reopened = Store::at(file);
     assert!(reopened.can_undo());
     let undone = dispatch(

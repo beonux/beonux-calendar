@@ -108,6 +108,46 @@ pub fn load_external_calendar(fields: &Object) -> Option<Calendar> {
     read_external(&bytes, &clock).ok()
 }
 
+/// Collect unique timezone keys needed to convert an external `.ics` file.
+#[must_use]
+pub fn zones_reply(fields: &Object) -> String {
+    let Some(path) = text_field(fields, "path") else {
+        return "{\"ok\":false,\"error\":\"missing path\"}".to_owned();
+    };
+    let Ok(bytes) = fs::read(path) else {
+        return "{\"ok\":false,\"error\":\"read failed\"}".to_owned();
+    };
+    let needed = std::cell::RefCell::new(Vec::<String>::new());
+    let collect = |zone: Zone<'_>, moment: Moment| {
+        let name = match zone {
+            Zone::World => "UTC",
+            Zone::Place(place) => place,
+        };
+        needed.borrow_mut().push(quote(&zone_key(name, moment)));
+        Some(moment)
+    };
+    if read_external(&bytes, &collect).is_err() {
+        return "{\"ok\":false,\"error\":\"not a calendar\"}".to_owned();
+    }
+    let mut keys = needed.into_inner();
+    keys.sort();
+    keys.dedup();
+    format!("{{\"ok\":true,\"keys\":[{}]}}", keys.join(","))
+}
+
+/// Inspect an external `.ics` file and return a quarantined preview.
+#[must_use]
+pub fn inspect_ics_reply(fields: &Object) -> String {
+    let Some(calendar) = load_external_calendar(fields) else {
+        return "{\"ok\":false,\"error\":\"not a calendar\"}".to_owned();
+    };
+    let preview = encode_untrusted_preview(&calendar);
+    format!(
+        "{{\"ok\":true,\"origin\":\"untrusted\",\"count\":{},\"preview\":{preview}}}",
+        calendar.events.len()
+    )
+}
+
 fn parse_zone_map(raw: &str) -> BTreeMap<String, Moment> {
     let mut map = BTreeMap::new();
     for entry in raw.split('\n').filter(|line| !line.is_empty()) {

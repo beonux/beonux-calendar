@@ -2,7 +2,9 @@
 
 # Threat model (beonux-calendar)
 
-The app opens no address and starts no program. One thing comes from outside: a calendar file, which somebody else may have written.
+The app opens no address. One thing comes from outside: a calendar file, which somebody else may have written.
+
+It starts one program of others: it asks systemd to show its own card when the next task begins.
 
 | # | Threat | What stops it | Shown by |
 | :--- | :--- | :--- | :--- |
@@ -13,6 +15,8 @@ The app opens no address and starts no program. One thing comes from outside: a 
 | T5 | Another person of the computer reads the events | The file has the rights 600 | `a_change_is_kept_and_can_be_taken_back` in [store.rs](../app/src/store.rs) |
 | T6 | A power cut or a full disk takes the events | A new file takes the place of the old one only when it is whole | `without_room_nothing_changes` in [store.rs](../app/src/store.rs) |
 | T7 | A package from outside brings something bad | Versions and commits are pinned, and `cargo deny` checks them | [Cargo.lock](../Cargo.lock), [deny.toml](../deny.toml) |
+| T8 | A plan moves something in silence | A plan waits for a yes, and moves only tasks | "a task that lost its time moves after a yes" in [window.rs](../app/tests/window.rs) and [fuzz/checks/lines.rs](../fuzz/checks/lines.rs) |
+| T9 | A plan puts one thing over another, or cannot be undone | 4,000 full weeks are planned, accepted and taken back | `a_full_week_is_planned_as_it_is_told` in [weeks.rs](../core/tests/weeks.rs) |
 
 ## What is not stopped
 

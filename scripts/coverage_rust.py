@@ -42,12 +42,18 @@ def folders(packages: list[str]) -> list[str]:
 def run_tests(packages: list[str], reports: str) -> list[str]:
     """Run every test, and return the programs that were tested."""
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "coverage"
-    env = dict(os.environ, CARGO_TARGET_DIR=str(target), RUSTFLAGS="-Cinstrument-coverage", LLVM_PROFILE_FILE=f"{reports}/%p-%m.profraw")
+    env = dict(
+        os.environ,
+        CARGO_TARGET_DIR=str(target),
+        RUSTFLAGS="-Cinstrument-coverage",
+        LLVM_PROFILE_FILE=f"{reports}/%p-%m.profraw",
+    )
     asked = [word for package in packages for word in ("-p", package)]
+    bins = output("cargo", "build", "--locked", "--bins", *asked, "--message-format", "json", env=env)
     built = output("cargo", "test", "--locked", "--lib", "--bins", "--tests", *asked, "--no-run", "--message-format", "json", env=env)
-    programs = [json.loads(line).get("executable") for line in built.splitlines()]
+    programs = [json.loads(line).get("executable") for line in (bins + "\n" + built).splitlines() if line.strip()]
     subprocess.run(["cargo", "test", "--locked", "--lib", "--bins", "--tests", *asked, "--quiet"], check=True, cwd=ROOT, env=env)
-    return [program for program in programs if program]
+    return list(dict.fromkeys(program for program in programs if program))
 
 
 def measure(programs: list[str], reports: str) -> dict:

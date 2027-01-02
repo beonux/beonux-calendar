@@ -26,16 +26,20 @@ pub fn repeat_choice(event: &Event) -> (usize, Option<Day>) {
 pub fn repeat_from_choice(choice: usize, first: Day, last: Option<Day>) -> Option<Repeat> {
     let week = Every::Week(1 << first.weekday());
     let is_last = first.plus(7).month_start() != first.month_start();
-    let (every, step) = match choice {
-        1 => (Every::Day, 1),
-        2 => (week, 1),
-        3 => (week, 2),
-        4 => (Every::Month, 1),
-        5 if is_last && first.date().day > 28 => (Every::LastPlace, 1),
-        5 => (Every::Place, 1),
-        6 => (Every::Year, 1),
-        _ => return None,
+    let place = if is_last && first.date().day > 28 {
+        Every::LastPlace
+    } else {
+        Every::Place
     };
+    let table = [
+        (Every::Day, 1),
+        (week, 1),
+        (week, 2),
+        (Every::Month, 1),
+        (place, 1),
+        (Every::Year, 1),
+    ];
+    let &(every, step) = choice.checked_sub(1).and_then(|idx| table.get(idx))?;
     let end = last.map_or(End::Never, End::With);
     Some(Repeat { every, step, end })
 }

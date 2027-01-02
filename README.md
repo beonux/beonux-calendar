@@ -7,7 +7,7 @@
 <h1 align="center">beonux-calendar</h1>
 
 <p align="center">
-  A calendar that stays on your computer. In preparation.
+  A calendar that finds the time for your tasks, and stays on your computer. In preparation.
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  There is no demo yet: the app is in preparation, and its pictures come with the first release.
+  <img src="https://cloudcdn.pro/beonux-calendar/v1/images/demo-0.0.1.webp" alt="Calendar in light beside Calendar in dark." width="100%" />
 </p>
 
 ---
@@ -62,13 +62,13 @@
 **In preparation.** The app is part of the Beonux image, which has no release yet, and there is no package for other systems. You can build it on Linux:
 
 ```sh
-git clone --branch feat/v0.0.1 https://github.com/beonux/beonux-calendar.git
+git clone https://github.com/beonux/beonux-calendar.git
 cd beonux-calendar
 make app
 sudo make install
 ```
 
-`make install` puts the app and its entry for the launcher under `/usr`. `make uninstall` takes them away again. [Packaging](docs/packaging.md) is for those who bring it to another distribution.
+`sudo make install` puts the app and its entry for the launcher under `/usr`. `sudo make uninstall` takes them away again. [Packaging](docs/packaging.md) is for those who bring it to another distribution.
 
 ---
 
@@ -86,7 +86,7 @@ sudo make install
 beonux-calendar
 ```
 
-Press a day twice, or press **New Event**, and write what it is. The month shows it at once. **Undo** takes the last change back.
+Type `2 hours for the report by Friday` and press Return. Calendar shows a time that is free and says why. Press **Accept**. **Undo** takes the last change back.
 
 ---
 
@@ -117,6 +117,8 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | [beonux-music](https://github.com/beonux/beonux-music) | Audio Player. In preparation. | Apps |
 | [beonux-terminal](https://github.com/beonux/beonux-terminal) | Terminal, for people who type commands. In preparation. | Apps |
 | [beonux-calculator](https://github.com/beonux/beonux-calculator) | Calculator, with exact fractions, units and a list of sums. In preparation. | Apps |
+| [beonux-app-store](https://github.com/beonux/beonux-app-store) | A small set of apps, each tried on Beonux, installed with one press. In preparation. | Apps |
+| [beonux-text-editor](https://github.com/beonux/beonux-text-editor) | Write and change texts and code. In preparation. | Apps |
 | [beonux-calendar](https://github.com/beonux/beonux-calendar) | Calendar, kept in one file on the computer. In preparation. | Apps |
 | [beonux-clock](https://github.com/beonux/beonux-clock) | Clock: world times, alarms, a stopwatch and timers. In preparation. | Apps |
 | [beonux-qr](https://github.com/beonux/beonux-qr) | QR codes, as a Rust library. | System |
@@ -125,6 +127,7 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | [beonux-upgrade](https://github.com/beonux/beonux-upgrade) | Updates: look for one, try it, keep it or go back. | Maintenance |
 | [beonux-recovery](https://github.com/beonux/beonux-recovery) | Tools that repair a computer that does not start. | Maintenance |
 | [beonux-press](https://github.com/beonux/beonux-press) | Pictures, artwork and facts for reviewers. | Project |
+| [beonux-inventory](https://github.com/beonux/beonux-inventory) | Search everything that Beonux is made of. | System |
 | [beonux-i18n](https://github.com/beonux/beonux-i18n) | The words of every translation, their style rules and one check. | Project |
 | [.github](https://github.com/beonux/.github) | The page of the organisation and the rules of the community. | Project |
 
@@ -134,22 +137,25 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 
 | Area | Capability | Status |
 | :--- | :--- | :--- |
-| Views | A month or a week, with the chosen day beside it | Works in the tests |
-| Events | Hours or whole days, a place and notes, written beside the month and without a dialog | Works in the tests |
+| Views | Full-bleed day, week, month and twelve-month year, with a labelled top-bar switcher and date jumper | Works in the tests |
+| Events | Compact inspector with Event/Task mode, inline colour dot, duration chips, place, and More options | Works in the tests |
+| Colours | Eight, in light and dark. A colour can have a label, which all of its events share | Works in the tests |
+| A typed line | `lunch with Ana tuesday 13`, in English or French, by rules and without an AI | Works in the tests |
+| Plans | The first free time for a task, with the reason. Nothing moves before you accept | Works in the tests |
 | Repeating | Each day, week, second week, month or year, with a last day. One of them can change alone | Works in the tests |
-| Search | In titles, places and notes | Works in the tests |
+| Search | In titles, places, notes and labels | Works in the tests |
 | Calendar files | Files with the ending `.ics` can be added, after you say yes, and saved | Works in the tests |
-| Hands | Mouse, touch and keyboard, each control at least 44 by 44 pixels | Works in the tests |
+| Hands | Mouse, touch and keyboard, each control at least 44 by 44 pixels, a day 43 wide in a window below 308 | Works in the tests |
 | Narrow windows | Everything below each other, from 377 pixels on | Works in the tests |
 | Languages | English and French, and the first day of the week as in your region | Works in the tests |
-| Reminders | None in 0.0.1 | Not yet |
+| A card | It says when a task begins, without a sound | Works in the tests |
 | In Beonux | From the launcher and the top bar | Works in the test images |
 
 ---
 
 ## Ecosystem comparison
 
-There is no comparison yet: nobody has measured Calendar against another app. [The design](docs/DESIGN.md) says what it leaves out on purpose.
+Calendar keeps one calendar on one computer. For accounts, reminders with a sound and invitations take [GNOME Calendar](https://apps.gnome.org/Calendar/) or [Thunderbird](https://www.thunderbird.net/). [Coming from another calendar](docs/COMPARISON.md) says how to bring your events, and how to take them away again. Nobody has measured it against another app.
 
 ---
 
@@ -157,17 +163,25 @@ There is no comparison yet: nobody has measured Calendar against another app. [T
 
 | Scenario | Result | Limit | Environment |
 | :--- | ---: | ---: | :--- |
-| A month out of 10,000 events | 1.2 milliseconds | 15 | Apple computer, 30 December 2026 |
-| Read a file of 10,000 events | 11.7 milliseconds | 350 | Apple computer, 30 December 2026 |
-| Write it | 12.7 milliseconds | 150 | Apple computer, 30 December 2026 |
-| Search in it | 0.6 milliseconds | 60 | Apple computer, 30 December 2026 |
-| Place 1,000 events that overlap | 7 microseconds | 10,000 | Apple computer, 30 December 2026 |
+| A month out of 10,000 events | 0.6 milliseconds | 15 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| A full year out of 10,000 events | 4.1 milliseconds | 120 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Merge 10,000 events into 10,000 | 1.8 milliseconds | 120 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Read a file of 10,000 events | 4.7 milliseconds | 350 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Write it | 8.9 milliseconds | 150 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Search in it | 0.4 milliseconds | 60 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Place 1,000 events that overlap | 5 microseconds | 10,000 microseconds | PC with a Ryzen processor, 2 January 2027 |
+| A plan for 200 tasks | 2.2 milliseconds | 15 milliseconds | PC with a Ryzen processor, 2 January 2027 |
+| Understand a typed line | 1 microsecond | 100 microseconds | PC with a Ryzen processor, 2 January 2027 |
 
 `make bench` fails when a limit is passed. Nobody has measured the memory of the window yet.
 
 ---
 
 ## Features
+
+### Say what you have to do, and it finds the time
+
+A task has a length and a day on which it is due. Calendar proposes the first free time within your planning hours, and says why. When something takes that time later, it proposes another one. You accept each plan or refuse it, and the last one can be undone days later.
 
 ### Your events are one file
 
@@ -177,7 +191,7 @@ They are in `~/.local/share/beonux-calendar/calendar.ics`, which only you can re
 
 Each change is written to a new file, which then takes the place of the old one. A file that cannot be read is kept beside a new one as `calendar-damaged.ics`, and the window says so.
 
-### An event can come back
+### An event can repeat
 
 When you change one that repeats, you say whether this is for all of them or only for this one. A rhythm from another program that the window has no name for stays as it is.
 
@@ -189,20 +203,23 @@ An event at 9:00 stays at 9:00 when you travel. A file from another time zone is
 
 ## Configuration
 
-There are no settings. The app follows the desktop between light and dark, its clock of 12 or 24 hours, and the language and region of the person.
+**Planning Hours** in the menu of the b has the days and hours that a plan may use. Everything else has no setting: the app follows the desktop between light and dark, its clock of 12 or 24 hours, and the language and region of the person.
 
 | Keys | What they do |
 | :--- | :--- |
-| Ctrl and N | Write a new event |
-| Ctrl and T | Go to today |
-| Page Up, Page Down | The month or week before and after |
-| Ctrl and 1, Ctrl and 2 | Month, week |
-| Ctrl and F | Search |
+| Ctrl and L, or Ctrl and K | Type what you want to do |
+| Ctrl and N (or N) | Write a new event |
+| Ctrl and T (or T) | Go to today |
+| Page Up, Page Down | The day, week, month or year before and after |
+| Ctrl and 1, 2, 3 or 4 (or D, W, M, Y) | Day, week, month, year |
+| Ctrl and F (or /) | Search |
 | Ctrl and Z | Take the last change back |
 | Ctrl and S | Keep the event |
 | Escape | Leave the event or the search |
 | Ctrl and O | Add the events of a calendar file |
+| F1 | Open the user guide |
 | Ctrl and W | Close the window |
+| Ctrl and Q | Close every window |
 
 A time can be typed as `9`, `930`, `9:30`, `21h15` or `9.30 pm`.
 
@@ -232,7 +249,7 @@ assert_eq!(class.between(monday, monday.plus(6)).len(), 7);
 ## When not to use beonux-calendar
 
 - **On more than one device.** Nothing is sent to a phone or to another computer.
-- **To be reminded.** It has no alerts in 0.0.1.
+- **To be reminded with a sound.** A card comes without one, and only for tasks.
 - **To invite other people.** It sends no mail and knows no accounts.
 - **For work that cannot wait.** It is in preparation.
 
@@ -242,13 +259,13 @@ assert_eq!(class.between(monday, monday.plus(6)).len(), 7);
 
 [DEVELOPMENT.md](DEVELOPMENT.md) lists each command and what it needs.
 
-`make check` runs the lint and the tests of the rules on any system. `make window` uses the app as a person would, on a screen that nobody sees; it needs Linux, GTK 4.16 or later and xvfb. `make coverage` names each piece of the rules that no test reaches. `make fuzz` sends random files and rhythms; what it found once is tried again with every `make check`. `make lean` checks [proofs](proofs/CalendarProofs) about a model of the columns, the weeks and the months, written by hand from the code.
+`make check` runs the lint and the tests of the rules on any system. `make window` uses the app as a person would, on a screen that nobody sees; it needs Linux, GTK 4.16 or later and xvfb. `make coverage` names each piece of the rules that no test reaches. `make fuzz` sends random files and rhythms; what it found once is tried again with every `make check`. `make lean` checks [proofs](proofs/CalendarProofs) about a model of the columns, the weeks, the months and the polling windows. `make anneal` checks the compiled Rust decisions against their Lean specifications in [proofs/anneal](proofs/anneal).
 
 ---
 
 ## Security
 
-The app never uses the internet. What it takes from outside is a calendar file, which somebody else may have written. The [threat model](docs/THREAT_MODEL.md) says what such a file could do, and what stops it.
+The app never uses the internet. From outside it takes a calendar file, which somebody else may have written. The [threat model](docs/THREAT_MODEL.md) says what such a file could do, and what stops it.
 
 Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 
@@ -259,6 +276,11 @@ Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 - [The design](docs/DESIGN.md): what must hold, and what it leaves out
 - [Architecture](docs/ARCHITECTURE.md): the two parts and the way of an event
 - [Threat model](docs/THREAT_MODEL.md): what it protects against, and what not
+- [Dependencies](docs/DEPENDENCIES.md): what comes from elsewhere, and why
+- [Check who signed it](docs/VERIFYING.md): commits, tags and files
+- [User manual](docs/USER-MANUAL.md), also [in French](docs/USER-MANUAL.fr.md): everything that the app does, and its keys. Also [in the Beonux handbook](https://docs.beonux.com/manuals/calendar/) from release 0.0.1 on
+- [Coming from another app](docs/COMPARISON.md): how to change, and what is different
+- [Decisions](docs/adr/README.md): what was decided, and why
 - [Packaging](docs/packaging.md): for the maintainers of a distribution
 - [Development](DEVELOPMENT.md): the commands
 - [Contributing](CONTRIBUTING.md) and [support](SUPPORT.md)

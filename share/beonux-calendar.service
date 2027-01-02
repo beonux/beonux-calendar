@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# After each sign-in the next card has to be planned again: systemd forgets it when the session ends.
+[Unit]
+Description=Plan the next card of the Beonux Calendar
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/beonux-calendar plan
+
+[Install]
+WantedBy=graphical-session.target

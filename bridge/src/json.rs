@@ -181,20 +181,23 @@ impl<'a> Scanner<'a> {
     }
 
     fn read_escape(&mut self, output: &mut String) -> Option<()> {
+        const SIMPLE: [(u8, char); 8] = [
+            (b'"', '"'),
+            (b'\\', '\\'),
+            (b'/', '/'),
+            (b'b', '\u{0008}'),
+            (b'f', '\u{000c}'),
+            (b'n', '\n'),
+            (b'r', '\r'),
+            (b't', '\t'),
+        ];
         let code = *self.bytes.get(self.offset)?;
         self.offset += 1;
-        match code {
-            b'"' => output.push('"'),
-            b'\\' => output.push('\\'),
-            b'/' => output.push('/'),
-            b'b' => output.push('\u{0008}'),
-            b'f' => output.push('\u{000c}'),
-            b'n' => output.push('\n'),
-            b'r' => output.push('\r'),
-            b't' => output.push('\t'),
-            b'u' => self.read_unicode_escape(output)?,
-            _ => return None,
+        if code == b'u' {
+            return self.read_unicode_escape(output);
         }
+        let (_, symbol) = SIMPLE.iter().find(|&&(key, _)| key == code)?;
+        output.push(*symbol);
         Some(())
     }
 

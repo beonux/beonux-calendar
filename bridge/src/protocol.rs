@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Line-delimited JSON request dispatcher and stdio server (App Contract v1).
 
-use std::cell::RefCell;
-use std::fs;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
-use beonux_calendar_core::{Day, Event, Moment, When, Zone, first_weekday};
+use beonux_calendar_core::{Colour, Day, Event, Moment, When, first_weekday};
 
-use crate::contract::{encode_conflicts, encode_untrusted_preview, load_external_calendar, manifest_json, zone_key};
+use crate::contract::{encode_conflicts, inspect_ics_reply, load_external_calendar, manifest_json, zones_reply};
 use crate::encode::{ViewWindow, encode_cli_list, encode_event, encode_snapshot, parse_date};
 use crate::json::{Object, flag_field, integer_field, parse_object, quote, text_field};
 use crate::nlp::{encode_natural_draft, parse_natural_event};
 use crate::repeat::{CUSTOM_CHOICE, parse_minute, repeat_choice, repeat_from_choice};
-use crate::store::{Store, encode_audit, fallback_moment, read_external};
+use crate::store::{Store, encode_audit, fallback_moment};
 use crate::templates::{EventTemplate, delete_template, encode_templates, load_templates, upsert_template};
 
 /// Answer the CLI `list [FIRST [LAST]]` command.
@@ -51,23 +49,45 @@ pub fn dispatch(store: &mut Store, line: &str) -> String {
     let Some(command) = text_field(&fields, "op") else {
         return error_json("missing op");
     };
-    match command {
-        "snapshot" => snapshot_reply(store, &fields),
-        "event" => event_reply(store, &fields),
-        "save" => save_reply(store, &fields),
-        "delete" => delete_reply(store, &fields),
-        "undo" => undo_reply(store, &fields),
-        "redo" => redo_reply(store, &fields),
+    dispatch_core(store, command, &fields)
+        .or_else(|| dispatch_ics(store, command, &fields))
+        .or_else(|| dispatch_helpers(store, command, &fields))
+        .unwrap_or_else(|| error_json("unknown op"))
+}
+
+fn dispatch_core(store: &mut Store, command: &str, fields: &Object) -> Option<String> {
+    Some(match command {
+        "snapshot" => snapshot_reply(store, fields),
+        "event" => event_reply(store, fields),
+        "save" => save_reply(store, fields),
+        "delete" => delete_reply(store, fields),
+        "undo" => undo_reply(store, fields),
+        "redo" => redo_reply(store, fields),
         "reload" => reload_reply(store),
-        "zones" => zones_reply(&fields),
-        "inspect_ics" => inspect_ics_reply(&fields),
-        "import_ics" => import_ics_reply(store, &fields),
-        "export_ics" => export_ics_reply(store, &fields),
-        "parse_time" => parse_time_reply(&fields),
+        _ => return None,
+    })
+}
+
+fn dispatch_ics(store: &mut Store, command: &str, fields: &Object) -> Option<String> {
+    Some(match command {
+        "zones" => zones_reply(fields),
+        "inspect_ics" => inspect_ics_reply(fields),
+        "import_ics" => import_ics_reply(store, fields),
+        "export_ics" => export_ics_reply(store, fields),
+        "manifest" => manifest_json(),
+        "audit" => audit_reply(store),
+        "lock" => lock_reply(store, fields),
+        _ => return None,
+    })
+}
+
+fn dispatch_helpers(store: &Store, command: &str, fields: &Object) -> Option<String> {
+    Some(match command {
+        "parse_time" => parse_time_reply(fields),
         "parse_natural" => {
-            let now = moment_field(&fields, "now_day", "now_minute");
+            let now = moment_field(fields, "now_day", "now_minute");
             encode_natural_draft(&parse_natural_event(
-                text_field(&fields, "text").unwrap_or(""),
+                text_field(fields, "text").unwrap_or(""),
                 now.day,
                 now.minute,
             ))
@@ -76,29 +96,32 @@ pub fn dispatch(store: &mut Store, line: &str) -> String {
             "{{\"ok\":true,\"templates\":{}}}",
             encode_templates(&load_templates(store))
         ),
-        "save_template" => EventTemplate::from_fields(&fields)
+        "save_template" => EventTemplate::from_fields(fields)
             .and_then(|tpl| upsert_template(store, tpl).ok())
             .map_or_else(
                 || error_json("save template failed"),
                 |list| format!("{{\"ok\":true,\"templates\":{}}}", encode_templates(&list)),
             ),
-        "delete_template" => text_field(&fields, "id")
+        "delete_template" => text_field(fields, "id")
             .and_then(|id| delete_template(store, id).ok())
             .map_or_else(
                 || error_json("delete template failed"),
                 |list| format!("{{\"ok\":true,\"templates\":{}}}", encode_templates(&list)),
             ),
-        "first_weekday" => first_weekday_reply(&fields),
-        "manifest" => manifest_json(),
-        "audit" => audit_reply(store),
-        "lock" => lock_reply(store, &fields),
-        "save_view" => save_sibling_reply(store, "calendar-view.json", &fields),
+        "first_weekday" => first_weekday_reply(fields),
+        _ => return dispatch_siblings(store, command, fields),
+    })
+}
+
+fn dispatch_siblings(store: &Store, command: &str, fields: &Object) -> Option<String> {
+    Some(match command {
+        "save_view" => save_sibling_reply(store, "calendar-view.json", fields),
         "load_view" => load_sibling_reply(store, "calendar-view.json"),
-        "save_draft" => save_sibling_reply(store, "calendar-draft.json", &fields),
+        "save_draft" => save_sibling_reply(store, "calendar-draft.json", fields),
         "load_draft" => load_sibling_reply(store, "calendar-draft.json"),
         "clear_draft" => clear_sibling_reply(store, "calendar-draft.json"),
-        _ => error_json("unknown op"),
-    }
+        _ => return None,
+    })
 }
 
 fn error_json(message: &str) -> String {
@@ -158,10 +181,8 @@ fn save_reply(store: &mut Store, fields: &Object) -> String {
         return error_json("invalid save fields");
     };
     let actor = text_field(fields, "actor").unwrap_or("human");
-    if let Some(target_id) = request.original_id.as_deref() {
-        if store.is_human_locked(target_id, actor) && !flag_field(fields, "force").unwrap_or(false) {
-            return coded_error("HUMAN_LOCKED", "event is being edited by human", store.revision());
-        }
+    if let Some(blocked) = check_save_lock(store, &request, actor, fields) {
+        return blocked;
     }
     let original = request
         .original_id
@@ -173,8 +194,7 @@ fn save_reply(store: &mut Store, fields: &Object) -> String {
     let conflicts = encode_conflicts(store.calendar(), &event, request.original_id.as_deref());
     if flag_field(fields, "dry_run").unwrap_or(false) {
         return format!(
-            "{{\"ok\":true,\"dry_run\":true,\"effect\":\"mutate_local\",\"focus_day\":{},\
-             \"revision\":{},\"conflicts\":{conflicts}}}",
+            "{{\"ok\":true,\"dry_run\":true,\"effect\":\"mutate_local\",\"focus_day\":{},\"revision\":{},\"conflicts\":{conflicts}}}",
             focus.number(),
             quote(store.revision())
         );
@@ -194,6 +214,12 @@ fn save_reply(store: &mut Store, fields: &Object) -> String {
         ),
         Err(_) => error_json("save failed"),
     }
+}
+
+fn check_save_lock(store: &Store, request: &SaveInput, actor: &str, fields: &Object) -> Option<String> {
+    let target_id = request.original_id.as_deref()?;
+    let locked = store.is_human_locked(target_id, actor) && !flag_field(fields, "force").unwrap_or(false);
+    locked.then(|| coded_error("HUMAN_LOCKED", "event is being edited by human", store.revision()))
 }
 
 fn delete_reply(store: &mut Store, fields: &Object) -> String {
@@ -295,43 +321,6 @@ fn load_sibling_reply(store: &Store, filename: &str) -> String {
 fn clear_sibling_reply(store: &Store, filename: &str) -> String {
     store.remove_sibling(filename);
     "{\"ok\":true}".to_owned()
-}
-
-fn zones_reply(fields: &Object) -> String {
-    let Some(path) = text_field(fields, "path") else {
-        return error_json("missing path");
-    };
-    let Ok(bytes) = fs::read(path) else {
-        return error_json("read failed");
-    };
-    let needed = RefCell::new(Vec::<String>::new());
-    let collect = |zone: Zone<'_>, moment: Moment| {
-        let name = match zone {
-            Zone::World => "UTC",
-            Zone::Place(place) => place,
-        };
-        let key = zone_key(name, moment);
-        needed.borrow_mut().push(quote(&key));
-        Some(moment)
-    };
-    if read_external(&bytes, &collect).is_err() {
-        return error_json("not a calendar");
-    }
-    let mut keys = needed.into_inner();
-    keys.sort();
-    keys.dedup();
-    format!("{{\"ok\":true,\"keys\":[{}]}}", keys.join(","))
-}
-
-fn inspect_ics_reply(fields: &Object) -> String {
-    let Some(calendar) = load_external_calendar(fields) else {
-        return error_json("not a calendar");
-    };
-    let preview = encode_untrusted_preview(&calendar);
-    format!(
-        "{{\"ok\":true,\"origin\":\"untrusted\",\"count\":{},\"preview\":{preview}}}",
-        calendar.events.len()
-    )
 }
 
 fn import_ics_reply(store: &mut Store, fields: &Object) -> String {
@@ -457,9 +446,20 @@ fn build_event(input: &SaveInput, original: Option<&Event>) -> Event {
     event.title = input.title.clone();
     event.place = input.place.clone();
     event.notes = input.notes.clone();
-    event.colour = input.colour.clone();
+    event.colour = parse_colour(&input.colour);
     apply_repeat(&mut event, input, original.is_some());
     event
+}
+
+fn parse_colour(raw: &str) -> Colour {
+    let trimmed = raw.trim();
+    if trimmed.eq_ignore_ascii_case("amber") {
+        return Colour::Orange;
+    }
+    if trimmed.eq_ignore_ascii_case("purple") {
+        return Colour::Indigo;
+    }
+    Colour::named(trimmed).unwrap_or_default()
 }
 
 fn apply_repeat(event: &mut Event, input: &SaveInput, existed: bool) {

@@ -14,349 +14,244 @@ fn main() {
 }
 
 #[cfg(target_os = "linux")]
+#[path = "support/card.rs"]
+mod card;
+#[cfg(target_os = "linux")]
+#[path = "support/colours.rs"]
+mod colours;
+#[cfg(target_os = "linux")]
+#[path = "support/plans.rs"]
+mod plans;
+#[cfg(target_os = "linux")]
+#[path = "support/reach.rs"]
+mod reach;
+
+#[cfg(target_os = "linux")]
+#[path = "support/rounds.rs"]
+mod rounds;
+#[cfg(target_os = "linux")]
+#[path = "support/seen.rs"]
+mod seen;
+#[cfg(target_os = "linux")]
+#[path = "support/states.rs"]
+mod states;
+#[cfg(target_os = "linux")]
+#[path = "support/views.rs"]
+mod views;
+#[cfg(target_os = "linux")]
+#[path = "support/widths.rs"]
+mod widths;
+
+#[cfg(target_os = "linux")]
 mod linux {
     use std::fs;
-    use std::path::PathBuf;
     use std::process::Command;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use gtk::prelude::*;
     use gtk::{gio, glib};
 
+    use crate::seen::{Seen, all, kept, until};
+    use crate::views::{keys, open_day, saved, squares, stays, touch_swipe, week};
+    use crate::widths::{half, look, narrow};
+    use crate::{card, colours, plans, reach, rounds, states};
+
     type Try = fn(&Seen);
 
+    const TRIES: [(&str, Try); 33] = [
+        ("a card tells what begins", card::card),
+        ("a typed line is understood before it is kept", plans::line),
+        ("a task gets a time after a yes", plans::task),
+        ("a task that lost its time moves after a yes", plans::moved),
+        ("a plan keeps to the hours of the person", plans::hours),
+        ("hours that cannot be saved do not count", plans::unsaved_hours),
+        ("nothing drifts in twelve rounds", rounds::drift),
+        ("a refused plan leaves nothing behind", rounds::refused),
+        ("a line that is closed takes nothing with it", rounds::hushed),
+        ("an event gets a colour and a label", colours::choose),
+        ("colours fit on a small screen", colours::fit),
+        ("pages and plans show colours in light and dark", colours::pages),
+        ("a finger swipe over hours or year does not open an event", touch_swipe),
+        ("today is chosen at the start", start),
+        ("every button has room for a finger", room_for_a_finger),
+        ("half of a small screen shows everything", half),
+        ("a narrow window has everything below each other", narrow),
+        ("a new event is written, seen, changed and deleted", life),
+        ("a mistake is taken back", undo),
+        ("the end moves with the beginning, and is never before it", hours),
+        ("one time of an event changes alone", one),
+        ("all times of an event change together", many),
+        ("another rhythm has a last day", rhythm),
+        ("a day is chosen from a month", dates),
+        ("a week shows its hours", week),
+        ("an event is seen whole when it is saved", saved),
+        ("the hours stay when fields close", stays),
+        ("an event drawn anew keeps the keys", keys),
+        ("the days of a month are nearly square", squares),
+        ("a pressed day of a month or a week opens", open_day),
+        ("an event is found by its words", search),
+        ("a calendar file is added after a yes", file),
+        ("a change of the top bar is seen", other),
+    ];
+
     pub fn main() {
-        // A home of its own, so that no try sees the events of a person.
         if std::env::var_os("BEONUX_TRY").is_none() {
-            let home = std::env::temp_dir().join(format!("beonux-calendar-window-{}", std::process::id()));
-            let mut again = Command::new(std::env::current_exe().unwrap());
-            let done = again
-                .env("BEONUX_TRY", "1")
-                .env("XDG_DATA_HOME", &home)
-                .env("TZ", "Europe/London")
-                .status();
-            let _ = fs::remove_dir_all(home);
-            std::process::exit(done.unwrap().code().unwrap_or(1));
+            std::process::exit(with_a_home_of_its_own());
         }
         let work = glib::MainContext::default();
         let _owner = work.acquire().unwrap();
         let app = beonux_calendar::app();
         app.set_flags(app.flags() | gio::ApplicationFlags::NON_UNIQUE);
         app.register(gio::Cancellable::NONE).unwrap();
-        let tries: [(&str, Try); 14] = [
-            ("today is chosen at the start", start),
-            ("every button has room for a finger", room_for_a_finger),
-            ("a narrow window has everything below each other", narrow),
-            ("a new event is written, seen, changed and deleted", life),
-            ("a mistake is taken back", undo),
-            ("the end moves with the beginning, and is never before it", hours),
-            ("one time of an event changes alone", one),
-            ("all times of an event change together", many),
-            ("another rhythm has a last day", rhythm),
-            ("a day is chosen from a month", dates),
-            ("a week shows its hours", week),
-            ("an event is found by its words", search),
-            ("a calendar file is added after a yes", file),
-            ("a change of the top bar is seen", other),
-        ];
+        // One word of a name tries only those.
+        let word = std::env::var("BEONUX_TRY").unwrap_or_default();
+        let word = if word == "widths" { "small screen" } else { &word };
+        let tries = TRIES
+            .into_iter()
+            .filter(|(name, _)| word == "all" || name.contains(word));
         for (name, attempt) in tries {
             let _ = fs::remove_file(kept());
             app.activate();
             let seen = Seen(app.windows().remove(0));
             until("the window has its size", || seen.0.width() > 0);
             attempt(&seen);
+            reach::assert_that_each_control_is_reached(&seen.0);
             seen.0.close();
             until("the window is closed", || app.windows().is_empty());
             println!("ok    {name}");
         }
+        if word != "all" {
+            return;
+        }
+        reach::assert_that_so_many_were_tried(100);
+        states::check(&app);
+        println!("ok    first start, power cut, and unreadable files");
         damaged(&app);
         println!("ok    a damaged file is kept, and said");
         program();
         println!("ok    the program starts, and answers the top bar");
     }
 
-    fn kept() -> PathBuf {
-        glib::user_data_dir().join("beonux-calendar/calendar.ics")
-    }
-
-    /// Let GTK work until this holds.
-    fn until(what: &str, holds: impl Fn() -> bool) {
-        let end = Instant::now() + Duration::from_secs(20);
-        while !holds() {
-            assert!(Instant::now() < end, "still not: {what}");
-            glib::MainContext::default().iteration(false);
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-
-    /// Everything in a widget that is seen.
-    fn all(inside: &gtk::Widget) -> Vec<gtk::Widget> {
-        let mut found = vec![inside.clone()];
-        let mut child = inside.first_child();
-        while let Some(widget) = child {
-            if widget.is_child_visible() && widget.is_visible() {
-                found.extend(all(&widget));
+    /// Run again, so that no try sees the events of a person.
+    fn with_a_home_of_its_own() -> i32 {
+        let home = std::env::temp_dir().join(format!("beonux-calendar-window-{}", std::process::id()));
+        let path = std::env::var("PATH").unwrap_or_default();
+        card::prepare(&home);
+        let start = |word: &str, language: Option<&str>| {
+            let mut again = Command::new(std::env::current_exe().unwrap());
+            again
+                .env("BEONUX_TRY", word)
+                .env("XDG_DATA_HOME", &home)
+                .env("XDG_CONFIG_HOME", home.join("config"))
+                .env("XDG_STATE_HOME", home.join("state"))
+                // Not the timers of the person who tests.
+                .env("PATH", format!("{}:{path}", home.join("bin").display()))
+                .env("TZ", "Europe/London");
+            if let Some(language) = language {
+                again.env("LC_ALL", language);
             }
-            child = widget.next_sibling();
-        }
-        found
-    }
-
-    /// The lines of a list, however deep they are.
-    fn lines(inside: &gtk::Widget) -> Vec<gtk::ToggleButton> {
-        let children = std::iter::successors(inside.first_child(), gtk::Widget::next_sibling);
-        children
-            .flat_map(|child| {
-                child
-                    .clone()
-                    .downcast()
-                    .map_or_else(|_| lines(&child), |line| vec![line])
-            })
-            .collect()
-    }
-
-    struct Seen(gtk::Window);
-
-    impl Seen {
-        fn parts<T: IsA<gtk::Widget>>(&self) -> Vec<T> {
-            let parts = all(self.0.upcast_ref()).into_iter();
-            parts.filter_map(|part| part.downcast().ok()).collect()
-        }
-
-        fn of_class<T: IsA<gtk::Widget>>(&self, class: &str) -> Vec<T> {
-            let mut parts = self.parts::<T>();
-            parts.retain(|part| part.has_css_class(class));
-            parts
-        }
-
-        fn text(&self, class: &str) -> String {
-            self.of_class::<gtk::Label>(class)[0].label().into()
-        }
-
-        /// What the words of all labels with this class are.
-        fn texts(&self, class: &str) -> Vec<String> {
-            self.of_class::<gtk::Label>(class)
-                .iter()
-                .map(|label| label.label().into())
-                .collect()
-        }
-
-        fn act(&self, name: &str) {
-            WidgetExt::activate_action(&self.0, &format!("win.{name}"), None).unwrap();
-        }
-
-        fn press(&self, name: &str) {
-            let mut buttons = self.parts::<gtk::Button>().into_iter();
-            let named = |button: &gtk::Button| {
-                button.label().is_some_and(|text| text == name)
-                    || button.tooltip_text().is_some_and(|text| text == name)
-            };
-            buttons
-                .find(named)
-                .unwrap_or_else(|| panic!("no button {name}"))
-                .emit_clicked();
-        }
-
-        /// The field with this name: a day, a title or a time.
-        fn entry(&self, name: &str) -> gtk::Entry {
-            let mut entries = self.parts::<gtk::Entry>().into_iter();
-            let named = |entry: &gtk::Entry| {
-                entry.placeholder_text().is_some_and(|text| text == name)
-                    || entry.tooltip_text().is_some_and(|text| text == name)
-            };
-            entries.find(named).unwrap_or_else(|| panic!("no field {name}"))
-        }
-
-        fn day(&self, name: &str) -> gtk::MenuButton {
-            let mut days = self.parts::<gtk::MenuButton>().into_iter();
-            days.find(|day| day.tooltip_text().is_some_and(|text| text == name))
-                .unwrap()
-        }
-
-        fn write(&self, name: &str, text: &str) {
-            let entry = self.entry(name);
-            entry.set_text(text);
-            entry.emit_activate();
-        }
-
-        /// The chosen line of the list for the rhythm, and how many there are. A person can choose another one.
-        fn repeats(&self, press: Option<usize>) -> (usize, usize) {
-            let choices = self.of_class::<gtk::MenuButton>("choice").into_iter();
-            let lists = choices.filter_map(|button| Some(lines(&button.popover()?.child()?)));
-            let lines = lists
-                .into_iter()
-                .find(|lines| !lines.is_empty())
-                .expect("a list with lines");
-            press.iter().for_each(|&at| lines[at].emit_clicked());
-            let chosen = lines.iter().position(gtk::ToggleButton::is_active).unwrap();
-            (chosen, lines.len())
-        }
-
-        /// A new event with this title that begins at nine.
-        fn add(&self, title: &str, repeat: usize) {
-            self.act("new");
-            self.entry("Beginning").set_text("9");
-            self.entry("Beginning").emit_activate();
-            self.repeats(Some(repeat));
-            self.entry("What is it?").set_text(title);
-            self.press("Done");
-        }
-
-        /// The rows of the chosen day: title, and when it is.
-        fn rows(&self) -> Vec<String> {
-            let rows = self.of_class::<gtk::Button>("row");
-            let text = |row: &gtk::Button| {
-                let parts = all(row.upcast_ref())
-                    .into_iter()
-                    .filter_map(|part| part.downcast::<gtk::Label>().ok());
-                parts
-                    .map(|label| label.label().to_string())
-                    .collect::<Vec<_>>()
-                    .join(" | ")
-            };
-            rows.iter().map(text).collect()
-        }
-
-        fn note(&self) -> String {
-            let note = &self.of_class::<gtk::Box>("note")[0];
-            note.first_child().and_downcast::<gtk::Label>().unwrap().label().into()
-        }
-
-        /// How many days of the page show an event with this title.
-        fn days_with(&self, title: &str) -> usize {
-            self.texts("event").iter().filter(|text| text.ends_with(title)).count()
-        }
-
-        fn sizes(&self) {
-            until("the days know how many events fit", || {
-                self.of_class::<gtk::Button>("day").iter().all(|day| day.height() > 55)
-            });
-            // One more turn, in which the number of events is counted.
-            let end = Instant::now() + Duration::from_millis(100);
-            until("the page is drawn again", || Instant::now() > end);
-        }
+            again.status()
+        };
+        // Somebody who works on one try names a word of it.
+        let only = std::env::var("BEONUX_ONLY").ok();
+        let done = start(only.as_deref().unwrap_or("all"), None);
+        // French words are longer. The language is chosen once for each program.
+        let french = only
+            .is_none()
+            .then(|| start("widths", Some("fr_FR.UTF-8")).unwrap().success());
+        let _ = fs::remove_dir_all(&home);
+        assert_ne!(french, Some(false), "the widths in French");
+        done.unwrap().code().unwrap_or(1)
     }
 
     fn start(seen: &Seen) {
         let now = glib::DateTime::now_local().unwrap();
-        assert_eq!(seen.of_class::<gtk::Button>("day").len(), 42);
-        let today = &seen.of_class::<gtk::Button>("today")[0];
-        assert!(today.has_css_class("chosen"));
-        assert_eq!(seen.text("title"), now.format("%B %Y").unwrap());
-        assert!(
-            seen.text("chosen-day")
-                .ends_with(now.format("%-d %B").unwrap().as_str())
-        );
-        assert!(seen.texts("quiet").contains(&"Nothing on this day.".to_owned()));
-        // The keys go through the pages, and a shorter month has its last day.
-        (0..12).for_each(|_| seen.act("on"));
-        assert_eq!(
-            seen.text("title"),
-            format!("{} {}", now.format("%B").unwrap(), now.year() + 1)
-        );
+        let wanted = now.format("%-d %B %Y").unwrap();
+        assert_eq!(seen.text("title"), wanted.as_str());
+        assert_eq!(seen.of_class::<gtk::ToggleButton>("segment").len(), 4);
+        seen.assert_that_headings_are_told();
+        // Date popover opens the 42-day mini-month on demand.
+        let anchor = seen.of_class::<gtk::MenuButton>("date-anchor").remove(0);
+        anchor.popup();
+        let pop = anchor.popover().unwrap().child().unwrap();
+        until("the date popover has 42 days", || {
+            all(&pop)
+                .into_iter()
+                .filter_map(|p| p.downcast::<gtk::Button>().ok())
+                .filter(|b| b.has_css_class("day"))
+                .count()
+                == 42
+        });
+        anchor.popdown();
+        let title = seen.text("title");
+        seen.act("on");
+        assert_ne!(seen.text("title"), title);
         seen.act("back");
-        assert_ne!(seen.text("title"), now.format("%B %Y").unwrap());
+        assert_eq!(seen.text("title"), title);
+        seen.act("year");
+        assert_eq!(seen.of_class::<gtk::Button>("year-month-head").len(), 12);
+        seen.act("on");
+        assert!(seen.text("title").ends_with(&(now.year() + 1).to_string()));
         seen.act("today");
-        assert_eq!(seen.text("title"), now.format("%B %Y").unwrap());
+        seen.act("month");
+        (0..12).for_each(|_| seen.act("on"));
+        assert!(seen.text("title").ends_with(&(now.year() + 1).to_string()));
+        seen.act("today");
+        assert_eq!(seen.text("title"), wanted.as_str());
         assert!(!kept().exists(), "looking writes nothing");
     }
 
-    /// Every button is large enough, and nothing is cut off.
-    fn look(seen: &Seen, page: &str) {
-        until("all have their size", || {
-            seen.parts::<gtk::Button>().iter().all(|button| button.width() > 0)
-        });
-        for button in seen.parts::<gtk::Button>() {
-            let place = button.compute_bounds(&seen.0).unwrap();
-            assert!(
-                place.width() >= 44.0 && place.height() >= 44.0,
-                "{page}: {button:?}: {place:?}"
-            );
-            assert!(
-                place.x() >= 0.0 && place.x() + place.width() <= seen.0.width() as f32,
-                "{page}: {button:?} is cut off"
-            );
-        }
-    }
-
-    fn narrow(seen: &Seen) {
-        seen.0.set_default_size(377, 610);
-        let small = || seen.0.width() <= 377 && seen.0.height() <= 610;
-        until("the parts stand below each other", || {
-            seen.0.width() <= 377 && seen.of_class::<gtk::Box>("body")[0].orientation() == gtk::Orientation::Vertical
-        });
-        let end = Instant::now() + Duration::from_millis(100);
-        until("they have their places", || Instant::now() > end);
-        look(seen, "narrow month");
-        assert!(small(), "{} x {}", seen.0.width(), seen.0.height());
-        seen.act("week");
-        assert_eq!(seen.of_class::<gtk::Button>("head").len(), 3);
-        look(seen, "narrow days");
-        let shown = seen.texts("number");
-        seen.act("on");
-        assert_ne!(seen.texts("number"), shown);
-        seen.act("new");
-        let end = Instant::now() + Duration::from_millis(100);
-        until("the fields have the whole window", || Instant::now() > end);
-        look(seen, "narrow editor");
-        until("the window has the size of a phone", small);
-    }
-
     fn room_for_a_finger(seen: &Seen) {
-        look(seen, "month");
-        seen.act("week");
-        look(seen, "week");
-        seen.act("new");
+        for page in ["day", "week", "month", "year"] {
+            seen.view(page);
+            look(seen, page);
+        }
+        seen.view("new");
         look(seen, "editor");
-        assert!(
-            seen.0.width() <= 987 && seen.0.height() <= 610,
-            "{} x {}",
-            seen.0.width(),
-            seen.0.height()
-        );
+        assert!(seen.0.width() <= 987 && seen.0.height() <= 610);
     }
 
     fn life(seen: &Seen) {
-        seen.sizes();
         seen.add("Dentist", 0);
         assert_eq!(seen.note(), "Saved.");
-        assert_eq!(seen.rows(), ["Dentist | 09:00 – 10:00"]);
-        assert_eq!(seen.texts("event"), ["09:00 Dentist"]);
-        let text = fs::read_to_string(kept()).unwrap();
-        assert!(text.contains("SUMMARY:Dentist"), "{text}");
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        assert!(seen.piece("Dentist").tooltip_text().unwrap().contains("09:00 – 10:00"));
+        assert_eq!(seen.in_month(), ["09:00 Dentist"]);
+        assert!(fs::read_to_string(kept()).unwrap().contains("SUMMARY:Dentist"));
+        seen.open_event("Dentist");
         assert_eq!(seen.entry("Beginning").text(), "09:00");
         seen.write("End", "11.30");
         seen.entry("Place").set_text("High Street 1");
         seen.press("Done");
-        assert_eq!(seen.rows(), ["Dentist | 09:00 – 11:30 | High Street 1"]);
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        assert!(seen.piece("Dentist").tooltip_text().unwrap().contains("09:00 – 11:30"));
+        assert!(fs::read_to_string(kept()).unwrap().contains("LOCATION:High Street 1"));
+        seen.open_event("Dentist");
         seen.press("Delete Event");
-        assert_eq!((seen.rows().len(), seen.note().as_str()), (0, "Deleted."));
-        assert!(seen.texts("event").is_empty());
-        // Nothing is kept of an event that nobody finished.
+        assert_eq!(seen.note(), "Deleted.");
+        assert!(seen.of_class::<gtk::Button>("piece").is_empty() && seen.in_month().is_empty());
         seen.act("new");
         seen.entry("What is it?").set_text("Never mind");
         seen.act("cancel");
-        assert!(seen.rows().is_empty());
+        assert!(seen.of_class::<gtk::Button>("piece").is_empty());
     }
 
     fn undo(seen: &Seen) {
         seen.add("Dentist", 0);
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Dentist");
         seen.press("Delete Event");
         seen.press("Undo");
-        assert_eq!((seen.rows().len(), seen.note().as_str()), (1, "Taken back."));
+        assert_eq!(seen.note(), "Taken back.");
+        assert_eq!(seen.of_class::<gtk::Button>("piece").len(), 1);
         assert!(fs::read_to_string(kept()).unwrap().contains("Dentist"));
-        // An event without words is still one that a person can press.
         seen.add("", 0);
-        assert!(seen.rows().iter().any(|row| row.starts_with("Event without a title")));
+        assert!(seen.piece("Event without a title").is_visible());
     }
 
     fn hours(seen: &Seen) {
         seen.act("new");
         seen.write("Beginning", "9");
         assert_eq!(seen.entry("End").text(), "10:00");
+        seen.press("2 h");
+        assert_eq!(seen.entry("End").text(), "11:00", "quick duration chip");
         seen.write("End", "1030");
         seen.write("Beginning", "13:10");
         assert_eq!(seen.entry("End").text(), "14:40", "it stays as long as it was");
@@ -391,70 +286,58 @@ mod linux {
         );
         seen.entry("What is it?").set_text("Trip");
         seen.press("Done");
-        assert!(seen.rows()[0].starts_with("Trip | All day"));
+        assert!(seen.piece("Trip").tooltip_text().unwrap().contains("All day"));
     }
 
     fn one(seen: &Seen) {
-        seen.sizes();
         seen.act("on");
         seen.add("Class", 2);
         let all_of_them = seen.days_with("Class");
         assert!(all_of_them > 1);
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Class");
         // The key asks, as both buttons are possible.
         seen.entry("What is it?").emit_activate();
         assert!(seen.note().starts_with("Choose whether"));
         seen.write("Beginning", "15");
         seen.press("Change Only This One");
-        assert_eq!(seen.rows(), ["Class | 15:00 – 16:00"]);
+        assert!(seen.piece("Class").tooltip_text().unwrap().contains("15:00 – 16:00"));
         assert_eq!(seen.days_with("Class"), all_of_them);
         assert_eq!(
-            seen.texts("event")
-                .iter()
-                .filter(|text| text.starts_with("15:00"))
-                .count(),
+            seen.in_month().iter().filter(|text| text.starts_with("15:00")).count(),
             1
         );
         // The one that changed is an event of its own now.
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Class");
         seen.press("Delete Event");
         assert_eq!(seen.days_with("Class"), all_of_them - 1);
-        assert!(seen.rows().is_empty());
+        assert!(seen.of_class::<gtk::Button>("piece").is_empty());
     }
 
     fn many(seen: &Seen) {
-        seen.sizes();
         seen.act("on");
-        // In the middle of a month, so that the next day is on the same page. On a 31st it is not.
+        seen.act("month");
         seen.of_class::<gtk::Button>("day")[10].emit_clicked();
         seen.add("Run", 1);
         let all_of_them = seen.days_with("Run");
         assert!(all_of_them > 7);
-        let next = seen
-            .of_class::<gtk::Button>("day")
-            .iter()
-            .position(|day| day.has_css_class("chosen"))
-            .unwrap()
-            + 1;
-        seen.of_class::<gtk::Button>("day")[next].emit_clicked();
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.act("on");
+        seen.open_event("Run");
         seen.press("Delete Only This One");
         assert_eq!(seen.days_with("Run"), all_of_them - 1);
         seen.act("undo");
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Run");
         seen.entry("What is it?").set_text("Swim");
         seen.press("Change All");
         assert_eq!((seen.days_with("Run"), seen.days_with("Swim")), (0, all_of_them));
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Swim");
         seen.press("Delete All");
         assert_eq!(seen.days_with("Swim"), 0);
     }
 
     fn rhythm(seen: &Seen) {
-        seen.sizes();
         seen.act("on");
         seen.add("Pills", 1);
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Pills");
         assert_eq!(seen.repeats(None), (1, 7), "no line for a rhythm of its own");
         seen.parts::<gtk::Switch>()[1].set_active(true);
         let last = seen.day("Last time on");
@@ -466,7 +349,7 @@ mod linux {
         let before = seen.days_with("Pills");
         fs::write(kept(), text.replace("FREQ=DAILY", "FREQ=DAILY;INTERVAL=5")).unwrap();
         until("the change is seen", || seen.days_with("Pills") < before);
-        seen.of_class::<gtk::Button>("row")[0].emit_clicked();
+        seen.open_event("Pills");
         assert_eq!(seen.repeats(None), (7, 8));
         seen.press("Change All");
         assert!(fs::read_to_string(kept()).unwrap().contains("INTERVAL=5"));
@@ -474,95 +357,38 @@ mod linux {
 
     fn dates(seen: &Seen) {
         seen.act("new");
-        let first = seen.day("First day");
-        let shown = first.label().unwrap();
+        let (first, shown) = (seen.day("First day"), seen.day("First day").label().unwrap());
         first.popup();
+        let buttons = || {
+            all(first.popover().unwrap().upcast_ref())
+                .into_iter()
+                .filter_map(|p| p.downcast::<gtk::Button>().ok())
+                .collect::<Vec<_>>()
+        };
         let days = || {
-            let mut days = all(first.popover().unwrap().upcast_ref());
-            days.retain(|part| part.has_css_class("small-day"));
-            days.into_iter()
-                .map(|day| day.downcast::<gtk::Button>().unwrap())
+            seen.assert_that_headings_are_told();
+            buttons()
+                .into_iter()
+                .filter(|p| p.has_css_class("small-day"))
                 .collect::<Vec<_>>()
         };
         until("the month is open", || days().len() == 42 && days()[0].width() > 0);
         for day in days() {
-            assert!(
-                day.width() >= 34 && day.height() >= 34,
-                "{} x {}",
-                day.width(),
-                day.height()
-            );
+            let place = day.compute_bounds(&day.parent().unwrap()).unwrap();
+            assert!(place.width() >= 44.0 && place.height() >= 44.0, "{place:?}");
         }
-        let on = all(first.popover().unwrap().upcast_ref())
+        buttons()
             .into_iter()
-            .filter_map(|part| part.downcast::<gtk::Button>().ok());
-        on.filter(|button| button.tooltip_text().is_some_and(|name| name == "Next month"))
-            .for_each(|button| button.emit_clicked());
+            .find(|b| b.tooltip_text().is_some_and(|n| n == "Next month"))
+            .unwrap()
+            .emit_clicked();
         days()[10].emit_clicked();
         assert_ne!(first.label().unwrap(), shown);
+        seen.more();
         assert_eq!(first.label(), seen.day("Last day").label(), "the end goes with it");
         seen.entry("What is it?").set_text("Later");
         seen.press("Done");
-        assert!(seen.rows()[0].starts_with("Later"), "the page goes to the new event");
-    }
-
-    fn week(seen: &Seen) {
-        seen.add("Dentist", 0);
-        seen.act("new");
-        seen.write("Beginning", "9:30");
-        seen.entry("What is it?").set_text("Call");
-        seen.press("Done");
-        seen.act("new");
-        seen.parts::<gtk::Switch>()[0].set_active(true);
-        seen.entry("What is it?").set_text("Trip");
-        seen.press("Done");
-        seen.act("week");
-        assert_eq!(seen.of_class::<gtk::Button>("head").len(), 7);
-        let pieces = || seen.of_class::<gtk::Button>("piece");
-        until("the events have their place", || {
-            pieces().len() == 3 && pieces().iter().all(|piece| piece.width() > 0)
-        });
-        let hours = seen
-            .parts::<gtk::ScrolledWindow>()
-            .into_iter()
-            .find(|part| part.vadjustment().upper() > 2_000.0);
-        let first_hour = hours.unwrap().vadjustment();
-        until("the day begins at seven", || (first_hour.value() - 623.0).abs() < 1.0);
-        let place = |name: &str| {
-            let pieces = pieces();
-            let piece = pieces
-                .iter()
-                .find(|piece| piece.tooltip_text().is_some_and(|text| text.starts_with(name)))
-                .unwrap();
-            let parent = piece.parent().unwrap();
-            piece.compute_bounds(&parent).unwrap()
-        };
-        until("they lie between their hours", || {
-            place("Dentist").height() > 80.0 && place("Call").height() > 80.0
-        });
-        let (first, second) = (place("Dentist"), place("Call"));
-        assert!(
-            (second.y() - first.y() - 44.5).abs() < 2.0,
-            "half an hour later: {first:?} {second:?}"
-        );
-        assert!(
-            second.x() >= first.x() + first.width() - 2.0,
-            "beside each other: {first:?} {second:?}"
-        );
-        assert!((first.y() - 9.0 * 89.0).abs() < 3.0, "{first:?}");
-        let dentist = pieces()
-            .into_iter()
-            .find(|piece| piece.tooltip_text().is_some_and(|text| text.starts_with("Dentist")));
-        dentist.unwrap().emit_clicked();
-        assert_eq!(seen.entry("What is it?").text(), "Dentist");
-        seen.act("cancel");
-        let title = seen.text("chosen-day");
-        seen.act("on");
-        assert!(seen.of_class::<gtk::Button>("piece").is_empty());
-        seen.act("back");
-        assert_eq!(seen.text("chosen-day"), title);
-        seen.act("month");
-        assert_eq!(seen.of_class::<gtk::Button>("day").len(), 42);
+        assert!(seen.piece("Later").is_visible(), "the page goes to the new event");
     }
 
     fn search(seen: &Seen) {
@@ -572,7 +398,7 @@ mod linux {
         seen.act("search");
         let field = seen.parts::<gtk::SearchEntry>().remove(0);
         field.set_text("dent");
-        until("it is found", || seen.text("chosen-day") == "Found");
+        until("it is found", || seen.texts("chosen-day").contains(&"Found".to_owned()));
         assert_eq!(seen.rows().len(), 1);
         field.set_text("nothing like this");
         until("nothing is found", || seen.rows().is_empty());
@@ -614,9 +440,9 @@ mod linux {
         new.press("Add Them");
         assert_eq!(
             (new.note().as_str(), new.text("title").as_str()),
-            ("Added.", "March 2027")
+            ("Added.", "1 March 2027")
         );
-        assert_eq!(new.rows(), ["Match | All day"]);
+        assert!(new.piece("Match").is_visible());
         fs::write(&sent, "no calendar").unwrap();
         app.open(&[gio::File::for_path(&sent)], "");
         until("it says so", || {
@@ -638,7 +464,9 @@ mod linux {
         fs::write(&new, text.replace("Dentist", "Doctor")).unwrap();
         fs::rename(new, kept()).unwrap();
         until("the window has the new title", || {
-            seen.rows().iter().any(|row| row.starts_with("Doctor"))
+            seen.of_class::<gtk::Button>("piece")
+                .iter()
+                .any(|piece| piece.tooltip_text().is_some_and(|text| text.starts_with("Doctor")))
         });
     }
 
@@ -652,7 +480,7 @@ mod linux {
             "no calendar at all"
         );
         seen.add("Dentist", 0);
-        assert_eq!(seen.rows().len(), 1);
+        assert_eq!(seen.of_class::<gtk::Button>("piece").len(), 1);
         seen.0.close();
         until("the window is closed", || app.windows().is_empty());
     }
@@ -661,11 +489,8 @@ mod linux {
     fn program() {
         let program = env!("CARGO_BIN_EXE_beonux-calendar");
         let answer = Command::new(program).arg("list").output().unwrap();
-        assert!(
-            String::from_utf8(answer.stdout)
-                .unwrap()
-                .contains("\"title\":\"Dentist\"")
-        );
+        let answer = String::from_utf8(answer.stdout).unwrap();
+        assert!(answer.contains(r#""title":"Dentist""#));
         let mut program = Command::new(program).spawn().unwrap();
         std::thread::sleep(Duration::from_secs(1));
         assert!(program.try_wait().unwrap().is_none(), "it has ended by itself");

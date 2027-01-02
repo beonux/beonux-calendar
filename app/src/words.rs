@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use beonux_calendar_core::{Day, Moment, When, first_weekday};
+use beonux_calendar_core::{Day, Moment, Tongue, When, first_weekday};
 use beonux_texts::Language;
 use gtk::gio;
 use gtk::prelude::*;
@@ -44,6 +44,29 @@ pub fn say(text: &str) -> String {
     LANGUAGE.say(text)
 }
 
+/// Whether the person reads French.
+pub fn is_french() -> bool {
+    LANGUAGE.is_other()
+}
+
+/// The language in which the person types.
+pub fn tongue() -> Tongue {
+    if is_french() { Tongue::French } else { Tongue::English }
+}
+
+/// The moment in which something begins.
+pub fn begin(when: When) -> Moment {
+    match when {
+        When::Times(from, _) => from,
+        When::Days(first, _) => Moment { day: first, minute: 0 },
+    }
+}
+
+/// What stands between a name and what is said about it.
+pub fn colon() -> &'static str {
+    if is_french() { "\u{a0}: " } else { ": " }
+}
+
 /// The region that writes the times and begins the weeks.
 fn region() -> String {
     let chosen = ["LC_ALL", "LC_TIME", "LANG"].map(|name| std::env::var(name).unwrap_or_default());
@@ -69,20 +92,43 @@ pub fn month(day: Day) -> String {
     format!("{} {}", say(MONTHS[date.month as usize - 1]), date.year)
 }
 
+/// `1 January 2027`, or `January 1, 2027` where people write it like this.
+pub fn full_date(day: Day) -> String {
+    full_date_in(day, &region())
+}
+
+fn full_date_in(day: Day, locale: &str) -> String {
+    let year = day.date().year;
+    if !LANGUAGE.is_other() && locale.starts_with("en_US") {
+        format!("{}, {year}", date_in(day, locale))
+    } else {
+        format!("{} {year}", date_in(day, locale))
+    }
+}
+
 /// The day of the week, such as `Wednesday`.
 pub fn weekday(day: Day) -> String {
     say(WEEKDAYS[day.weekday() as usize])
 }
 
+/// Its first three letters.
+pub fn short(day: Day) -> String {
+    weekday(day).chars().take(3).collect()
+}
+
 /// `30 December`, or `December 30` where people write it like this.
 pub fn date(day: Day) -> String {
+    date_in(day, &region())
+}
+
+fn date_in(day: Day, locale: &str) -> String {
     let parts = day.date();
     let month = say(MONTHS[parts.month as usize - 1]);
-    if LANGUAGE.is_other() {
+    if is_french() {
         let first = if parts.day == 1 { "er" } else { "" };
         return format!("{}{first} {month}", parts.day);
     }
-    if region().starts_with("en_US") {
+    if locale.starts_with("en_US") {
         format!("{month} {}", parts.day)
     } else {
         format!("{} {month}", parts.day)
@@ -135,26 +181,36 @@ pub fn minute(typed: &str) -> Option<u16> {
     let typed = typed.trim().to_lowercase();
     let digits: String = typed.chars().filter(char::is_ascii_digit).collect();
     let rest = typed.trim_start_matches(|sign: char| sign.is_ascii_digit() || ":.h ".contains(sign));
-    let half = match rest {
-        "" => None,
-        "am" | "a" | "a.m." => Some(0),
-        "pm" | "p" | "p.m." => Some(12),
-        _ => return None,
-    };
-    let (hour, minute) = match digits.len() {
-        1 | 2 => (digits.parse::<u16>().ok()?, 0),
-        3 | 4 => {
-            let (hour, minute) = digits.split_at(digits.len() - 2);
-            (hour.parse().ok()?, minute.parse().ok()?)
-        }
-        _ => return None,
-    };
+    let half = half(rest)?;
+    let (hour, minute) = parts(&digits)?;
     let hour = match half {
-        Some(half) if (1..=12).contains(&hour) => hour % 12 + half,
-        Some(_) => return None,
+        Some(half) => (1..=12).contains(&hour).then_some(hour % 12 + half)?,
         None => hour,
     };
     (hour < 24 && minute < 60).then_some(hour * 60 + minute)
+}
+
+/// The hours that half a day adds, or none when nobody typed one.
+fn half(typed: &str) -> Option<Option<u16>> {
+    match typed {
+        "" => Some(None),
+        "am" | "a" | "a.m." => Some(Some(0)),
+        "pm" | "p" | "p.m." => Some(Some(12)),
+        _ => None,
+    }
+}
+
+/// An hour alone, or with its two digits for the minute.
+fn parts(digits: &str) -> Option<(u16, u16)> {
+    let (hour, minute) = match digits.len() {
+        1 | 2 => (digits, "0"),
+        3 | 4 => digits.split_at(digits.len() - 2),
+        _ => return None,
+    };
+    Some((
+        hour.parse().expect("ascii digits"),
+        minute.parse().expect("ascii digits"),
+    ))
 }
 
 /// This moment, on the wall of the person.
@@ -171,14 +227,25 @@ mod tests {
     /// Every text that the app says, as it stands in the code.
     fn texts() -> Vec<String> {
         let code = [
+            include_str!("ask.rs"),
+            include_str!("colour.rs"),
             include_str!("day.rs"),
             include_str!("edit.rs"),
+            include_str!("edit_parts.rs"),
+            include_str!("hours.rs"),
             include_str!("lib.rs"),
             include_str!("month.rs"),
+            include_str!("offer.rs"),
             include_str!("store.rs"),
+            include_str!("task.rs"),
             include_str!("week.rs"),
             include_str!("when.rs"),
             include_str!("window.rs"),
+            include_str!("window/bar.rs"),
+            include_str!("window/files.rs"),
+            include_str!("window/note.rs"),
+            include_str!("window/plan.rs"),
+            include_str!("year.rs"),
         ];
         let said = |code: &str| -> Vec<String> {
             let pieces = code.split("say(\"").skip(1);
@@ -200,11 +267,48 @@ mod tests {
         texts.iter().for_each(|text| line(text));
         let named = MONTHS.iter().chain(&WEEKDAYS).chain(&crate::edit::REPEATS);
         named.for_each(|name| line(name));
-        ["All day", "Until {}", "From {}"].into_iter().for_each(line);
+        let with_gaps = [
+            "All day",
+            "Indigo",
+            "Blue",
+            "Teal",
+            "Green",
+            "Yellow",
+            "Orange",
+            "Red",
+            "Pink",
+            "Until {}",
+            "From {}",
+            "{} by {}. Calendar will find a time.",
+            "{}. Calendar will find a time.",
+            "{} fits on {}.",
+            "{} could move to {}.",
+            "{} tasks could move to another time.",
+            "No free time found for {} before its deadline.",
+            "No free time found for {} in your planning hours.",
+            "Time for: {}",
+            "{} could move to {} (conflict: {}).",
+            "{} overlaps its current time.",
+            "{} needs {} by {}.",
+            "{} needs {}.",
+        ];
+        with_gaps.into_iter().for_each(line);
         let french = Language::new("fr", FRENCH);
         assert_eq!(french.say("Until 10:30"), "Jusqu’à 10:30");
         let entry = include_str!("../../share/org.beonux.Calendar.desktop");
         assert!(entry.contains(&format!("\nName[fr]={}\n", french.say("Calendar"))));
+    }
+
+    /// A line never begins with a mark: the space before it does not break.
+    #[test]
+    fn french_marks_stay_with_their_word() {
+        let (_, french): (Vec<_>, Vec<_>) = FRENCH.lines().filter_map(|line| line.split_once(" = ")).unzip();
+        for text in french {
+            let is_loose = [" :", " ;", " ?", " !", " %", " »", "« "]
+                .iter()
+                .any(|mark| text.contains(mark));
+            assert!(!is_loose, "a usual space in {text}");
+        }
     }
 
     #[test]
@@ -249,5 +353,9 @@ mod tests {
         assert_eq!(long_date(day, day), "Wednesday 30 December");
         assert_eq!(long_date(day.plus(2), day), "Friday 1 January 2027");
         assert_eq!(month(day), "December 2026");
+        assert_eq!(full_date(day.plus(2)), "1 January 2027");
+        assert_eq!(full_date_in(day.plus(2), "en_US.UTF-8"), "January 1, 2027");
+        assert_eq!(date_in(day, "en_US.UTF-8"), "December 30");
+        assert_eq!(begin(When::days(day, day)), at(0, 0));
     }
 }

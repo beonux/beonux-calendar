@@ -1,5 +1,6 @@
 //! One event.
 
+use crate::colour::Colour;
 use crate::day::{Day, Moment};
 use crate::repeat::{Every, Repeat};
 
@@ -48,6 +49,26 @@ impl When {
     }
 }
 
+/// What makes an event a task: a plan may give it another time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Task {
+    /// It has to be over at this moment.
+    pub due: Option<Moment>,
+    /// The person has done it.
+    pub is_done: bool,
+    /// Where the last plan that was accepted found it, so that it can go back.
+    pub was: Option<Was>,
+}
+
+/// Where something was before a plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Was {
+    /// It came into the calendar with the plan.
+    New,
+    /// It began then.
+    At(Moment),
+}
+
 /// One event of the calendar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Event {
@@ -59,14 +80,16 @@ pub struct Event {
     pub place: String,
     /// What a person wrote about it.
     pub notes: String,
-    /// Optional event colour name (RFC 7986 `COLOR`, empty for default accent).
-    pub colour: String,
+    /// Its colour, and with it the label that it has.
+    pub colour: Colour,
     /// When it is for the first time.
     pub when: When,
     /// Whether and how it comes back.
     pub repeat: Option<Repeat>,
     /// Days on which it does not come back.
     pub skipped: Vec<Day>,
+    /// Whether a plan may move it, and until when it has to be done.
+    pub task: Option<Task>,
     /// Lines of its file that this calendar does not know. They are kept as they are.
     pub other: Vec<String>,
 }
@@ -80,12 +103,29 @@ impl Event {
             title: title.to_owned(),
             place: String::new(),
             notes: String::new(),
-            colour: String::new(),
+            colour: Colour::default(),
             when,
             repeat: None,
             skipped: Vec::new(),
+            task: None,
             other: Vec::new(),
         }
+    }
+
+    /// Whether other people are invited, as its file says. What they see never moves by itself.
+    #[must_use]
+    pub fn has_others(&self) -> bool {
+        let is_guest = |line: &String| {
+            let name = line.split([':', ';']).next().unwrap_or_default();
+            name.eq_ignore_ascii_case("ATTENDEE")
+        };
+        self.other.iter().any(is_guest)
+    }
+
+    /// Whether the person is told when it begins: it is something that is still to do.
+    #[must_use]
+    pub fn calls(&self) -> bool {
+        self.task.is_some_and(|task| !task.is_done)
     }
 
     /// Give every time new days or hours. A person saw the time that begins on `at`, and gave it this one.
@@ -114,9 +154,8 @@ impl Event {
             None => vec![start],
             Some(repeat) => repeat.starts(start, first.plus(-long), last),
         };
-        let kept = starts
-            .into_iter()
-            .filter(|day| seen(day) && !self.skipped.contains(day));
-        kept.map(|day| self.when.plus(day.number() - start.number())).collect()
+        let kept = |day: &Day| seen(day) && !self.skipped.contains(day);
+        let days = starts.into_iter().filter(kept);
+        days.map(|day| self.when.plus(day.number() - start.number())).collect()
     }
 }
