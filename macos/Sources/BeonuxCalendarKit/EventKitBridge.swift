@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import EventKit
+@preconcurrency import EventKit
 import Foundation
 
 /// One Apple Reminder item surfaced alongside calendar events.
@@ -70,20 +70,22 @@ public final class EventKitBridge {
   /// Requests full macOS EventKit calendar access (`EKAuthorizationStatus.fullAccess`).
   public func requestCalendarAccess() async -> Bool {
     if hasCalendarAccess { return true }
-    do {
-      return try await store.requestFullAccessToEvents()
-    } catch {
-      return false
+    let eventStore = self.store
+    return await withCheckedContinuation { continuation in
+      eventStore.requestFullAccessToEvents { granted, _ in
+        continuation.resume(returning: granted)
+      }
     }
   }
 
   /// Requests full macOS EventKit Reminders access.
   public func requestRemindersAccess() async -> Bool {
     if hasRemindersAccess { return true }
-    do {
-      return try await store.requestFullAccessToReminders()
-    } catch {
-      return false
+    let eventStore = self.store
+    return await withCheckedContinuation { continuation in
+      eventStore.requestFullAccessToReminders { granted, _ in
+        continuation.resume(returning: granted)
+      }
     }
   }
 

@@ -9,7 +9,6 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-beonux-calendar-bridge = { path = "../bridge" }
 beonux-calendar-core = { path = "../core" }
 beonux-look = { git = "https://github.com/beonux/beonux-common", rev = "243974b" }
 beonux-texts = { git = "https://github.com/beonux/beonux-common", rev = "243974b" }
