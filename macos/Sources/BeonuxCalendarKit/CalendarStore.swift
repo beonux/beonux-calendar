@@ -88,14 +88,25 @@ public final class CalendarStore {
   private var clockTask: Task<Void, Never>?
 
   /// Default calendar file location on macOS (App Sandbox container-aware).
-  public static func defaultCalendarURL() -> URL {
-    if let explicit = ProcessInfo.processInfo.environment["BEONUX_CALENDAR_FILE"], !explicit.isEmpty {
-      return URL(fileURLWithPath: explicit)
+  ///
+  /// When running inside the macOS App Sandbox (`APP_SANDBOX_CONTAINER_ID` is set),
+  /// inherited shell variables such as `XDG_DATA_HOME` often point outside the container
+  /// and cannot be written, so the app always uses its sandboxed Application Support folder.
+  public static func defaultCalendarURL(
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    applicationSupportDirectory: URL? = nil
+  ) -> URL {
+    let sandboxed = !(environment["APP_SANDBOX_CONTAINER_ID"] ?? "").isEmpty
+    if !sandboxed {
+      if let explicit = environment["BEONUX_CALENDAR_FILE"], !explicit.isEmpty {
+        return URL(fileURLWithPath: explicit)
+      }
+      if let xdg = environment["XDG_DATA_HOME"], !xdg.isEmpty {
+        return URL(fileURLWithPath: xdg).appendingPathComponent("beonux-calendar/calendar.ics")
+      }
     }
-    if let xdg = ProcessInfo.processInfo.environment["XDG_DATA_HOME"], !xdg.isEmpty {
-      return URL(fileURLWithPath: xdg).appendingPathComponent("beonux-calendar/calendar.ics")
-    }
-    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    let support = applicationSupportDirectory
+      ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
       ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
     return support.appendingPathComponent("beonux-calendar/calendar.ics")
   }
@@ -311,7 +322,14 @@ public final class CalendarStore {
 
   /// Saves the open editor (for all occurrences or only the opened one).
   public func saveOpenEvent(allOccurrences: Bool) {
-    guard let engine, var draft = editingEvent else { return }
+    guard var draft = editingEvent else { return }
+    guard let engine else {
+      showBanner(
+        Words.say("Your change could not be saved. Your other events are safe. Try again."),
+        action: nil
+      )
+      return
+    }
     if !draft.allDay {
       if let typedFrom = Words.parseMinute(fromTimeText) {
         draft.fromMinute = typedFrom

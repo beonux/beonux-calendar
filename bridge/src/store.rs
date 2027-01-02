@@ -45,12 +45,17 @@ impl Store {
     /// The default calendar file for this person on this operating system.
     #[must_use]
     pub fn default_path() -> PathBuf {
+        let sandboxed = std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some_and(|value| !value.is_empty());
         if let Some(explicit) = std::env::var_os("BEONUX_CALENDAR_FILE") {
-            return PathBuf::from(explicit);
+            if !explicit.is_empty() {
+                return PathBuf::from(explicit);
+            }
         }
-        if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
-            if !xdg.is_empty() {
-                return PathBuf::from(xdg).join("beonux-calendar/calendar.ics");
+        if !sandboxed {
+            if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
+                if !xdg.is_empty() {
+                    return PathBuf::from(xdg).join("beonux-calendar/calendar.ics");
+                }
             }
         }
         let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("."), PathBuf::from);

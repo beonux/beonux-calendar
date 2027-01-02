@@ -302,6 +302,26 @@ struct CalendarBridgeTests {
     #expect(store.snapshot?.side[0].title == "Design Review")
   }
 
+  @Test @MainActor func sandboxedDefaultCalendarURLIgnoresInheritedXdgDataHome() {
+    let containerSupport = URL(fileURLWithPath: "/tmp/beonux-sandbox-container/Library/Application Support")
+    let sandboxEnv = [
+      "APP_SANDBOX_CONTAINER_ID": "org.beonux.Calendar",
+      "XDG_DATA_HOME": "/Users/example/.local/share",
+      "BEONUX_CALENDAR_FILE": "/Users/example/outside.ics",
+    ]
+    let sandboxedURL = CalendarStore.defaultCalendarURL(
+      environment: sandboxEnv,
+      applicationSupportDirectory: containerSupport
+    )
+    #expect(sandboxedURL.path == "/tmp/beonux-sandbox-container/Library/Application Support/beonux-calendar/calendar.ics")
+
+    let unsandboxedURL = CalendarStore.defaultCalendarURL(
+      environment: ["XDG_DATA_HOME": "/tmp/custom-xdg"],
+      applicationSupportDirectory: containerSupport
+    )
+    #expect(unsandboxedURL.path == "/tmp/custom-xdg/beonux-calendar/calendar.ics")
+  }
+
   @Test func goldenLayoutConstantsMatchLeanProofInvariants() {
     // Mirrors proofs/CalendarProofs/Layout.lean theorems 1-to-1.
     #expect(BeonuxLayout.minWidth + BeonuxLayout.narrowLimit == BeonuxLayout.defaultWidth)
