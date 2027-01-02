@@ -27,7 +27,7 @@ fn begin(title: &str) -> Moment {
     }
 }
 
-/// What the card does when somebody presses "Snooze 15 min", in a program of its own.
+/// What the card does when somebody presses "Snooze 15 Min", in a program of its own.
 fn snooze(title: &str) {
     let mut all = events();
     let event = all.events.iter_mut().find(|event| event.title == title).unwrap();

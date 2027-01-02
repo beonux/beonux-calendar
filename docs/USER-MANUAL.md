@@ -47,7 +47,7 @@ Only tasks move. An event stays where it is, and so does what goes on just now.
 
 ## The card
 
-A card comes ten minutes before an appointment, and when a task begins. It makes no sound. **Snooze 15 min** moves the task by a quarter of an hour. Escape closes the card. Something that lasts whole days has no card.
+A card comes ten minutes before an appointment, and when a task begins. It makes no sound. **Snooze 15 Min** moves the task by a quarter of an hour. Escape closes the card. Something that lasts whole days has no card.
 
 After a sleep, and after you sign in, the card comes for what still goes on.
 
@@ -60,7 +60,7 @@ Press **+** beside the date, or Ctrl and N (or N). Click or tap a free half hour
 - **A time** can be typed: `9`, `930`, `9:30`, `21h15` or `9.30 pm`. The buttons step by fifteen minutes, and the chips (`30 min`, `1 h`, `2 h`) set the length.
 - **The end** moves with the beginning, so the event stays as long as it was.
 - **All day** is for whole days, such as a trip.
-- **More options** opens **Repeat** (daily, weekly, monthly or yearly, with an optional end date) and **Notes**.
+- **More Options** opens **Repeat** (daily, weekly, monthly or yearly, with an optional end date) and **Notes**.
 
 ## Colours and labels
 

@@ -137,7 +137,7 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | Area | Capability | Status |
 | :--- | :--- | :--- |
 | Views | Full-bleed day, week, month and twelve-month year, with a labelled top-bar switcher and date jumper | Works in the tests |
-| Events | Compact inspector with Event/Task mode, inline colour dot, duration chips, place, and More options | Works in the tests |
+| Events | Compact inspector with Event/Task mode, inline colour dot, duration chips, place, and More Options | Works in the tests |
 | Colours | Eight, in light and dark. A colour can have a label, which all of its events share | Works in the tests |
 | A typed line | `lunch with Ana tuesday 13`, in English or French, by rules and without an AI | Works in the tests |
 | Plans | The first free time for a task, with the reason. Nothing moves before you accept | Works in the tests |

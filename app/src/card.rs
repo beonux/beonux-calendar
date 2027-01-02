@@ -106,7 +106,7 @@ fn show(app: &gtk::Application, store: &Rc<Store>, call: &Call) {
     hands.append(&button("Close", "main", &window, gtk::Window::close));
     if call.event.task.is_some() && call.event.repeat.is_none() {
         let (store, call) = (store.clone(), call.clone());
-        hands.append(&button("Snooze 15 min", "plain", &window, move |card| {
+        hands.append(&button("Snooze 15 Min", "plain", &window, move |card| {
             later(&store, &call);
             card.close();
         }));

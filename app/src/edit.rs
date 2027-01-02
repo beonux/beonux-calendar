@@ -59,7 +59,7 @@ impl Editor {
     pub fn new() -> Rc<Self> {
         let (mode_row, event_mode, task_mode) = mode_switch();
         let more_toggle = gtk::ToggleButton::builder()
-            .label(say("More options"))
+            .label(say("More Options"))
             .css_classes(["more-toggle"])
             .build();
         let more_box = gtk::Revealer::builder()

@@ -143,7 +143,7 @@ pub fn card(_: &Seen) {
     assert!(gone(), "it is told once");
     write_a_task();
     let second = card();
-    second.press("Snooze 15 min");
+    second.press("Snooze 15 Min");
     until("the card goes", gone);
     let later = glib::DateTime::now_local().unwrap().add_minutes(15).unwrap();
     let text = fs::read_to_string(kept()).unwrap();

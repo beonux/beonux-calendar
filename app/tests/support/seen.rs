@@ -160,7 +160,7 @@ impl Seen {
         self.press("Done");
     }
 
-    /// Expand the "More options" disclosure inside the event inspector if it is closed.
+    /// Expand the "More Options" disclosure inside the event inspector if it is closed.
     pub fn more(&self) {
         let toggle = self.of_class::<gtk::ToggleButton>("more-toggle").remove(0);
         if !toggle.is_active() {

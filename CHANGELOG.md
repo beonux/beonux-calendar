@@ -20,7 +20,7 @@
 - In the dark look every event has a line in its colour around it, so that it stands out from the page.
 - The top bar shows the full chosen date beside the b logo, with **+** right beside it. Press the date to open a mini-month and jump to any day.
 - A labelled **Day | Week | Month | Year** switcher replaces the three view icons, collapsing to a menu in narrow windows. **Year** shows all twelve months with subtle colour marks.
-- Creating an event starts with four calm essentials: **Event | Task**, title (with live natural-language parsing) and an inline colour dot popover, compact date and time with quick duration chips, and place. **Repeat** and **Notes** sit behind **More options**.
+- Creating an event starts with four calm essentials: **Event | Task**, title (with live natural-language parsing) and an inline colour dot popover, compact date and time with quick duration chips, and place. **Repeat** and **Notes** sit behind **More Options**.
 - Every view uses the full window with hairline gridlines and a centered command pill at the foot. Dragging with a mouse across hours spans any length; swiping with a finger scrolls cleanly without opening the form.
 - The menu behind the b ends like that of every Beonux app: the user guide, which F1 opens too, "About Calendar" with the version, the licence and the website, and "Quit Calendar".
 - Compiled Rust decisions for task call windows (`due::is_due`) and span overlap (`overlap::overlaps`) are verified with Anneal alongside expanded Lean 4 proofs and benchmarks.
