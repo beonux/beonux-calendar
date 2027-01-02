@@ -13,12 +13,40 @@ use gtk::{gio, glib};
 use crate::reach;
 use crate::seen::{Seen, all, kept, until};
 
-/// Run all edge-state checks plus the universal `b` app menu check.
+/// Run all edge-state checks plus the universal `b` app menu and view-switch checks.
 pub fn check(app: &gtk::Application) {
+    view_switch_stays_mapped(app);
     app_menu_check(app);
     first_start();
     power_cut_leftover(app);
     unreadable_files(app);
+}
+
+/// Switching between Day, Week, Month, and Year never unmaps the segmented view bar.
+fn view_switch_stays_mapped(app: &gtk::Application) {
+    let _ = fs::remove_file(kept());
+    app.activate();
+    let seen = Seen(app.windows().remove(0));
+    until("the window has its size", || seen.0.width() > 0);
+    let unmaps = std::rc::Rc::new(std::cell::Cell::new(0_usize));
+    let seg = seen.of_class::<gtk::Box>("segmented").remove(0);
+    let count = unmaps.clone();
+    seg.connect_unmap(move |_| count.set(count.get() + 1));
+    seen.press("Week");
+    assert_eq!(seen.of_class::<gtk::Button>("head").len(), 7);
+    seen.press("Month");
+    assert!(seen.of_class::<gtk::Button>("day").len() >= 42);
+    seen.press("Year");
+    assert_eq!(seen.of_class::<gtk::Button>("year-month-head").len(), 12);
+    seen.press("Day");
+    assert!(seen.of_class::<gtk::Button>("head").is_empty());
+    assert_eq!(
+        unmaps.get(),
+        0,
+        "segmented view buttons must never unmap on steady width"
+    );
+    seen.0.close();
+    until("the window is closed", || app.windows().is_empty());
 }
 
 fn app_menu_check(app: &gtk::Application) {

@@ -199,24 +199,23 @@ impl Bar {
         } else {
             gtk::pango::EllipsizeMode::None
         };
-        self.title.set_ellipsize(ellipsize);
-        let (seg_need, menu_need, base_need) = self.measure_widths();
-        let wide_fits = base_need + seg_need + 5 + BETWEEN + EDGES.0 <= width;
-        self.segmented.set_visible(wide_fits);
-        self.view_menu.set_visible(!wide_fits);
-        let is_narrow = !wide_fits && base_need + menu_need + 5 + BETWEEN + EDGES.0 > width;
+        if self.title.ellipsize() != ellipsize {
+            self.title.set_ellipsize(ellipsize);
+        }
+        let base_need = row_width(&self.rows[0], &[])
+            + row_width(
+                &self.rows[1],
+                &[self.segmented.upcast_ref(), self.view_menu.upcast_ref()],
+            );
+        let wide_fits = base_need + measure_width(&self.segmented) + 5 + BETWEEN + EDGES.0 <= width;
+        if self.segmented.get_visible() != wide_fits {
+            self.segmented.set_visible(wide_fits);
+        }
+        if self.view_menu.get_visible() != !wide_fits {
+            self.view_menu.set_visible(!wide_fits);
+        }
+        let is_narrow = !wide_fits && base_need + measure_width(&self.view_menu) + 5 + BETWEEN + EDGES.0 > width;
         self.place_rows(is_narrow, width);
-    }
-
-    fn measure_widths(&self) -> (i32, i32, i32) {
-        self.segmented.set_visible(true);
-        self.view_menu.set_visible(true);
-        let seg_need = self.segmented.measure(gtk::Orientation::Horizontal, -1).1;
-        let menu_need = self.view_menu.measure(gtk::Orientation::Horizontal, -1).1;
-        self.segmented.set_visible(false);
-        self.view_menu.set_visible(false);
-        let base_need = row_width(&self.rows[0]) + row_width(&self.rows[1]);
-        (seg_need, menu_need, base_need)
     }
 
     fn place_rows(&self, is_narrow: bool, width: i32) {
@@ -231,11 +230,14 @@ impl Bar {
             self.rows[usize::from(!is_narrow)].append(&self.search);
         }
         let second = &self.rows[1];
-        second.set_orientation(if row_width(second) + EDGES.1 + 10 > width {
+        let want = if row_width(second, &[]) + EDGES.1 + 10 > width {
             gtk::Orientation::Vertical
         } else {
             gtk::Orientation::Horizontal
-        });
+        };
+        if second.orientation() != want {
+            second.set_orientation(want);
+        }
     }
 }
 
@@ -271,9 +273,20 @@ pub fn date_popover(small: &gtk::Box, step: impl Fn(i64) + Clone + 'static) -> (
     (popover, head)
 }
 
-fn row_width(row: &gtk::Box) -> i32 {
+/// Measure natural width without ever unmapping a widget that is already visible.
+fn measure_width(widget: &impl IsA<gtk::Widget>) -> i32 {
+    if widget.get_visible() {
+        return widget.measure(gtk::Orientation::Horizontal, -1).1;
+    }
+    widget.set_visible(true);
+    let width = widget.measure(gtk::Orientation::Horizontal, -1).1;
+    widget.set_visible(false);
+    width
+}
+
+fn row_width(row: &gtk::Box, skip: &[&gtk::Widget]) -> i32 {
     let parts = std::iter::successors(row.first_child(), WidgetExt::next_sibling);
-    let visible = parts.filter(WidgetExt::is_visible);
+    let visible = parts.filter(|part| part.is_visible() && !skip.contains(&part));
     visible
         .map(|part| part.measure(gtk::Orientation::Horizontal, -1).1 + 5)
         .sum()
